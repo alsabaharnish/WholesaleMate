@@ -1,0 +1,5 @@
+1. Extract this ZIP.
+2. Copy its contents into your existing WholesaleMate project and replace matching files.
+3. Keep or regenerate your project-specific lib/firebase_options.dart.
+4. Delete the old functions folder because this Spark edition does not use Cloud Functions.
+5. Run the commands in FREE_SPARK_SETUP.md.

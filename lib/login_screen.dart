@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
+import 'register_screen.dart';
 import 'services.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({required this.authService, super.key});
+  const LoginScreen({
+    required this.authService,
+    required this.registrationService,
+    super.key,
+  });
+
   final AuthService authService;
+  final InvitationRegistrationService registrationService;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -38,6 +45,58 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _forgotPassword() async {
+    final controller = TextEditingController(text: _username.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset password'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.emailAddress,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Account email'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Send reset email'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (email == null || email.isEmpty) return;
+    try {
+      await widget.authService.sendPasswordReset(email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password reset email sent. Check the inbox and spam folder.'),
+        ),
+      );
+    } on AuthFailure catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message), backgroundColor: const Color(0xFFAA3342)),
+      );
+    }
+  }
+
+  void _openRegistration() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RegisterScreen(
+          registrationService: widget.registrationService,
+        ),
+      ),
+    );
   }
 
   @override
@@ -86,8 +145,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         Spacer(),
                         Row(
                           children: [
-                            Icon(Icons.verified_user_outlined,
-                                color: Color(0xFF77D9B3)),
+                            Icon(
+                              Icons.verified_user_outlined,
+                              color: Color(0xFF77D9B3),
+                            ),
                             SizedBox(width: 10),
                             Text(
                               'Secured by Firebase Authentication',
@@ -130,7 +191,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 8),
                             const Text(
-                              'Use your system controller or wholesaler credentials',
+                              'Use your controller or wholesaler credentials',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: Colors.black54),
                             ),
@@ -200,6 +261,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     )
                                   : const Text('Sign in'),
+                            ),
+                            TextButton(
+                              onPressed: _forgotPassword,
+                              child: const Text('Forgot password?'),
+                            ),
+                            const Divider(height: 28),
+                            OutlinedButton.icon(
+                              onPressed: _openRegistration,
+                              icon: const Icon(Icons.mark_email_read_outlined),
+                              label: const Text('Complete wholesaler invitation'),
                             ),
                           ],
                         ),

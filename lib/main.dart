@@ -48,6 +48,7 @@ class WholesaleMateApp extends StatelessWidget {
       home: AuthGate(
         authService: AuthService(),
         profileService: ProfileService(),
+        registrationService: InvitationRegistrationService(),
       ),
     );
   }
@@ -57,11 +58,13 @@ class AuthGate extends StatelessWidget {
   const AuthGate({
     required this.authService,
     required this.profileService,
+    required this.registrationService,
     super.key,
   });
 
   final AuthService authService;
   final ProfileService profileService;
+  final InvitationRegistrationService registrationService;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +76,10 @@ class AuthGate extends StatelessWidget {
         }
         final user = authSnapshot.data;
         if (user == null) {
-          return LoginScreen(authService: authService);
+          return LoginScreen(
+            authService: authService,
+            registrationService: registrationService,
+          );
         }
         return _RoleGate(
           user: user,
@@ -118,11 +124,20 @@ class _RoleGate extends StatelessWidget {
             icon: Icons.admin_panel_settings_outlined,
             title: 'Account profile is not configured',
             message:
-                'This Firebase login exists, but users/${user.uid} is missing. A system controller must approve and configure this account.',
+                'This login exists, but its WholesaleMate profile is missing. Contact the system controller.',
             authService: authService,
           );
         }
-        if (!profile.active) {
+        if (profile.isPending) {
+          return _AccessStateScreen(
+            icon: Icons.hourglass_top_outlined,
+            title: 'Waiting for controller approval',
+            message:
+                'Your wholesaler registration is complete. The WholesaleMate system controller must activate your account.',
+            authService: authService,
+          );
+        }
+        if (!profile.active || profile.isSuspended) {
           return _AccessStateScreen(
             icon: Icons.pause_circle_outline,
             title: 'Account suspended',
@@ -196,7 +211,10 @@ class _AccessStateScreen extends StatelessWidget {
                   Text(
                     title,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(message, textAlign: TextAlign.center),
@@ -242,7 +260,7 @@ class ConfigurationErrorApp extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Run flutterfire configure in this project, then restart the app. The README contains the complete setup steps.',
+                    'Run flutterfire configure in this project, then restart the app.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),

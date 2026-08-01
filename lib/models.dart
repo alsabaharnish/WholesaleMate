@@ -4,7 +4,7 @@ enum TransactionType { sell, payment }
 
 enum AccountRole { controller, wholesaler }
 
-enum BusinessStatus { active, suspended }
+enum BusinessStatus { pending, active, suspended }
 
 class AppUserProfile {
   const AppUserProfile({
@@ -13,6 +13,7 @@ class AppUserProfile {
     required this.displayName,
     required this.role,
     required this.active,
+    this.status = 'active',
     this.businessId = '',
     this.createdAt,
     this.updatedAt,
@@ -23,17 +24,21 @@ class AppUserProfile {
   final String displayName;
   final AccountRole role;
   final bool active;
+  final String status;
   final String businessId;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   bool get isController => role == AccountRole.controller;
   bool get isWholesaler => role == AccountRole.wholesaler;
+  bool get isPending => status == 'pending';
+  bool get isSuspended => status == 'suspended';
 
   factory AppUserProfile.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
+    final active = data['active'] as bool? ?? false;
     return AppUserProfile(
       uid: doc.id,
       email: data['email'] as String? ?? '',
@@ -41,7 +46,8 @@ class AppUserProfile {
       role: data['role'] == 'controller'
           ? AccountRole.controller
           : AccountRole.wholesaler,
-      active: data['active'] as bool? ?? false,
+      active: active,
+      status: data['status'] as String? ?? (active ? 'active' : 'suspended'),
       businessId: data['businessId'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
@@ -73,23 +79,78 @@ class BusinessAccount {
   final DateTime? updatedAt;
 
   bool get isActive => status == BusinessStatus.active;
+  bool get isPending => status == BusinessStatus.pending;
+  bool get isSuspended => status == BusinessStatus.suspended;
 
   factory BusinessAccount.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
+    final rawStatus = data['status'] as String? ?? 'active';
+    final status = switch (rawStatus) {
+      'active' => BusinessStatus.active,
+      'suspended' => BusinessStatus.suspended,
+      _ => BusinessStatus.pending,
+    };
     return BusinessAccount(
       id: doc.id,
       businessName: data['businessName'] as String? ?? '',
       ownerName: data['ownerName'] as String? ?? '',
       email: data['email'] as String? ?? '',
       phone: data['phone'] as String? ?? '',
-      status: data['status'] == 'suspended'
-          ? BusinessStatus.suspended
-          : BusinessStatus.active,
+      status: status,
       createdBy: data['createdBy'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
+class WholesalerInvite {
+  const WholesalerInvite({
+    required this.id,
+    required this.businessName,
+    required this.ownerName,
+    required this.email,
+    required this.phone,
+    required this.status,
+    this.createdBy = '',
+    this.claimedBy = '',
+    this.createdAt,
+    this.updatedAt,
+    this.registeredAt,
+  });
+
+  final String id;
+  final String businessName;
+  final String ownerName;
+  final String email;
+  final String phone;
+  final String status;
+  final String createdBy;
+  final String claimedBy;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final DateTime? registeredAt;
+
+  bool get isWaiting => status == 'invited';
+
+  factory WholesalerInvite.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? <String, dynamic>{};
+    return WholesalerInvite(
+      id: doc.id,
+      businessName: data['businessName'] as String? ?? '',
+      ownerName: data['ownerName'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      status: data['status'] as String? ?? 'invited',
+      createdBy: data['createdBy'] as String? ?? '',
+      claimedBy: data['claimedBy'] as String? ?? '',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      registeredAt: (data['registeredAt'] as Timestamp?)?.toDate(),
     );
   }
 }

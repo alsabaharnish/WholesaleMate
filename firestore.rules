@@ -25,11 +25,24 @@ service cloud.firestore {
       return hasUserProfile()
         && currentUser().role == 'wholesaler'
         && currentUser().active == true
+        && currentUser().status == 'active'
         && currentUser().businessId == request.auth.uid;
     }
 
     function ownsBusiness(ownerId) {
       return isActiveWholesaler() && ownerId == request.auth.uid;
+    }
+
+    function hasMatchingInvite() {
+      return signedIn()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email))
+        && get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.status == 'invited'
+        && get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.email == request.auth.token.email;
+    }
+
+    function matchingInvite() {
+      return get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data;
     }
 
     function validCustomer() {
@@ -77,15 +90,95 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp;
     }
 
+    function validInviteCreate(inviteId) {
+      return request.resource.data.keys().hasOnly([
+          'businessName', 'ownerName', 'email', 'phone', 'status',
+          'createdBy', 'claimedBy', 'createdAt', 'updatedAt', 'registeredAt'
+        ])
+        && inviteId == request.resource.data.email
+        && request.resource.data.businessName is string
+        && request.resource.data.businessName.size() > 0
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() > 0
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 3
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() > 0
+        && request.resource.data.status == 'invited'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.claimedBy == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.registeredAt == null;
+    }
+
+    function validSelfUserRegistration(uid) {
+      return request.auth.uid == uid
+        && hasMatchingInvite()
+        && request.resource.data.keys().hasOnly([
+          'email', 'displayName', 'role', 'active', 'status', 'businessId',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName == matchingInvite().ownerName
+        && request.resource.data.role == 'wholesaler'
+        && request.resource.data.active == false
+        && request.resource.data.status == 'pending'
+        && request.resource.data.businessId == uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validSelfBusinessRegistration(businessId) {
+      return request.auth.uid == businessId
+        && hasMatchingInvite()
+        && request.resource.data.keys().hasOnly([
+          'businessName', 'ownerName', 'email', 'phone', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.businessName == matchingInvite().businessName
+        && request.resource.data.ownerName == matchingInvite().ownerName
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.phone == matchingInvite().phone
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdBy == matchingInvite().createdBy
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isController());
-      allow create, update, delete: if false;
+      allow create: if validSelfUserRegistration(uid);
+      allow update: if isController();
+      allow delete: if false;
     }
 
     match /businesses/{businessId} {
       allow read: if isController()
         || (isActiveWholesaler() && request.auth.uid == businessId);
-      allow create, update, delete: if false;
+      allow create: if validSelfBusinessRegistration(businessId);
+      allow update: if isController();
+      allow delete: if false;
+    }
+
+    match /wholesalerInvites/{inviteId} {
+      allow read: if isController()
+        || (signedIn() && request.auth.token.email == inviteId);
+      allow create: if isController() && validInviteCreate(inviteId);
+      allow update: if isController()
+        || (
+          signedIn()
+          && request.auth.token.email == inviteId
+          && resource.data.status == 'invited'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'claimedBy', 'registeredAt', 'updatedAt'
+          ])
+          && request.resource.data.status == 'registered'
+          && request.resource.data.claimedBy == request.auth.uid
+          && request.resource.data.registeredAt is timestamp
+          && request.resource.data.updatedAt is timestamp
+        );
+      allow delete: if isController();
     }
 
     match /customers/{customerId} {

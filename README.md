@@ -1,66 +1,39 @@
-# WholesaleMate
+# WholesaleMate Free Multi-Tenant Controller
 
-WholesaleMate is a Flutter and Firebase wholesale ledger with two securely separated account types:
+WholesaleMate is a Flutter and Firebase wholesale ledger with two separated roles:
 
-- **System controller**: operates the software service and manages wholesaler accounts.
+- **System controller**: operates the software service, invites wholesalers, edits profiles, approves or suspends access, monitors usage and sends password-reset emails.
 - **Wholesaler**: manages only their own retailer customers, sales, payments, ledgers and dues.
 
-The application follows the approved stack:
+This edition is designed for the Firebase **Spark plan** and does not use Cloud Functions.
 
-- Flutter frontend for Web, Android and iOS
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Cloud Functions for privileged wholesaler account management
-- Firebase Hosting
+## Free-plan controller workflow
 
-## Included features
+1. The controller creates an invitation with business name, owner name, login email and phone.
+2. The wholesaler opens the public app and selects **Complete wholesaler invitation**.
+3. The wholesaler creates their own password using the exact invited email.
+4. The account starts as `pending`.
+5. The controller activates the account from the control center.
+6. The controller can later edit the business profile, suspend/reactivate access, monitor business totals and send a Firebase password-reset email.
 
-### System controller
-
-- Separate control-center dashboard
-- Controller-only role routing after login
-- Create Firebase login accounts for wholesalers
-- Monitor and edit all wholesaler accounts
-- See per-wholesaler retailer count, transaction count, sales and outstanding due
-- Activate or suspend wholesaler access
-- Set a temporary wholesaler password
-
-### Wholesaler
-
-- Isolated customer/store records
-- Customer information editing
-- Optional Bkash and WhatsApp numbers
-- Unified SELL and PAYMENT entry
-- Automatic due calculation
-- Customer ledger and WhatsApp reminder
-- Real-time data synchronization
-
-## Start here
-
-Read [MULTI_TENANT_SETUP.md](MULTI_TENANT_SETUP.md) and complete the steps in order.
+The controller cannot directly choose another user's password on the Spark plan. Password changes use Firebase's secure email reset flow.
 
 ## Local validation
 
 ```bash
+flutterfire configure --project=wholesalemate-24327 --platforms=web
+flutter clean
 flutter pub get
 flutter analyze
 flutter test
 flutter build web --release
 ```
 
-Validate the Cloud Functions source:
+## Deploy free services
 
 ```bash
-cd functions
-npm install
-node --check index.js
-cd ..
-```
-
-## Deploy
-
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,functions
+firebase use wholesalemate-24327
+firebase deploy --only firestore:rules,firestore:indexes
 flutter build web --release
 firebase deploy --only hosting
 ```
@@ -70,8 +43,11 @@ firebase deploy --only hosting
 ```text
 users
 businesses
+wholesalerInvites
 customers
 transactions
 ```
 
-`customers.ownerId` and `transactions.ownerId` identify the owning wholesaler. The Firestore rules enforce tenant isolation and controller-only service administration.
+`customers.ownerId` and `transactions.ownerId` identify the owning wholesaler. Firestore rules enforce tenant isolation and controller-only administration.
+
+Read `FREE_SPARK_SETUP.md` for the exact setup order.

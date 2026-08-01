@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'models.dart';
@@ -43,6 +42,14 @@ class AuthService {
     }
   }
 
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: normalizeIdentity(email));
+    } on FirebaseAuthException catch (error) {
+      throw AuthFailure(error.message ?? 'Could not send the reset email.');
+    }
+  }
+
   Future<void> signOut() => _auth.signOut();
 }
 
@@ -64,6 +71,118 @@ class ProfileService {
       .doc(uid)
       .snapshots()
       .map((doc) => doc.exists ? AppUserProfile.fromDocument(doc) : null);
+}
+
+class InvitationRegistrationService {
+  InvitationRegistrationService({
+    FirebaseAuth? auth,
+    FirebaseFirestore? firestore,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+
+  String _normalizeEmail(String value) => value.trim().toLowerCase();
+
+  Future<void> register({
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = _normalizeEmail(email);
+    if (!normalizedEmail.contains('@') || normalizedEmail.contains('/')) {
+      throw const RegistrationFailure('Enter a valid invited email address.');
+    }
+
+    UserCredential credential;
+    try {
+      credential = await _auth.createUserWithEmailAndPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+    } on FirebaseAuthException catch (error) {
+      switch (error.code) {
+        case 'email-already-in-use':
+          throw const RegistrationFailure(
+            'An account already exists for this email. Use Sign in or Forgot password.',
+          );
+        case 'weak-password':
+          throw const RegistrationFailure('Use a stronger password.');
+        case 'invalid-email':
+          throw const RegistrationFailure('Enter a valid email address.');
+        default:
+          throw RegistrationFailure(error.message ?? 'Could not create account.');
+      }
+    }
+
+    final user = credential.user;
+    if (user == null) {
+      throw const RegistrationFailure('Firebase did not create the account.');
+    }
+
+    try {
+      final inviteRef = _firestore.collection('wholesalerInvites').doc(normalizedEmail);
+      final inviteSnapshot = await inviteRef.get();
+      if (!inviteSnapshot.exists) {
+        throw const RegistrationFailure(
+          'No WholesaleMate invitation exists for this email.',
+        );
+      }
+      final invite = WholesalerInvite.fromDocument(inviteSnapshot);
+      if (!invite.isWaiting) {
+        throw const RegistrationFailure(
+          'This invitation has already been completed or cancelled.',
+        );
+      }
+
+      final now = FieldValue.serverTimestamp();
+      final batch = _firestore.batch();
+      batch.set(_firestore.collection('users').doc(user.uid), {
+        'email': normalizedEmail,
+        'displayName': invite.ownerName,
+        'role': 'wholesaler',
+        'active': false,
+        'status': 'pending',
+        'businessId': user.uid,
+        'createdAt': now,
+        'updatedAt': now,
+      });
+      batch.set(_firestore.collection('businesses').doc(user.uid), {
+        'businessName': invite.businessName,
+        'ownerName': invite.ownerName,
+        'email': normalizedEmail,
+        'phone': invite.phone,
+        'status': 'pending',
+        'createdBy': invite.createdBy,
+        'createdAt': now,
+        'updatedAt': now,
+      });
+      batch.update(inviteRef, {
+        'status': 'registered',
+        'claimedBy': user.uid,
+        'registeredAt': now,
+        'updatedAt': now,
+      });
+      await batch.commit();
+    } catch (error) {
+      try {
+        await user.delete();
+      } catch (_) {
+        await _auth.signOut();
+      }
+      if (error is RegistrationFailure) rethrow;
+      throw RegistrationFailure(
+        'Could not complete the invitation: ${error.toString()}',
+      );
+    }
+  }
+}
+
+class RegistrationFailure implements Exception {
+  const RegistrationFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }
 
 class FirestoreService {
@@ -111,13 +230,14 @@ class FirestoreService {
 class SystemControllerService {
   SystemControllerService({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    FirebaseAuth? auth,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _functions = functions ??
-            FirebaseFunctions.instanceFor(region: 'asia-south1');
+        _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final FirebaseAuth _auth;
+
+  String _normalizeEmail(String value) => value.trim().toLowerCase();
 
   Stream<List<BusinessAccount>> watchBusinesses() => _firestore
       .collection('businesses')
@@ -126,6 +246,15 @@ class SystemControllerService {
       .map(
         (snapshot) =>
             snapshot.docs.map(BusinessAccount.fromDocument).toList(),
+      );
+
+  Stream<List<WholesalerInvite>> watchInvites() => _firestore
+      .collection('wholesalerInvites')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map(WholesalerInvite.fromDocument).toList(),
       );
 
   Stream<List<Customer>> watchAllCustomers() => _firestore
@@ -143,26 +272,67 @@ class SystemControllerService {
             snapshot.docs.map(LedgerTransaction.fromDocument).toList(),
       );
 
-  Future<String> createWholesaler({
+  Future<void> createWholesalerInvite({
     required String businessName,
     required String ownerName,
     required String email,
     required String phone,
-    required String temporaryPassword,
   }) async {
+    final normalizedEmail = _normalizeEmail(email);
+    if (!normalizedEmail.contains('@') || normalizedEmail.contains('/')) {
+      throw const ControllerFailure('Enter a valid email without a slash.');
+    }
+    final controllerUid = _auth.currentUser?.uid;
+    if (controllerUid == null) {
+      throw const ControllerFailure('Controller login is required.');
+    }
+
+    final inviteRef =
+        _firestore.collection('wholesalerInvites').doc(normalizedEmail);
+    final existingInvite = await inviteRef.get();
+    if (existingInvite.exists &&
+        (existingInvite.data()?['status'] as String? ?? '') != 'cancelled') {
+      throw const ControllerFailure(
+        'An invitation already exists for this email.',
+      );
+    }
+
+    final existingBusiness = await _firestore
+        .collection('businesses')
+        .where('email', isEqualTo: normalizedEmail)
+        .limit(1)
+        .get();
+    if (existingBusiness.docs.isNotEmpty) {
+      throw const ControllerFailure(
+        'A wholesaler account already exists for this email.',
+      );
+    }
+
+    await inviteRef.set({
+      'businessName': businessName.trim(),
+      'ownerName': ownerName.trim(),
+      'email': normalizedEmail,
+      'phone': phone.trim(),
+      'status': 'invited',
+      'createdBy': controllerUid,
+      'claimedBy': '',
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'registeredAt': null,
+    });
+  }
+
+  Future<void> cancelInvite(String email) async {
+    final normalizedEmail = _normalizeEmail(email);
     try {
-      final callable = _functions.httpsCallable('createWholesaler');
-      final result = await callable.call(<String, dynamic>{
-        'businessName': businessName.trim(),
-        'ownerName': ownerName.trim(),
-        'email': email.trim().toLowerCase(),
-        'phone': phone.trim(),
-        'temporaryPassword': temporaryPassword,
+      await _firestore.collection('wholesalerInvites').doc(normalizedEmail).update({
+        'status': 'cancelled',
+        'updatedAt': FieldValue.serverTimestamp(),
       });
-      final data = Map<String, dynamic>.from(result.data as Map);
-      return data['uid'] as String? ?? '';
-    } on FirebaseFunctionsException catch (error) {
-      throw ControllerFailure(error.message ?? 'Could not create wholesaler.');
+    } on FirebaseException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not cancel the invitation.',
+      );
     }
   }
 
@@ -170,19 +340,22 @@ class SystemControllerService {
     required String uid,
     required String businessName,
     required String ownerName,
-    required String email,
     required String phone,
   }) async {
+    final batch = _firestore.batch();
+    batch.update(_firestore.collection('businesses').doc(uid), {
+      'businessName': businessName.trim(),
+      'ownerName': ownerName.trim(),
+      'phone': phone.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    batch.update(_firestore.collection('users').doc(uid), {
+      'displayName': ownerName.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
     try {
-      final callable = _functions.httpsCallable('updateWholesalerProfile');
-      await callable.call(<String, dynamic>{
-        'uid': uid,
-        'businessName': businessName.trim(),
-        'ownerName': ownerName.trim(),
-        'email': email.trim().toLowerCase(),
-        'phone': phone.trim(),
-      });
-    } on FirebaseFunctionsException catch (error) {
+      await batch.commit();
+    } on FirebaseException catch (error) {
       throw ControllerFailure(error.message ?? 'Could not update wholesaler.');
     }
   }
@@ -191,26 +364,36 @@ class SystemControllerService {
     String uid,
     BusinessStatus status,
   ) async {
+    if (status == BusinessStatus.pending) {
+      throw const ControllerFailure('Choose active or suspended.');
+    }
+    final active = status == BusinessStatus.active;
+    final batch = _firestore.batch();
+    batch.update(_firestore.collection('businesses').doc(uid), {
+      'status': status.name,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    batch.update(_firestore.collection('users').doc(uid), {
+      'active': active,
+      'status': status.name,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
     try {
-      final callable = _functions.httpsCallable('setWholesalerStatus');
-      await callable.call(<String, dynamic>{
-        'uid': uid,
-        'status': status.name,
-      });
-    } on FirebaseFunctionsException catch (error) {
-      throw ControllerFailure(error.message ?? 'Could not update account status.');
+      await batch.commit();
+    } on FirebaseException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not update account status.',
+      );
     }
   }
 
-  Future<void> setTemporaryPassword(String uid, String password) async {
+  Future<void> sendPasswordReset(String email) async {
     try {
-      final callable = _functions.httpsCallable('setWholesalerPassword');
-      await callable.call(<String, dynamic>{
-        'uid': uid,
-        'temporaryPassword': password,
-      });
-    } on FirebaseFunctionsException catch (error) {
-      throw ControllerFailure(error.message ?? 'Could not change the password.');
+      await _auth.sendPasswordResetEmail(email: _normalizeEmail(email));
+    } on FirebaseAuthException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not send the password reset email.',
+      );
     }
   }
 }
