@@ -2,6 +2,98 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum TransactionType { sell, payment }
 
+enum AccountRole { controller, wholesaler }
+
+enum BusinessStatus { active, suspended }
+
+class AppUserProfile {
+  const AppUserProfile({
+    required this.uid,
+    required this.email,
+    required this.displayName,
+    required this.role,
+    required this.active,
+    this.businessId = '',
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final String uid;
+  final String email;
+  final String displayName;
+  final AccountRole role;
+  final bool active;
+  final String businessId;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  bool get isController => role == AccountRole.controller;
+  bool get isWholesaler => role == AccountRole.wholesaler;
+
+  factory AppUserProfile.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? <String, dynamic>{};
+    return AppUserProfile(
+      uid: doc.id,
+      email: data['email'] as String? ?? '',
+      displayName: data['displayName'] as String? ?? '',
+      role: data['role'] == 'controller'
+          ? AccountRole.controller
+          : AccountRole.wholesaler,
+      active: data['active'] as bool? ?? false,
+      businessId: data['businessId'] as String? ?? '',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
+class BusinessAccount {
+  const BusinessAccount({
+    required this.id,
+    required this.businessName,
+    required this.ownerName,
+    required this.email,
+    required this.phone,
+    required this.status,
+    this.createdBy = '',
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String businessName;
+  final String ownerName;
+  final String email;
+  final String phone;
+  final BusinessStatus status;
+  final String createdBy;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  bool get isActive => status == BusinessStatus.active;
+
+  factory BusinessAccount.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? <String, dynamic>{};
+    return BusinessAccount(
+      id: doc.id,
+      businessName: data['businessName'] as String? ?? '',
+      ownerName: data['ownerName'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      status: data['status'] == 'suspended'
+          ? BusinessStatus.suspended
+          : BusinessStatus.active,
+      createdBy: data['createdBy'] as String? ?? '',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
 class Customer {
   const Customer({
     required this.id,
@@ -9,6 +101,7 @@ class Customer {
     required this.ownerName,
     required this.location,
     required this.phone,
+    this.ownerId = '',
     this.nid = '',
     this.bkashNumber = '',
     this.whatsappNumber = '',
@@ -19,6 +112,7 @@ class Customer {
   });
 
   final String id;
+  final String ownerId;
   final String shopName;
   final String ownerName;
   final String location;
@@ -35,6 +129,7 @@ class Customer {
     final data = doc.data() ?? <String, dynamic>{};
     return Customer(
       id: doc.id,
+      ownerId: data['ownerId'] as String? ?? '',
       shopName: data['shopName'] as String? ?? '',
       ownerName: data['ownerName'] as String? ?? '',
       location: data['location'] as String? ?? '',
@@ -49,7 +144,8 @@ class Customer {
     );
   }
 
-  Map<String, dynamic> toCreateMap() => {
+  Map<String, dynamic> toCreateMap({required String ownerId}) => {
+        'ownerId': ownerId,
         'shopName': shopName.trim(),
         'ownerName': ownerName.trim(),
         'location': location.trim(),
@@ -78,6 +174,7 @@ class Customer {
 
   Customer copyWith({
     String? id,
+    String? ownerId,
     String? shopName,
     String? ownerName,
     String? location,
@@ -90,6 +187,7 @@ class Customer {
   }) =>
       Customer(
         id: id ?? this.id,
+        ownerId: ownerId ?? this.ownerId,
         shopName: shopName ?? this.shopName,
         ownerName: ownerName ?? this.ownerName,
         location: location ?? this.location,
@@ -112,11 +210,13 @@ class LedgerTransaction {
     required this.description,
     required this.amount,
     required this.date,
+    this.ownerId = '',
     this.paymentMethod = '',
     this.createdAt,
   });
 
   final String id;
+  final String ownerId;
   final String customerId;
   final TransactionType type;
   final String description;
@@ -131,6 +231,7 @@ class LedgerTransaction {
     final data = doc.data() ?? <String, dynamic>{};
     return LedgerTransaction(
       id: doc.id,
+      ownerId: data['ownerId'] as String? ?? '',
       customerId: data['customerId'] as String? ?? '',
       type: data['type'] == 'payment'
           ? TransactionType.payment
@@ -143,7 +244,8 @@ class LedgerTransaction {
     );
   }
 
-  Map<String, dynamic> toCreateMap() => {
+  Map<String, dynamic> toCreateMap({required String ownerId}) => {
+        'ownerId': ownerId,
         'customerId': customerId,
         'type': type.name,
         'description': description.trim(),
@@ -165,4 +267,3 @@ double customerDue(Customer customer, Iterable<LedgerTransaction> transactions) 
   final due = customer.openingBalance + movement;
   return due < 0 ? 0 : due;
 }
-

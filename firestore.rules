@@ -2,16 +2,44 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedInAdmin() {
-      return request.auth != null
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasUserProfile() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isController() {
+      return hasUserProfile()
+        && currentUser().role == 'controller'
+        && currentUser().active == true;
+    }
+
+    function isActiveWholesaler() {
+      return hasUserProfile()
+        && currentUser().role == 'wholesaler'
+        && currentUser().active == true
+        && currentUser().businessId == request.auth.uid;
+    }
+
+    function ownsBusiness(ownerId) {
+      return isActiveWholesaler() && ownerId == request.auth.uid;
     }
 
     function validCustomer() {
       return request.resource.data.keys().hasOnly([
-          'shopName', 'ownerName', 'location', 'phone', 'nid', 'bkashNumber',
-          'whatsappNumber', 'openingBalance', 'notes', 'createdAt', 'updatedAt'
+          'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
+          'bkashNumber', 'whatsappNumber', 'openingBalance', 'notes',
+          'createdAt', 'updatedAt'
         ])
+        && request.resource.data.ownerId is string
+        && request.resource.data.ownerId.size() > 0
         && request.resource.data.shopName is string
         && request.resource.data.shopName.size() > 0
         && request.resource.data.ownerName is string
@@ -32,9 +60,11 @@ service cloud.firestore {
 
     function validTransaction() {
       return request.resource.data.keys().hasOnly([
-          'customerId', 'type', 'description', 'amount', 'date',
+          'ownerId', 'customerId', 'type', 'description', 'amount', 'date',
           'paymentMethod', 'createdAt'
         ])
+        && request.resource.data.ownerId is string
+        && request.resource.data.ownerId.size() > 0
         && request.resource.data.customerId is string
         && request.resource.data.customerId.size() > 0
         && request.resource.data.type in ['sell', 'payment']
@@ -47,26 +77,41 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp;
     }
 
-    match /admins/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow write: if false;
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isController());
+      allow create, update, delete: if false;
+    }
+
+    match /businesses/{businessId} {
+      allow read: if isController()
+        || (isActiveWholesaler() && request.auth.uid == businessId);
+      allow create, update, delete: if false;
     }
 
     match /customers/{customerId} {
-      allow read: if signedInAdmin();
-      allow create: if signedInAdmin() && validCustomer();
-      allow update: if signedInAdmin()
+      allow read: if isController() || ownsBusiness(resource.data.ownerId);
+      allow create: if ownsBusiness(request.resource.data.ownerId)
+        && validCustomer();
+      allow update: if ownsBusiness(resource.data.ownerId)
         && validCustomer()
+        && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if false;
     }
 
     match /transactions/{transactionId} {
-      allow read: if signedInAdmin();
-      allow create: if signedInAdmin()
+      allow read: if isController() || ownsBusiness(resource.data.ownerId);
+      allow create: if ownsBusiness(request.resource.data.ownerId)
         && validTransaction()
-        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId));
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.ownerId
+          == request.resource.data.ownerId;
       allow update, delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
     }
 
     match /{document=**} {
@@ -74,4 +119,3 @@ service cloud.firestore {
     }
   }
 }
-

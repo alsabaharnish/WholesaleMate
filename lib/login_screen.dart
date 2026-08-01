@@ -121,7 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 18),
                             const Text(
-                              'Admin sign in',
+                              'WholesaleMate sign in',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 30,
@@ -130,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 8),
                             const Text(
-                              'Use your WholesaleMate credentials',
+                              'Use your system controller or wholesaler credentials',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: Colors.black54),
                             ),
