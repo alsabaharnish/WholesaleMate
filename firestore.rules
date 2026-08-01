@@ -1,0 +1,77 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function validCustomer() {
+      return request.resource.data.keys().hasOnly([
+          'shopName', 'ownerName', 'location', 'phone', 'nid', 'bkashNumber',
+          'whatsappNumber', 'openingBalance', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.shopName is string
+        && request.resource.data.shopName.size() > 0
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() > 0
+        && request.resource.data.location is string
+        && request.resource.data.location.size() > 0
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() >= 10
+        && request.resource.data.nid is string
+        && request.resource.data.bkashNumber is string
+        && request.resource.data.whatsappNumber is string
+        && request.resource.data.openingBalance is number
+        && request.resource.data.openingBalance >= 0
+        && request.resource.data.notes is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validTransaction() {
+      return request.resource.data.keys().hasOnly([
+          'customerId', 'type', 'description', 'amount', 'date',
+          'paymentMethod', 'createdAt'
+        ])
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.type in ['sell', 'payment']
+        && request.resource.data.description is string
+        && request.resource.data.description.size() > 0
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.date is timestamp
+        && request.resource.data.paymentMethod is string
+        && request.resource.data.createdAt is timestamp;
+    }
+
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /customers/{customerId} {
+      allow read: if signedInAdmin();
+      allow create: if signedInAdmin() && validCustomer();
+      allow update: if signedInAdmin()
+        && validCustomer()
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if signedInAdmin();
+      allow create: if signedInAdmin()
+        && validTransaction()
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId));
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+

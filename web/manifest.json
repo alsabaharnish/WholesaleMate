@@ -1,0 +1,12 @@
+{
+  "name": "WholesaleMate",
+  "short_name": "WholesaleMate",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F5F6FA",
+  "theme_color": "#171B2D",
+  "description": "Smart wholesale business ledger",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}
+
