@@ -17,4 +17,4 @@ ios/Pods/
 ios/.symlinks/
 macos/Pods/
 lib/firebase_options.dart.bak
-
+android/app/google-services.json
