@@ -37,7 +37,8 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(value),
-        backgroundColor: error ? const Color(0xFFAA3342) : const Color(0xFF17213A),
+        backgroundColor:
+            error ? const Color(0xFFAA3342) : const Color(0xFF17213A),
       ),
     );
   }
@@ -87,7 +88,8 @@ class _HomeScreenState extends State<HomeScreen> {
             : 'Payment recorded successfully.',
       );
     } on FirebaseException catch (error) {
-      _message(error.message ?? 'Could not record the transaction.', error: true);
+      _message(error.message ?? 'Could not record the transaction.',
+          error: true);
     }
   }
 
@@ -96,9 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
     List<Customer> customers,
     List<LedgerTransaction> transactions,
   ) async {
-    final customerTransactions = transactions
-        .where((item) => item.customerId == customer.id)
-        .toList();
+    final customerTransactions =
+        transactions.where((item) => item.customerId == customer.id).toList();
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => LedgerDialog(
@@ -119,12 +120,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _sendReminder(Customer customer, double due) async {
     if (customer.whatsappNumber.trim().isEmpty) {
-      _message('WhatsApp number not added. Edit the customer to add one.', error: true);
+      _message('WhatsApp number not added. Edit the customer to add one.',
+          error: true);
       return;
     }
     final phone = normalizeBangladeshPhone(customer.whatsappNumber);
     final text = Uri.encodeComponent(
-      'Assalamualaikum ${customer.ownerName},\n\n'
+      'Assalamualaikum ${customer.ownerName} bhai,\n\n'
       'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
       'Doya kore payment korar bebostha korben.\n\nDhonnobad.',
     );
@@ -142,11 +144,13 @@ class _HomeScreenState extends State<HomeScreen> {
         return StreamBuilder<List<LedgerTransaction>>(
           stream: widget.firestoreService.watchTransactions(),
           builder: (context, transactionSnapshot) {
-            final waiting = customerSnapshot.connectionState == ConnectionState.waiting ||
+            final waiting = customerSnapshot.connectionState ==
+                    ConnectionState.waiting ||
                 transactionSnapshot.connectionState == ConnectionState.waiting;
             final error = customerSnapshot.error ?? transactionSnapshot.error;
             final customers = customerSnapshot.data ?? const <Customer>[];
-            final transactions = transactionSnapshot.data ?? const <LedgerTransaction>[];
+            final transactions =
+                transactionSnapshot.data ?? const <LedgerTransaction>[];
 
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -174,7 +178,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (desktop)
                         _Sidebar(
                           section: _section,
-                          onChanged: (value) => setState(() => _section = value),
+                          onChanged: (value) =>
+                              setState(() => _section = value),
                           onSignOut: widget.authService.signOut,
                         ),
                       Expanded(child: content),
@@ -299,7 +304,11 @@ class _Sidebar extends StatelessWidget {
       (AppSection.dashboard, Icons.dashboard_outlined, 'Dashboard'),
       (AppSection.customers, Icons.people_outline, 'Customers'),
       (AppSection.transactions, Icons.receipt_long_outlined, 'Transactions'),
-      (AppSection.dues, Icons.account_balance_wallet_outlined, 'Due management'),
+      (
+        AppSection.dues,
+        Icons.account_balance_wallet_outlined,
+        'Due management'
+      ),
     ];
     return Container(
       width: 252,
@@ -318,7 +327,8 @@ class _Sidebar extends StatelessWidget {
               SizedBox(width: 12),
               Text(
                 'WholesaleMate',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                style:
+                    TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
               ),
             ],
           ),
@@ -333,7 +343,8 @@ class _Sidebar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(11),
                 child: ListTile(
                   leading: Icon(item.$2, color: Colors.white),
-                  title: Text(item.$3, style: const TextStyle(color: Colors.white)),
+                  title: Text(item.$3,
+                      style: const TextStyle(color: Colors.white)),
                   onTap: () => onChanged(item.$1),
                   dense: true,
                 ),
@@ -349,7 +360,8 @@ class _Sidebar extends StatelessWidget {
               child: Icon(Icons.person_outline),
             ),
             title: const Text('Admin', style: TextStyle(color: Colors.white)),
-            subtitle: const Text('Owner account', style: TextStyle(color: Colors.white54)),
+            subtitle: const Text('Owner account',
+                style: TextStyle(color: Colors.white54)),
             trailing: IconButton(
               onPressed: onSignOut,
               tooltip: 'Sign out',
@@ -394,15 +406,19 @@ class DashboardPage extends StatelessWidget {
       (sum, customer) => sum + customerDue(customer, transactions),
     );
     final todaySales = transactions
-        .where((item) => item.type == TransactionType.sell && _sameDay(item.date, today))
+        .where((item) =>
+            item.type == TransactionType.sell && _sameDay(item.date, today))
         .fold<double>(0, (sum, item) => sum + item.amount);
     final todayPayments = transactions
-        .where((item) => item.type == TransactionType.payment && _sameDay(item.date, today))
+        .where((item) =>
+            item.type == TransactionType.payment && _sameDay(item.date, today))
         .fold<double>(0, (sum, item) => sum + item.amount);
     final recent = transactions.take(6).toList();
-    final customerMap = {for (final customer in customers) customer.id: customer};
-    final dueCustomers = [...customers]
-      ..sort((a, b) => customerDue(b, transactions).compareTo(customerDue(a, transactions)));
+    final customerMap = {
+      for (final customer in customers) customer.id: customer
+    };
+    final dueCustomers = [...customers]..sort((a, b) =>
+        customerDue(b, transactions).compareTo(customerDue(a, transactions)));
 
     return _Page(
       title: 'Business overview',
@@ -485,7 +501,8 @@ class DashboardPage extends StatelessWidget {
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: () => onAddTransaction(TransactionType.sell),
+                          onPressed: () =>
+                              onAddTransaction(TransactionType.sell),
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFFE35262),
                             padding: const EdgeInsets.symmetric(vertical: 15),
@@ -497,7 +514,8 @@ class DashboardPage extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: () => onAddTransaction(TransactionType.payment),
+                          onPressed: () =>
+                              onAddTransaction(TransactionType.payment),
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFF15986F),
                             padding: const EdgeInsets.symmetric(vertical: 15),
@@ -535,7 +553,11 @@ class DashboardPage extends StatelessWidget {
                         Expanded(flex: 2, child: dueCard),
                       ],
                     )
-                  : Column(children: [recentCard, const SizedBox(height: 14), dueCard]);
+                  : Column(children: [
+                      recentCard,
+                      const SizedBox(height: 14),
+                      dueCard
+                    ]);
             },
           ),
         ],
@@ -595,8 +617,12 @@ class _CustomersPageState extends State<CustomersPage> {
     final query = widget.searchController.text.trim().toLowerCase();
     final filtered = widget.customers.where((customer) {
       if (query.isEmpty) return true;
-      return [customer.shopName, customer.ownerName, customer.phone, customer.location]
-          .any((value) => value.toLowerCase().contains(query));
+      return [
+        customer.shopName,
+        customer.ownerName,
+        customer.phone,
+        customer.location
+      ].any((value) => value.toLowerCase().contains(query));
     }).toList();
     return _Page(
       title: 'Customers',
@@ -638,7 +664,9 @@ class _CustomersPageState extends State<CustomersPage> {
                             child: Text(
                               customer.shopName.isEmpty
                                   ? '?'
-                                  : customer.shopName.substring(0, 1).toUpperCase(),
+                                  : customer.shopName
+                                      .substring(0, 1)
+                                      .toUpperCase(),
                             ),
                           ),
                           title: Text(
@@ -656,9 +684,11 @@ class _CustomersPageState extends State<CustomersPage> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  const Text('Due', style: TextStyle(color: Colors.black54)),
+                                  const Text('Due',
+                                      style: TextStyle(color: Colors.black54)),
                                   Text(
-                                    formatMoney(customerDue(customer, widget.transactions)),
+                                    formatMoney(customerDue(
+                                        customer, widget.transactions)),
                                     style: const TextStyle(
                                       color: Color(0xFFE35262),
                                       fontWeight: FontWeight.w800,
@@ -704,7 +734,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final customers = {for (final customer in widget.customers) customer.id: customer};
+    final customers = {
+      for (final customer in widget.customers) customer.id: customer
+    };
     final items = widget.transactions
         .where((item) => _filter == null || item.type == _filter)
         .toList();
@@ -732,12 +764,14 @@ class _TransactionsPageState extends State<TransactionsPage> {
               ChoiceChip(
                 label: const Text('Sell'),
                 selected: _filter == TransactionType.sell,
-                onSelected: (_) => setState(() => _filter = TransactionType.sell),
+                onSelected: (_) =>
+                    setState(() => _filter = TransactionType.sell),
               ),
               ChoiceChip(
                 label: const Text('Payment'),
                 selected: _filter == TransactionType.payment,
-                onSelected: (_) => setState(() => _filter = TransactionType.payment),
+                onSelected: (_) =>
+                    setState(() => _filter = TransactionType.payment),
               ),
             ],
           ),
@@ -857,7 +891,8 @@ class _DuesPageState extends State<DuesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Total outstanding due', style: TextStyle(color: Colors.white70)),
+                const Text('Total outstanding due',
+                    style: TextStyle(color: Colors.white70)),
                 const SizedBox(height: 6),
                 Text(
                   formatMoney(totalDue),
@@ -899,7 +934,8 @@ class _DuesPageState extends State<DuesPage> {
                     child: Text('Shop name'),
                   ),
                 ],
-                onChanged: (value) => setState(() => _sort = value ?? DueSort.highest),
+                onChanged: (value) =>
+                    setState(() => _sort = value ?? DueSort.highest),
               ),
             ],
           ),
@@ -909,7 +945,8 @@ class _DuesPageState extends State<DuesPage> {
                 ? const _EmptyState(
                     icon: Icons.task_alt,
                     title: 'No outstanding dues',
-                    message: 'Customer balances will appear here automatically.',
+                    message:
+                        'Customer balances will appear here automatically.',
                   )
                 : ListView.separated(
                     itemCount: items.length,
@@ -934,11 +971,13 @@ class _DuesPageState extends State<DuesPage> {
                                   children: [
                                     Text(
                                       customer.shopName,
-                                      style: const TextStyle(fontWeight: FontWeight.w800),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800),
                                     ),
                                     Text(
                                       '${customer.ownerName} • ${customer.phone}',
-                                      style: const TextStyle(color: Colors.black54),
+                                      style: const TextStyle(
+                                          color: Colors.black54),
                                     ),
                                   ],
                                 ),
@@ -958,11 +997,13 @@ class _DuesPageState extends State<DuesPage> {
                                     spacing: 4,
                                     children: [
                                       TextButton(
-                                        onPressed: () => widget.onOpenLedger(customer),
+                                        onPressed: () =>
+                                            widget.onOpenLedger(customer),
                                         child: const Text('Ledger'),
                                       ),
                                       IconButton(
-                                        onPressed: () => widget.onReminder(customer, due),
+                                        onPressed: () =>
+                                            widget.onReminder(customer, due),
                                         tooltip: 'Send WhatsApp reminder',
                                         icon: const Icon(
                                           Icons.chat_outlined,
@@ -1016,10 +1057,13 @@ class _Page extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: Theme.of(context).textTheme.headlineSmall
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w900),
                     ),
-                    Text(subtitle, style: const TextStyle(color: Colors.black54)),
+                    Text(subtitle,
+                        style: const TextStyle(color: Colors.black54)),
                   ],
                 ),
                 Wrap(spacing: 8, runSpacing: 8, children: actions),
@@ -1068,8 +1112,11 @@ class _MetricCard extends StatelessWidget {
               const SizedBox(height: 14),
               Text(label, style: const TextStyle(color: Colors.black54)),
               const SizedBox(height: 4),
-              Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-              Text(helper, style: const TextStyle(color: Colors.black45, fontSize: 12)),
+              Text(value,
+                  style: const TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w900)),
+              Text(helper,
+                  style: const TextStyle(color: Colors.black45, fontSize: 12)),
             ],
           ),
         ),
@@ -1079,7 +1126,8 @@ class _MetricCard extends StatelessWidget {
 }
 
 class _RecentTransactions extends StatelessWidget {
-  const _RecentTransactions({required this.transactions, required this.customerMap});
+  const _RecentTransactions(
+      {required this.transactions, required this.customerMap});
   final List<LedgerTransaction> transactions;
   final Map<String, Customer> customerMap;
 
@@ -1091,7 +1139,8 @@ class _RecentTransactions extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Recent transactions', style: TextStyle(fontWeight: FontWeight.w800)),
+            const Text('Recent transactions',
+                style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             if (transactions.isEmpty)
               const Padding(
@@ -1106,14 +1155,20 @@ class _RecentTransactions extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(
                     sell ? Icons.arrow_upward : Icons.arrow_downward,
-                    color: sell ? const Color(0xFFE35262) : const Color(0xFF15986F),
+                    color: sell
+                        ? const Color(0xFFE35262)
+                        : const Color(0xFF15986F),
                   ),
-                  title: Text(customerMap[item.customerId]?.shopName ?? 'Unknown customer'),
-                  subtitle: Text('${item.description} • ${formatDate(item.date)}'),
+                  title: Text(customerMap[item.customerId]?.shopName ??
+                      'Unknown customer'),
+                  subtitle:
+                      Text('${item.description} • ${formatDate(item.date)}'),
                   trailing: Text(
                     '${sell ? '+' : '-'}${formatMoney(item.amount)}',
                     style: TextStyle(
-                      color: sell ? const Color(0xFFE35262) : const Color(0xFF15986F),
+                      color: sell
+                          ? const Color(0xFFE35262)
+                          : const Color(0xFF15986F),
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -1152,7 +1207,8 @@ class _TopDues extends StatelessWidget {
             Row(
               children: [
                 const Expanded(
-                  child: Text('Highest dues', style: TextStyle(fontWeight: FontWeight.w800)),
+                  child: Text('Highest dues',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
                 TextButton(onPressed: onViewAll, child: const Text('View all')),
               ],
@@ -1186,7 +1242,8 @@ class _TopDues extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.icon, required this.title, required this.message});
+  const _EmptyState(
+      {required this.icon, required this.title, required this.message});
   final IconData icon;
   final String title;
   final String message;
@@ -1199,9 +1256,13 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(icon, size: 54, color: Colors.black26),
           const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+          Text(title,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
           const SizedBox(height: 5),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+          Text(message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.black54)),
         ],
       ),
     );
@@ -1223,12 +1284,16 @@ class _DataError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off_outlined, size: 56, color: Color(0xFFE35262)),
+              const Icon(Icons.cloud_off_outlined,
+                  size: 56, color: Color(0xFFE35262)),
               const SizedBox(height: 14),
               Text(
-                isPermission ? 'Admin access is not configured' : 'Could not load business data',
+                isPermission
+                    ? 'Admin access is not configured'
+                    : 'Could not load business data',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 22),
               ),
               const SizedBox(height: 8),
               Text(
@@ -1245,4 +1310,3 @@ class _DataError extends StatelessWidget {
     );
   }
 }
-
