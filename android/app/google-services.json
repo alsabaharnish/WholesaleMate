@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "246277529639",
+    "project_id": "wholesalemate-24327",
+    "storage_bucket": "wholesalemate-24327.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:246277529639:android:38cf10a7942e3c5c906e02",
+        "android_client_info": {
+          "package_name": "com.alsabaharnish.wholesalemate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEdkHWVvW7anHOjJ9Cr3EFWOuRLMvWKgI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
