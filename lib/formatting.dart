@@ -1,15 +1,66 @@
 import 'package:intl/intl.dart';
 
-final _currency = NumberFormat.decimalPattern('en');
+final NumberFormat _whole = NumberFormat('#,##0', 'en');
+final NumberFormat _fractional = NumberFormat('#,##0.##', 'en');
+final NumberFormat _compact = NumberFormat.compact(locale: 'en');
+final DateFormat _dayMonthYear = DateFormat('dd MMM yyyy');
+final DateFormat _dayMonth = DateFormat('dd MMM');
 
-String formatMoney(num value) => '৳${_currency.format(value)}';
+const String taka = '৳';
 
-String formatDate(DateTime value) => DateFormat('dd MMM yyyy').format(value);
+/// Formats an amount as Taka, hiding the decimal part when it is zero so the
+/// common whole-number case stays compact.
+String formatMoney(num value) {
+  final rounded = (value * 100).round() / 100;
+  final formatted =
+      rounded == rounded.roundToDouble() ? _whole.format(rounded) : _fractional.format(rounded);
+  return '$taka$formatted';
+}
 
+/// Short form for dashboard tiles where space is tight, e.g. `৳1.2M`.
+String formatCompactMoney(num value) {
+  if (value.abs() < 100000) return formatMoney(value);
+  return '$taka${_compact.format(value)}';
+}
+
+/// Strips trailing zeros so an opening balance of `5000.0` edits as `5000`.
+String formatAmountForInput(num value) {
+  if (value == 0) return '';
+  return value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toString();
+}
+
+String formatDate(DateTime value) => _dayMonthYear.format(value);
+
+/// Groups ledger entries with a friendly heading.
+String formatDayLabel(DateTime value, {DateTime? now}) {
+  final today = _startOfDay(now ?? DateTime.now());
+  final day = _startOfDay(value);
+  final difference = today.difference(day).inDays;
+  if (difference == 0) return 'Today';
+  if (difference == 1) return 'Yesterday';
+  if (difference > 1 && difference < 7) return DateFormat('EEEE').format(value);
+  return day.year == today.year ? _dayMonth.format(value) : formatDate(value);
+}
+
+DateTime _startOfDay(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
+
+/// Converts a locally written Bangladeshi mobile number into the international
+/// form expected by `wa.me` and `tel:` links.
 String normalizeBangladeshPhone(String value) {
-  var digits = value.replaceAll(RegExp(r'\D'), '');
+  final digits = value.replaceAll(RegExp(r'\D'), '');
+  if (digits.isEmpty) return digits;
   if (digits.startsWith('880')) return digits;
   if (digits.startsWith('0')) return '88$digits';
   if (digits.startsWith('1')) return '880$digits';
   return digits;
+}
+
+/// The first letter used for avatars, safe for empty names.
+String initialOf(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return '?';
+  return trimmed.substring(0, 1).toUpperCase();
 }

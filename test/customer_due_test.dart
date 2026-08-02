@@ -1,60 +1,142 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/formatting.dart';
 import 'package:wholesalemate/models.dart';
 
-void main() {
-  test('sales increase due and payments reduce due', () {
-    const customer = Customer(
-      id: 'customer-1',
-      shopName: 'Iqbal Store',
-      ownerName: 'Md. Iqbal',
-      location: 'Dhaka',
-      phone: '01700000000',
-      openingBalance: 5000,
-    );
-    final transactions = [
-      LedgerTransaction(
-        id: 'sale-1',
-        customerId: customer.id,
-        type: TransactionType.sell,
-        description: 'Rice 50kg',
-        amount: 2000,
-        date: DateTime(2026, 8, 1),
-      ),
-      LedgerTransaction(
-        id: 'payment-1',
-        customerId: customer.id,
-        type: TransactionType.payment,
-        description: 'Payment received',
-        amount: 1000,
-        date: DateTime(2026, 8, 2),
-        paymentMethod: 'Cash',
-      ),
-    ];
+const _customer = Customer(
+  id: 'customer-1',
+  shopName: 'Iqbal Store',
+  ownerName: 'Md. Iqbal',
+  location: 'Dhaka',
+  phone: '01700000000',
+);
 
-    expect(customerDue(customer, transactions), 6000);
+LedgerTransaction _sale(double amount, {String customerId = 'customer-1'}) =>
+    LedgerTransaction(
+      id: 'sale-$amount-$customerId',
+      customerId: customerId,
+      type: TransactionType.sell,
+      description: 'Rice 50kg',
+      amount: amount,
+      date: DateTime(2026, 8, 1),
+    );
+
+LedgerTransaction _payment(double amount, {String customerId = 'customer-1'}) =>
+    LedgerTransaction(
+      id: 'payment-$amount-$customerId',
+      customerId: customerId,
+      type: TransactionType.payment,
+      description: 'Payment received',
+      amount: amount,
+      date: DateTime(2026, 8, 2),
+      paymentMethod: 'Cash',
+    );
+
+void main() {
+  group('customerDue', () {
+    test('sales increase due and payments reduce due', () {
+      final customer = _customer.copyWith(openingBalance: 5000);
+      expect(
+        customerDue(customer, [_sale(2000), _payment(1000)]),
+        6000,
+      );
+    });
+
+    test('does not display a negative value', () {
+      expect(customerDue(_customer, [_payment(1000)]), 0);
+    });
+
+    test('ignores transactions belonging to another customer', () {
+      final transactions = [
+        _sale(2000),
+        _sale(9999, customerId: 'someone-else'),
+      ];
+      expect(customerDue(_customer, transactions), 2000);
+    });
   });
 
-  test('customer due does not display a negative value', () {
-    const customer = Customer(
-      id: 'customer-1',
-      shopName: 'Iqbal Store',
-      ownerName: 'Md. Iqbal',
-      location: 'Dhaka',
-      phone: '01700000000',
-    );
-    final transactions = [
-      LedgerTransaction(
-        id: 'payment-1',
-        customerId: customer.id,
-        type: TransactionType.payment,
-        description: 'Advance payment',
-        amount: 1000,
-        date: DateTime(2026, 8, 2),
-        paymentMethod: 'Cash',
-      ),
-    ];
+  group('customerBalance', () {
+    test('keeps the sign so an advance is not lost', () {
+      expect(customerBalance(_customer, [_payment(1000)]), -1000);
+    });
 
-    expect(customerDue(customer, transactions), 0);
+    test('reports the advance as a positive credit', () {
+      expect(customerAdvance(_customer, [_payment(1000)]), 1000);
+      expect(customerAdvance(_customer, [_sale(1000)]), 0);
+    });
+  });
+
+  group('totalOutstandingDue', () {
+    test('clamps each customer before summing, not after', () {
+      const owing = Customer(
+        id: 'owing',
+        shopName: 'Owing Store',
+        ownerName: 'A',
+        location: 'Dhaka',
+        phone: '01700000001',
+      );
+      const advance = Customer(
+        id: 'advance',
+        shopName: 'Advance Store',
+        ownerName: 'B',
+        location: 'Dhaka',
+        phone: '01700000002',
+      );
+      final transactions = [
+        _sale(1000, customerId: 'owing'),
+        _payment(500, customerId: 'advance'),
+      ];
+
+      // The advance must not cancel out the other customer's due.
+      expect(totalOutstandingDue([owing, advance], transactions), 1000);
+    });
+  });
+
+  group('formatting', () {
+    test('formats whole and fractional amounts', () {
+      expect(formatMoney(6000), '৳6,000');
+      expect(formatMoney(1234.5), '৳1,234.5');
+      expect(formatMoney(0), '৳0');
+    });
+
+    test('compacts only large amounts', () {
+      expect(formatCompactMoney(99999), '৳99,999');
+      expect(formatCompactMoney(1200000), '৳1.2M');
+    });
+
+    test('prepares amounts for text inputs', () {
+      expect(formatAmountForInput(0), '');
+      expect(formatAmountForInput(5000), '5000');
+      expect(formatAmountForInput(1250.5), '1250.5');
+    });
+
+    test('normalises Bangladeshi mobile numbers for wa.me links', () {
+      expect(normalizeBangladeshPhone('01712-345678'), '8801712345678');
+      expect(normalizeBangladeshPhone('+8801712345678'), '8801712345678');
+      expect(normalizeBangladeshPhone('1712345678'), '8801712345678');
+      expect(normalizeBangladeshPhone(''), '');
+    });
+
+    test('labels recent days in a friendly way', () {
+      final now = DateTime(2026, 8, 2);
+      expect(formatDayLabel(now, now: now), 'Today');
+      expect(formatDayLabel(DateTime(2026, 8, 1), now: now), 'Yesterday');
+      expect(formatDayLabel(DateTime(2025, 8, 1), now: now), '01 Aug 2025');
+    });
+
+    test('initialOf survives empty names', () {
+      expect(initialOf('Iqbal Store'), 'I');
+      expect(initialOf('   '), '?');
+    });
+  });
+
+  group('search', () {
+    test('matches customers on any contact field', () {
+      final customer = _customer.copyWith(location: 'Mirpur');
+      expect(customer.matches('iqbal'), isTrue);
+      expect(customer.matches('mirpur'), isTrue);
+      expect(customer.matches('01700'), isTrue);
+      expect(customer.matches('unrelated'), isFalse);
+      expect(customer.matches(''), isTrue);
+    });
   });
 }
-

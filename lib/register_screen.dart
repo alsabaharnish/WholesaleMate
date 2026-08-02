@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'services.dart';
+import 'theme.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({required this.registrationService, super.key});
@@ -21,7 +22,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _password.addListener(_onPasswordChanged);
+  }
+
+  void _onPasswordChanged() => setState(() {});
+
+  @override
   void dispose() {
+    _password.removeListener(_onPasswordChanged);
     _email.dispose();
     _password.dispose();
     _confirmPassword.dispose();
@@ -29,15 +39,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
     });
+
+    // Capture these before the await: the registration signs the new user in,
+    // which rebuilds the widget tree underneath this route.
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
     try {
       await widget.registrationService.register(
         email: _email.text,
         password: _password.text,
+      );
+      if (!mounted) return;
+      navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 6),
+          content: Text(
+            'Account created. The system controller must activate it before '
+            'you can open the ledger.',
+          ),
+        ),
       );
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -46,15 +76,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
+  ({double value, String label, Color color}) _strength(BuildContext context) {
+    final palette = context.palette;
+    final password = _password.text;
+    var score = 0;
+    if (password.length >= 8) score++;
+    if (password.length >= 12) score++;
+    if (RegExp(r'[A-Z]').hasMatch(password) &&
+        RegExp(r'[a-z]').hasMatch(password)) {
+      score++;
+    }
+    if (RegExp(r'\d').hasMatch(password)) score++;
+    if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) score++;
+
+    if (password.isEmpty) {
+      return (value: 0, label: '', color: palette.hairline);
+    }
+    if (score <= 2) return (value: 0.33, label: 'Weak', color: palette.sell);
+    if (score == 3 || score == 4) {
+      return (value: 0.66, label: 'Good', color: palette.warning);
+    }
+    return (value: 1, label: 'Strong', color: palette.payment);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final strength = _strength(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Complete wholesaler invitation')),
+      appBar: AppBar(
+        title: const Text('Complete wholesaler invitation'),
+      ),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 470),
             child: Card(
               child: Padding(
                 padding: const EdgeInsets.all(28),
@@ -63,34 +121,45 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(
-                        Icons.mark_email_read_outlined,
-                        size: 52,
-                        color: Color(0xFF6559E8),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Create your wholesaler login',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w900,
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: palette.brand.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.mark_email_read_outlined,
+                            size: 30,
+                            color: palette.brand,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Use the exact email address invited by the WholesaleMate system controller.',
+                      const SizedBox(height: 18),
+                      Text(
+                        'Create your wholesaler login',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.black54),
+                        style: context.texts.headlineSmall,
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Use the exact email address the system controller '
+                        'invited. You choose your own password — nobody else '
+                        'can see it.',
+                        textAlign: TextAlign.center,
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: palette.subtle, height: 1.5),
+                      ),
+                      const SizedBox(height: 26),
                       TextFormField(
                         controller: _email,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
+                        enabled: !_busy,
+                        autofillHints: const [AutofillHints.username],
                         decoration: const InputDecoration(
                           labelText: 'Invited email',
-                          prefixIcon: Icon(Icons.email_outlined),
+                          prefixIcon: Icon(Icons.mail_outline, size: 19),
                         ),
                         validator: (value) {
                           final email = value?.trim() ?? '';
@@ -106,57 +175,110 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _password,
                         obscureText: _obscure,
                         textInputAction: TextInputAction.next,
+                        enabled: !_busy,
+                        autofillHints: const [AutofillHints.newPassword],
                         decoration: InputDecoration(
                           labelText: 'Create password',
-                          prefixIcon: const Icon(Icons.key_outlined),
+                          prefixIcon: const Icon(Icons.key_outlined, size: 19),
                           suffixIcon: IconButton(
-                            onPressed: () => setState(() => _obscure = !_obscure),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                            tooltip:
+                                _obscure ? 'Show password' : 'Hide password',
                             icon: Icon(
                               _obscure
                                   ? Icons.visibility_outlined
                                   : Icons.visibility_off_outlined,
+                              size: 19,
                             ),
                           ),
                         ),
-                        validator: (value) {
-                          if (value == null || value.length < 8) {
-                            return 'Use at least 8 characters.';
-                          }
-                          return null;
-                        },
+                        validator: (value) => value == null || value.length < 8
+                            ? 'Use at least 8 characters.'
+                            : null,
                       ),
+                      if (_password.text.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(3),
+                                child: LinearProgressIndicator(
+                                  value: strength.value,
+                                  minHeight: 4,
+                                  backgroundColor: palette.hairline,
+                                  valueColor:
+                                      AlwaysStoppedAnimation(strength.color),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              strength.label,
+                              style: TextStyle(
+                                color: strength.color,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _confirmPassword,
                         obscureText: _obscure,
-                        onFieldSubmitted: (_) {
-                          if (!_busy) _submit();
-                        },
+                        enabled: !_busy,
+                        onFieldSubmitted: (_) => _submit(),
                         decoration: const InputDecoration(
                           labelText: 'Confirm password',
-                          prefixIcon: Icon(Icons.lock_outline),
+                          prefixIcon: Icon(Icons.lock_outline, size: 19),
                         ),
                         validator: (value) => value != _password.text
                             ? 'Passwords do not match.'
                             : null,
                       ),
                       if (_error != null) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                         Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(13),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFF0F2),
-                            borderRadius: BorderRadius.circular(10),
+                            color: palette.sellContainer,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: palette.sell.withValues(alpha: 0.35),
+                            ),
                           ),
-                          child: Text(
-                            _error!,
-                            style: const TextStyle(color: Color(0xFFAA3342)),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                size: 18,
+                                color: palette.sell,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: TextStyle(
+                                    color: palette.sell,
+                                    fontSize: 13,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                       const SizedBox(height: 20),
                       FilledButton.icon(
                         onPressed: _busy ? null : _submit,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                        ),
                         icon: _busy
                             ? const SizedBox.square(
                                 dimension: 18,
@@ -165,14 +287,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.person_add_alt_1_outlined),
-                        label: const Text('Create account'),
+                            : const Icon(
+                                Icons.person_add_alt_1_outlined,
+                                size: 18,
+                              ),
+                        label: Text(
+                          _busy ? 'Creating account…' : 'Create account',
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'After registration, the controller must activate your account before you can access business data.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.black54, fontSize: 12),
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 15,
+                            color: palette.subtle,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'After registration the controller must activate '
+                              'your account before business data opens.',
+                              style: context.texts.bodySmall?.copyWith(
+                                color: palette.subtle,
+                                fontSize: 11.5,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

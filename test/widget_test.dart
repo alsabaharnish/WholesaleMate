@@ -1,30 +1,197 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/models.dart';
+import 'package:wholesalemate/theme.dart';
+import 'package:wholesalemate/widgets.dart';
 
-import 'package:wholesalemate/main.dart';
+Widget _host(Widget child) => MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(body: child),
+    );
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('EmptyState', () {
+    testWidgets('renders the title, message and optional action',
+        (tester) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        _host(
+          EmptyState(
+            icon: Icons.storefront_outlined,
+            title: 'No customers yet',
+            message: 'Add the retail shops you supply.',
+            action: FilledButton(
+              onPressed: () => tapped = true,
+              child: const Text('Add customer'),
+            ),
+          ),
+        ),
+      );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      expect(find.text('No customers yet'), findsOneWidget);
+      expect(find.text('Add the retail shops you supply.'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      await tester.tap(find.text('Add customer'));
+      expect(tapped, isTrue);
+    });
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  group('ErrorStateView', () {
+    testWidgets('explains permission failures instead of dumping the error',
+        (tester) async {
+      await tester.pumpWidget(
+        _host(
+          const ErrorStateView(
+            error: 'PERMISSION_DENIED: Missing or insufficient permissions',
+          ),
+        ),
+      );
+
+      expect(find.text('You do not have access to this data'), findsOneWidget);
+      expect(find.textContaining('PERMISSION_DENIED'), findsNothing);
+    });
+
+    testWidgets('offers a retry when a handler is supplied', (tester) async {
+      var retried = false;
+      await tester.pumpWidget(
+        _host(ErrorStateView(error: 'boom', onRetry: () => retried = true)),
+      );
+
+      await tester.tap(find.text('Try again'));
+      expect(retried, isTrue);
+    });
+  });
+
+  group('StatCard', () {
+    testWidgets('shows the value and reports taps', (tester) async {
+      var opened = false;
+      await tester.pumpWidget(
+        _host(
+          StatCard(
+            label: 'Outstanding due',
+            value: '৳12,500',
+            helper: 'Across all customers',
+            icon: Icons.account_balance_wallet_outlined,
+            color: const Color(0xFFD03B4C),
+            onTap: () => opened = true,
+          ),
+        ),
+      );
+
+      expect(find.text('৳12,500'), findsOneWidget);
+      await tester.tap(find.byType(StatCard));
+      expect(opened, isTrue);
+    });
+  });
+
+  group('AppSearchField', () {
+    testWidgets('debounces changes and clears on demand', (tester) async {
+      final seen = <String>[];
+      await tester.pumpWidget(
+        _host(
+          AppSearchField(
+            hintText: 'Search',
+            debounce: const Duration(milliseconds: 100),
+            onChanged: seen.add,
+          ),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextField), 'iqb');
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(seen, isEmpty, reason: 'should not fire before the debounce');
+
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(seen, ['iqb']);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pump();
+      expect(seen.last, isEmpty);
+    });
+  });
+
+  group('confirmAction', () {
+    testWidgets('returns the user decision', (tester) async {
+      late bool result;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await confirmAction(
+                    context,
+                    title: 'Suspend wholesaler?',
+                    message: 'They lose access until reactivated.',
+                    confirmLabel: 'Suspend',
+                    destructive: true,
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Suspend wholesaler?'), findsOneWidget);
+
+      await tester.tap(find.text('Suspend'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    });
+  });
+
+  group('LedgerTransaction.byNewest', () {
+    test('sorts by business date, not by write time', () {
+      final backdated = LedgerTransaction(
+        id: 'backdated',
+        customerId: 'c1',
+        type: TransactionType.sell,
+        description: 'Sale entered late',
+        amount: 100,
+        date: DateTime(2026, 7, 1),
+        createdAt: DateTime(2026, 8, 2),
+      );
+      final recent = LedgerTransaction(
+        id: 'recent',
+        customerId: 'c1',
+        type: TransactionType.sell,
+        description: 'Sale entered on time',
+        amount: 100,
+        date: DateTime(2026, 8, 1),
+        createdAt: DateTime(2026, 8, 1),
+      );
+
+      final items = [backdated, recent]..sort(LedgerTransaction.byNewest);
+      expect(items.first.id, 'recent');
+    });
+
+    test('breaks ties on the same day with the newest write first', () {
+      final first = LedgerTransaction(
+        id: 'first',
+        customerId: 'c1',
+        type: TransactionType.sell,
+        description: 'First',
+        amount: 100,
+        date: DateTime(2026, 8, 1),
+        createdAt: DateTime(2026, 8, 1, 9),
+      );
+      final second = LedgerTransaction(
+        id: 'second',
+        customerId: 'c1',
+        type: TransactionType.payment,
+        description: 'Second',
+        amount: 50,
+        date: DateTime(2026, 8, 1),
+        createdAt: DateTime(2026, 8, 1, 17),
+      );
+
+      final items = [first, second]..sort(LedgerTransaction.byNewest);
+      expect(items.first.id, 'second');
+    });
   });
 }

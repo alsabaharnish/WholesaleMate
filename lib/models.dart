@@ -82,6 +82,13 @@ class BusinessAccount {
   bool get isPending => status == BusinessStatus.pending;
   bool get isSuspended => status == BusinessStatus.suspended;
 
+  /// [query] is expected to be trimmed and lower-cased by the caller.
+  bool matches(String query) {
+    if (query.isEmpty) return true;
+    return [businessName, ownerName, email, phone]
+        .any((value) => value.toLowerCase().contains(query));
+  }
+
   factory BusinessAccount.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
@@ -186,6 +193,14 @@ class Customer {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// Case-insensitive match used by the customer and due search fields.
+  /// [query] is expected to be trimmed and lower-cased by the caller.
+  bool matches(String query) {
+    if (query.isEmpty) return true;
+    return [shopName, ownerName, phone, location, whatsappNumber, bkashNumber]
+        .any((value) => value.toLowerCase().contains(query));
+  }
+
   factory Customer.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? <String, dynamic>{};
     return Customer(
@@ -286,6 +301,24 @@ class LedgerTransaction {
   final String paymentMethod;
   final DateTime? createdAt;
 
+  bool get isSell => type == TransactionType.sell;
+
+  /// Sales increase the receivable, payments reduce it.
+  double get signedAmount => isSell ? amount : -amount;
+
+  /// Newest first, using the business date and falling back to the write time
+  /// so backdated entries land in the right place in the history.
+  static int byNewest(LedgerTransaction a, LedgerTransaction b) {
+    final byDate = b.date.compareTo(a.date);
+    if (byDate != 0) return byDate;
+    final aCreated = a.createdAt;
+    final bCreated = b.createdAt;
+    if (aCreated == null && bCreated == null) return 0;
+    if (aCreated == null) return -1;
+    if (bCreated == null) return 1;
+    return bCreated.compareTo(aCreated);
+  }
+
   factory LedgerTransaction.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
@@ -317,14 +350,40 @@ class LedgerTransaction {
       };
 }
 
-double customerDue(Customer customer, Iterable<LedgerTransaction> transactions) {
+/// The signed ledger balance. Positive means the customer owes money,
+/// negative means the customer has paid in advance.
+double customerBalance(
+  Customer customer,
+  Iterable<LedgerTransaction> transactions,
+) {
   final movement = transactions
       .where((item) => item.customerId == customer.id)
-      .fold<double>(
-        0,
-        (sum, item) => sum +
-            (item.type == TransactionType.sell ? item.amount : -item.amount),
-      );
-  final due = customer.openingBalance + movement;
-  return due < 0 ? 0 : due;
+      .fold<double>(0, (total, item) => total + item.signedAmount);
+  return customer.openingBalance + movement;
 }
+
+/// The outstanding due shown in the UI. Advance payments never render as a
+/// negative due; use [customerBalance] when the credit itself matters.
+double customerDue(Customer customer, Iterable<LedgerTransaction> transactions) {
+  final balance = customerBalance(customer, transactions);
+  return balance < 0 ? 0 : balance;
+}
+
+/// Credit a customer holds after paying more than they owe.
+double customerAdvance(
+  Customer customer,
+  Iterable<LedgerTransaction> transactions,
+) {
+  final balance = customerBalance(customer, transactions);
+  return balance < 0 ? -balance : 0;
+}
+
+/// Sum of the outstanding dues of every customer.
+double totalOutstandingDue(
+  Iterable<Customer> customers,
+  Iterable<LedgerTransaction> transactions,
+) =>
+    customers.fold<double>(
+      0,
+      (total, customer) => total + customerDue(customer, transactions),
+    );

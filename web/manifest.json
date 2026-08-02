@@ -4,9 +4,34 @@
   "start_url": ".",
   "display": "standalone",
   "background_color": "#F5F6FA",
-  "theme_color": "#171B2D",
-  "description": "Smart wholesale business ledger",
-  "orientation": "portrait-primary",
-  "prefer_related_applications": false
+  "theme_color": "#6559E8",
+  "description": "Wholesale customer ledger: customers, credit sales, collections and outstanding dues.",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/Icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/Icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/Icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/Icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }
-

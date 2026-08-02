@@ -6,16 +6,35 @@ import 'dialogs.dart';
 import 'formatting.dart';
 import 'models.dart';
 import 'services.dart';
+import 'theme.dart';
+import 'widgets.dart';
 
-enum AppSection { dashboard, customers, transactions, dues }
+enum AppSection {
+  dashboard('Dashboard', Icons.dashboard_outlined, Icons.dashboard),
+  customers('Customers', Icons.people_outline, Icons.people),
+  transactions('Entries', Icons.receipt_long_outlined, Icons.receipt_long),
+  dues(
+    'Dues',
+    Icons.account_balance_wallet_outlined,
+    Icons.account_balance_wallet,
+  );
+
+  const AppSection(this.label, this.icon, this.selectedIcon);
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
+    required this.profile,
     required this.authService,
     required this.firestoreService,
     super.key,
   });
 
+  final AppUserProfile profile;
   final AuthService authService;
   final FirestoreService firestoreService;
 
@@ -25,22 +44,41 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   AppSection _section = AppSection.dashboard;
-  final _search = TextEditingController();
+  final TextEditingController _customerSearch = TextEditingController();
+
+  /// Streams are created once per owner. Building them inside `build` would
+  /// tear down and re-open the Firestore listeners on every rebuild.
+  late String _ownerId;
+  late Stream<List<Customer>> _customerStream;
+  late Stream<List<LedgerTransaction>> _transactionStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindStreams();
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.firestoreService.ownerId != _ownerId) _bindStreams();
+  }
+
+  void _bindStreams() {
+    _ownerId = widget.firestoreService.ownerId;
+    _customerStream = widget.firestoreService.watchCustomers();
+    _transactionStream = widget.firestoreService.watchTransactions();
+  }
 
   @override
   void dispose() {
-    _search.dispose();
+    _customerSearch.dispose();
     super.dispose();
   }
 
-  void _message(String value, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(value),
-        backgroundColor:
-            error ? const Color(0xFFAA3342) : const Color(0xFF17213A),
-      ),
-    );
+  void _goTo(AppSection section) {
+    if (_section == section) return;
+    setState(() => _section = section);
   }
 
   Future<void> _saveCustomer([Customer? existing]) async {
@@ -48,27 +86,52 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (_) => CustomerFormDialog(customer: existing),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     try {
       if (existing == null) {
         await widget.firestoreService.createCustomer(result);
-        _message('${result.shopName} added successfully.');
+        if (!mounted) return;
+        showAppMessage(
+          context,
+          '${result.shopName} added.',
+          tone: MessageTone.success,
+        );
       } else {
         await widget.firestoreService.updateCustomer(result);
-        _message('${result.shopName} updated successfully.');
+        if (!mounted) return;
+        showAppMessage(
+          context,
+          '${result.shopName} updated.',
+          tone: MessageTone.success,
+        );
       }
     } on FirebaseException catch (error) {
-      _message(error.message ?? 'Could not save the customer.', error: true);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        error.message ?? 'Could not save the customer.',
+        tone: MessageTone.danger,
+      );
     }
   }
 
   Future<void> _saveTransaction(
     List<Customer> customers,
+    List<LedgerTransaction> transactions,
     TransactionType type, {
     Customer? customer,
   }) async {
     if (customers.isEmpty) {
-      _message('Add a customer before recording a transaction.', error: true);
+      showAppMessage(
+        context,
+        'Add a customer before recording a transaction.',
+        tone: MessageTone.danger,
+        action: SnackBarAction(
+          label: 'Add',
+          textColor: Colors.white,
+          onPressed: _saveCustomer,
+        ),
+      );
       return;
     }
     final result = await showDialog<LedgerTransaction>(
@@ -77,19 +140,30 @@ class _HomeScreenState extends State<HomeScreen> {
         customers: customers,
         initialType: type,
         initialCustomer: customer,
+        dues: {
+          for (final item in customers)
+            item.id: customerDue(item, transactions),
+        },
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     try {
       await widget.firestoreService.createTransaction(result);
-      _message(
-        result.type == TransactionType.sell
-            ? 'Sale recorded successfully.'
-            : 'Payment recorded successfully.',
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        result.isSell
+            ? 'Sale of ${formatMoney(result.amount)} recorded.'
+            : 'Payment of ${formatMoney(result.amount)} recorded.',
+        tone: MessageTone.success,
       );
     } on FirebaseException catch (error) {
-      _message(error.message ?? 'Could not record the transaction.',
-          error: true);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        error.message ?? 'Could not record the transaction.',
+        tone: MessageTone.danger,
+      );
     }
   }
 
@@ -98,130 +172,183 @@ class _HomeScreenState extends State<HomeScreen> {
     List<Customer> customers,
     List<LedgerTransaction> transactions,
   ) async {
-    final customerTransactions =
-        transactions.where((item) => item.customerId == customer.id).toList();
-    await showDialog<void>(
+    final action = await showDialog<LedgerAction>(
       context: context,
-      builder: (dialogContext) => LedgerDialog(
+      builder: (_) => LedgerDialog(
         customer: customer,
-        transactions: customerTransactions,
-        due: customerDue(customer, transactions),
-        onEdit: () {
-          Navigator.pop(dialogContext);
-          _saveCustomer(customer);
-        },
-        onAddTransaction: (type) {
-          Navigator.pop(dialogContext);
-          _saveTransaction(customers, type, customer: customer);
-        },
+        transactions:
+            transactions.where((item) => item.customerId == customer.id).toList(),
+        balance: customerBalance(customer, transactions),
+        onCall: () => _call(customer.phone),
+        onWhatsApp: () => _sendReminder(
+          customer,
+          customerDue(customer, transactions),
+        ),
       ),
     );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case LedgerActionEdit():
+        await _saveCustomer(customer);
+      case LedgerActionRecord(:final type):
+        await _saveTransaction(
+          customers,
+          transactions,
+          type,
+          customer: customer,
+        );
+    }
+  }
+
+  Future<void> _call(String phone) async {
+    final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    if (digits.isEmpty) {
+      showAppMessage(
+        context,
+        'No mobile number saved for this customer.',
+        tone: MessageTone.danger,
+      );
+      return;
+    }
+    final launched = await launchUrl(Uri(scheme: 'tel', path: digits));
+    if (!launched && mounted) {
+      showAppMessage(context, 'Could not start the call.',
+          tone: MessageTone.danger);
+    }
   }
 
   Future<void> _sendReminder(Customer customer, double due) async {
-    if (customer.whatsappNumber.trim().isEmpty) {
-      _message('WhatsApp number not added. Edit the customer to add one.',
-          error: true);
+    final number = customer.whatsappNumber.trim().isEmpty
+        ? customer.phone
+        : customer.whatsappNumber;
+    final phone = normalizeBangladeshPhone(number);
+    if (phone.isEmpty) {
+      showAppMessage(
+        context,
+        'No WhatsApp number saved. Edit the customer to add one.',
+        tone: MessageTone.danger,
+        action: SnackBarAction(
+          label: 'Edit',
+          textColor: Colors.white,
+          onPressed: () => _saveCustomer(customer),
+        ),
+      );
       return;
     }
-    final phone = normalizeBangladeshPhone(customer.whatsappNumber);
     final text = Uri.encodeComponent(
       'Assalamualaikum ${customer.ownerName} bhai,\n\n'
       'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
       'Doya kore payment korar bebostha korben.\n\nDhonnobad.',
     );
     final uri = Uri.parse('https://wa.me/$phone?text=$text');
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      _message('Could not open WhatsApp.', error: true);
+    final launched =
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      showAppMessage(context, 'Could not open WhatsApp.',
+          tone: MessageTone.danger);
     }
+  }
+
+  Future<void> _signOut() async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Sign out of WholesaleMate?',
+      message: 'You will need your email and password to sign back in.',
+      confirmLabel: 'Sign out',
+    );
+    if (confirmed) await widget.authService.signOut();
   }
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<Customer>>(
-      stream: widget.firestoreService.watchCustomers(),
+      stream: _customerStream,
       builder: (context, customerSnapshot) {
         return StreamBuilder<List<LedgerTransaction>>(
-          stream: widget.firestoreService.watchTransactions(),
+          stream: _transactionStream,
           builder: (context, transactionSnapshot) {
-            final waiting = customerSnapshot.connectionState ==
-                    ConnectionState.waiting ||
-                transactionSnapshot.connectionState == ConnectionState.waiting;
             final error = customerSnapshot.error ?? transactionSnapshot.error;
-            final customers = customerSnapshot.data ?? const <Customer>[];
-            final transactions =
-                transactionSnapshot.data ?? const <LedgerTransaction>[];
+            final customers = customerSnapshot.data;
+            final transactions = transactionSnapshot.data;
+            final loading =
+                error == null && (customers == null || transactions == null);
 
             return LayoutBuilder(
               builder: (context, constraints) {
-                final desktop = constraints.maxWidth >= 920;
-                final content = waiting
-                    ? const Center(child: CircularProgressIndicator())
-                    : error != null
-                        ? _DataError(error: error)
-                        : _buildSection(customers, transactions);
+                final width = constraints.maxWidth;
+                final compact = width < Breakpoints.compact;
+                final extended = width >= Breakpoints.expanded;
+
+                final Widget content;
+                if (error != null) {
+                  content = ErrorStateView(error: error);
+                } else if (loading) {
+                  content = const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 24, 20, 20),
+                    child: LoadingListSkeleton(),
+                  );
+                } else {
+                  content = _buildSection(customers!, transactions!);
+                }
+
                 return Scaffold(
-                  appBar: desktop
-                      ? null
-                      : AppBar(
-                          title: const _Brand(),
+                  appBar: compact
+                      ? AppBar(
+                          titleSpacing: 16,
+                          title: const _BrandMark(compact: true),
                           actions: [
                             IconButton(
-                              onPressed: () => widget.authService.signOut(),
+                              onPressed: _signOut,
                               tooltip: 'Sign out',
-                              icon: const Icon(Icons.logout),
+                              icon: const Icon(Icons.logout, size: 20),
                             ),
+                            const SizedBox(width: 4),
                           ],
-                        ),
-                  body: Row(
-                    children: [
-                      if (desktop)
-                        _Sidebar(
-                          section: _section,
-                          onChanged: (value) =>
-                              setState(() => _section = value),
-                          onSignOut: widget.authService.signOut,
-                        ),
-                      Expanded(child: content),
-                    ],
-                  ),
-                  bottomNavigationBar: desktop
-                      ? null
-                      : NavigationBar(
-                          selectedIndex: _section.index,
-                          onDestinationSelected: (index) {
-                            setState(() => _section = AppSection.values[index]);
-                          },
-                          destinations: const [
-                            NavigationDestination(
-                              icon: Icon(Icons.dashboard_outlined),
-                              selectedIcon: Icon(Icons.dashboard),
-                              label: 'Dashboard',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.people_outline),
-                              selectedIcon: Icon(Icons.people),
-                              label: 'Customers',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.receipt_long_outlined),
-                              selectedIcon: Icon(Icons.receipt_long),
-                              label: 'Entries',
-                            ),
-                            NavigationDestination(
-                              icon: Icon(Icons.account_balance_wallet_outlined),
-                              selectedIcon: Icon(Icons.account_balance_wallet),
-                              label: 'Dues',
-                            ),
-                          ],
-                        ),
-                  floatingActionButton: _section == AppSection.customers
-                      ? FloatingActionButton.extended(
-                          onPressed: _saveCustomer,
-                          icon: const Icon(Icons.person_add_outlined),
-                          label: const Text('Add customer'),
                         )
                       : null,
+                  body: Row(
+                    children: [
+                      if (!compact)
+                        _NavigationColumn(
+                          section: _section,
+                          extended: extended,
+                          profile: widget.profile,
+                          onChanged: _goTo,
+                          onSignOut: _signOut,
+                        ),
+                      Expanded(
+                        child: SafeArea(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: KeyedSubtree(
+                              key: ValueKey(
+                                '${_section.name}-$loading-${error != null}',
+                              ),
+                              child: content,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  bottomNavigationBar: compact
+                      ? NavigationBar(
+                          selectedIndex: _section.index,
+                          onDestinationSelected: (index) =>
+                              _goTo(AppSection.values[index]),
+                          destinations: [
+                            for (final section in AppSection.values)
+                              NavigationDestination(
+                                icon: Icon(section.icon),
+                                selectedIcon: Icon(section.selectedIcon),
+                                label: section.label,
+                              ),
+                          ],
+                        )
+                      : null,
+                  floatingActionButton: error != null || loading
+                      ? null
+                      : _buildFab(customers!, transactions!, compact),
                 );
               },
             );
@@ -231,6 +358,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget? _buildFab(
+    List<Customer> customers,
+    List<LedgerTransaction> transactions,
+    bool compact,
+  ) {
+    switch (_section) {
+      case AppSection.customers:
+        return FloatingActionButton.extended(
+          onPressed: _saveCustomer,
+          icon: const Icon(Icons.person_add_outlined),
+          label: const Text('Add customer'),
+        );
+      case AppSection.dashboard:
+      case AppSection.transactions:
+        if (!compact) return null;
+        return FloatingActionButton.extended(
+          onPressed: () =>
+              _saveTransaction(customers, transactions, TransactionType.sell),
+          icon: const Icon(Icons.add),
+          label: const Text('New entry'),
+        );
+      case AppSection.dues:
+        return null;
+    }
+  }
+
   Widget _buildSection(
     List<Customer> customers,
     List<LedgerTransaction> transactions,
@@ -238,28 +391,31 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (_section) {
       case AppSection.dashboard:
         return DashboardPage(
+          businessName: widget.profile.displayName,
           customers: customers,
           transactions: transactions,
           onAddCustomer: _saveCustomer,
-          onAddTransaction: (type) => _saveTransaction(customers, type),
+          onAddTransaction: (type) =>
+              _saveTransaction(customers, transactions, type),
           onOpenLedger: (customer) =>
               _openLedger(customer, customers, transactions),
-          onOpenDues: () => setState(() => _section = AppSection.dues),
+          onOpenSection: _goTo,
         );
       case AppSection.customers:
         return CustomersPage(
           customers: customers,
           transactions: transactions,
-          searchController: _search,
+          searchController: _customerSearch,
           onOpenLedger: (customer) =>
               _openLedger(customer, customers, transactions),
           onEdit: _saveCustomer,
+          onAdd: _saveCustomer,
         );
       case AppSection.transactions:
         return TransactionsPage(
           customers: customers,
           transactions: transactions,
-          onAdd: (type) => _saveTransaction(customers, type),
+          onAdd: (type) => _saveTransaction(customers, transactions, type),
         );
       case AppSection.dues:
         return DuesPage(
@@ -268,765 +424,284 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenLedger: (customer) =>
               _openLedger(customer, customers, transactions),
           onReminder: _sendReminder,
+          onCall: (customer) => _call(customer.phone),
+          onCollect: (customer) => _saveTransaction(
+            customers,
+            transactions,
+            TransactionType.payment,
+            customer: customer,
+          ),
         );
     }
   }
 }
 
-class _Brand extends StatelessWidget {
-  const _Brand();
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({this.light = false, this.compact = false});
+
+  final bool light;
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    final palette = context.palette;
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.storefront_outlined, color: Color(0xFF6559E8)),
-        SizedBox(width: 10),
-        Text('WholesaleMate', style: TextStyle(fontWeight: FontWeight.w800)),
+        Container(
+          width: compact ? 30 : 38,
+          height: compact ? 30 : 38,
+          decoration: BoxDecoration(
+            color: palette.brand,
+            borderRadius: BorderRadius.circular(compact ? 9 : 11),
+          ),
+          child: Icon(
+            Icons.storefront_outlined,
+            color: Colors.white,
+            size: compact ? 17 : 21,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          'WholesaleMate',
+          style: TextStyle(
+            color: light ? palette.navText : null,
+            fontSize: compact ? 16 : 17,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+          ),
+        ),
       ],
     );
   }
 }
 
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({
+/// Dark navigation column. Collapses to an icon rail between the compact and
+/// expanded breakpoints so mid-size windows keep their content width.
+class _NavigationColumn extends StatelessWidget {
+  const _NavigationColumn({
     required this.section,
+    required this.extended,
+    required this.profile,
     required this.onChanged,
     required this.onSignOut,
   });
+
   final AppSection section;
+  final bool extended;
+  final AppUserProfile profile;
   final ValueChanged<AppSection> onChanged;
   final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (AppSection.dashboard, Icons.dashboard_outlined, 'Dashboard'),
-      (AppSection.customers, Icons.people_outline, 'Customers'),
-      (AppSection.transactions, Icons.receipt_long_outlined, 'Transactions'),
-      (
-        AppSection.dues,
-        Icons.account_balance_wallet_outlined,
-        'Due management'
-      ),
-    ];
+    final palette = context.palette;
+    final name = profile.displayName.trim().isEmpty
+        ? 'Wholesaler'
+        : profile.displayName.trim();
+
     return Container(
-      width: 252,
-      color: const Color(0xFF171B2D),
-      padding: const EdgeInsets.fromLTRB(18, 24, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Row(
+      width: extended ? 246 : 78,
+      color: palette.navSurface,
+      child: SafeArea(
+        right: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            extended ? 16 : 12,
+            20,
+            extended ? 16 : 12,
+            14,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CircleAvatar(
-                backgroundColor: Color(0xFF6559E8),
-                foregroundColor: Colors.white,
-                child: Icon(Icons.storefront_outlined),
-              ),
-              SizedBox(width: 12),
-              Text(
-                'WholesaleMate',
-                style:
-                    TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-              ),
-            ],
-          ),
-          const SizedBox(height: 36),
-          ...items.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Material(
-                color: item.$1 == section
-                    ? const Color(0xFF6559E8)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
-                child: ListTile(
-                  leading: Icon(item.$2, color: Colors.white),
-                  title: Text(item.$3,
-                      style: const TextStyle(color: Colors.white)),
-                  onTap: () => onChanged(item.$1),
-                  dense: true,
-                ),
-              ),
-            ),
-          ),
-          const Spacer(),
-          const Divider(color: Colors.white24),
-          ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Color(0xFF32374D),
-              foregroundColor: Colors.white,
-              child: Icon(Icons.person_outline),
-            ),
-            title: const Text('Admin', style: TextStyle(color: Colors.white)),
-            subtitle: const Text('Owner account',
-                style: TextStyle(color: Colors.white54)),
-            trailing: IconButton(
-              onPressed: onSignOut,
-              tooltip: 'Sign out',
-              icon: const Icon(Icons.logout, color: Colors.white70),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DashboardPage extends StatelessWidget {
-  const DashboardPage({
-    required this.customers,
-    required this.transactions,
-    required this.onAddCustomer,
-    required this.onAddTransaction,
-    required this.onOpenLedger,
-    required this.onOpenDues,
-    super.key,
-  });
-  final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
-  final VoidCallback onAddCustomer;
-  final ValueChanged<TransactionType> onAddTransaction;
-  final ValueChanged<Customer> onOpenLedger;
-  final VoidCallback onOpenDues;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final totalSales = transactions
-        .where((item) => item.type == TransactionType.sell)
-        .fold<double>(0, (sum, item) => sum + item.amount);
-    final totalPayments = transactions
-        .where((item) => item.type == TransactionType.payment)
-        .fold<double>(0, (sum, item) => sum + item.amount);
-    final totalDue = customers.fold<double>(
-      0,
-      (sum, customer) => sum + customerDue(customer, transactions),
-    );
-    final todaySales = transactions
-        .where((item) =>
-            item.type == TransactionType.sell && _sameDay(item.date, today))
-        .fold<double>(0, (sum, item) => sum + item.amount);
-    final todayPayments = transactions
-        .where((item) =>
-            item.type == TransactionType.payment && _sameDay(item.date, today))
-        .fold<double>(0, (sum, item) => sum + item.amount);
-    final recent = transactions.take(6).toList();
-    final customerMap = {
-      for (final customer in customers) customer.id: customer
-    };
-    final dueCustomers = [...customers]..sort((a, b) =>
-        customerDue(b, transactions).compareTo(customerDue(a, transactions)));
-
-    return _Page(
-      title: 'Business overview',
-      subtitle: 'Live totals from your wholesale ledger',
-      actions: [
-        OutlinedButton.icon(
-          onPressed: onAddCustomer,
-          icon: const Icon(Icons.person_add_outlined),
-          label: const Text('Add customer'),
-        ),
-        FilledButton.icon(
-          onPressed: () => onAddTransaction(TransactionType.sell),
-          icon: const Icon(Icons.add),
-          label: const Text('New entry'),
-        ),
-      ],
-      child: ListView(
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final count = constraints.maxWidth >= 1000
-                  ? 4
-                  : constraints.maxWidth >= 560
-                      ? 2
-                      : 1;
-              final width = (constraints.maxWidth - (count - 1) * 12) / count;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  _MetricCard(
-                    width: width,
-                    label: 'Total customers',
-                    value: customers.length.toString(),
-                    helper: 'Active store profiles',
-                    icon: Icons.people_outline,
-                    color: const Color(0xFF6559E8),
-                  ),
-                  _MetricCard(
-                    width: width,
-                    label: 'Outstanding due',
-                    value: formatMoney(totalDue),
-                    helper: 'Across all customers',
-                    icon: Icons.account_balance_wallet_outlined,
-                    color: const Color(0xFFE35262),
-                  ),
-                  _MetricCard(
-                    width: width,
-                    label: 'Total sales',
-                    value: formatMoney(totalSales),
-                    helper: 'Today ${formatMoney(todaySales)}',
-                    icon: Icons.trending_up,
-                    color: const Color(0xFFE35262),
-                  ),
-                  _MetricCard(
-                    width: width,
-                    label: 'Total received',
-                    value: formatMoney(totalPayments),
-                    helper: 'Today ${formatMoney(todayPayments)}',
-                    icon: Icons.savings_outlined,
-                    color: const Color(0xFF15986F),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Quick ledger entry',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () =>
-                              onAddTransaction(TransactionType.sell),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFE35262),
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                          ),
-                          icon: const Icon(Icons.trending_up),
-                          label: const Text('SELL'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () =>
-                              onAddTransaction(TransactionType.payment),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF15986F),
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                          ),
-                          icon: const Icon(Icons.payments_outlined),
-                          label: const Text('PAYMENT'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 820;
-              final recentCard = _RecentTransactions(
-                transactions: recent,
-                customerMap: customerMap,
-              );
-              final dueCard = _TopDues(
-                customers: dueCustomers.take(5).toList(),
-                transactions: transactions,
-                onOpen: onOpenLedger,
-                onViewAll: onOpenDues,
-              );
-              return wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 3, child: recentCard),
-                        const SizedBox(width: 14),
-                        Expanded(flex: 2, child: dueCard),
-                      ],
-                    )
-                  : Column(children: [
-                      recentCard,
-                      const SizedBox(height: 14),
-                      dueCard
-                    ]);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
-class CustomersPage extends StatefulWidget {
-  const CustomersPage({
-    required this.customers,
-    required this.transactions,
-    required this.searchController,
-    required this.onOpenLedger,
-    required this.onEdit,
-    super.key,
-  });
-  final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
-  final TextEditingController searchController;
-  final ValueChanged<Customer> onOpenLedger;
-  final ValueChanged<Customer> onEdit;
-
-  @override
-  State<CustomersPage> createState() => _CustomersPageState();
-}
-
-class _CustomersPageState extends State<CustomersPage> {
-  @override
-  void initState() {
-    super.initState();
-    widget.searchController.addListener(_refresh);
-  }
-
-  @override
-  void didUpdateWidget(CustomersPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.searchController != widget.searchController) {
-      oldWidget.searchController.removeListener(_refresh);
-      widget.searchController.addListener(_refresh);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.searchController.removeListener(_refresh);
-    super.dispose();
-  }
-
-  void _refresh() => setState(() {});
-
-  @override
-  Widget build(BuildContext context) {
-    final query = widget.searchController.text.trim().toLowerCase();
-    final filtered = widget.customers.where((customer) {
-      if (query.isEmpty) return true;
-      return [
-        customer.shopName,
-        customer.ownerName,
-        customer.phone,
-        customer.location
-      ].any((value) => value.toLowerCase().contains(query));
-    }).toList();
-    return _Page(
-      title: 'Customers',
-      subtitle: '${widget.customers.length} customer and store profiles',
-      child: Column(
-        children: [
-          TextField(
-            controller: widget.searchController,
-            decoration: InputDecoration(
-              hintText: 'Search shop, owner, mobile or location',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      onPressed: widget.searchController.clear,
-                      icon: const Icon(Icons.close),
+              if (extended)
+                const _BrandMark(light: true)
+              else
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.brand,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: filtered.isEmpty
-                ? const _EmptyState(
-                    icon: Icons.person_search_outlined,
-                    title: 'No customers found',
-                    message: 'Try another search or add a new customer.',
-                  )
-                : ListView.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final customer = filtered[index];
-                      return Card(
-                        child: ListTile(
-                          onTap: () => widget.onOpenLedger(customer),
-                          leading: CircleAvatar(
-                            backgroundColor: const Color(0xFFEDEBFF),
-                            foregroundColor: const Color(0xFF6559E8),
-                            child: Text(
-                              customer.shopName.isEmpty
-                                  ? '?'
-                                  : customer.shopName
-                                      .substring(0, 1)
-                                      .toUpperCase(),
-                            ),
-                          ),
-                          title: Text(
-                            customer.shopName,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          subtitle: Text(
-                            '${customer.ownerName} • ${customer.phone}\n${customer.location}',
-                          ),
-                          isThreeLine: true,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  const Text('Due',
-                                      style: TextStyle(color: Colors.black54)),
-                                  Text(
-                                    formatMoney(customerDue(
-                                        customer, widget.transactions)),
-                                    style: const TextStyle(
-                                      color: Color(0xFFE35262),
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              IconButton(
-                                onPressed: () => widget.onEdit(customer),
-                                tooltip: 'Edit customer',
-                                icon: const Icon(Icons.edit_outlined),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                    child: const Icon(
+                      Icons.storefront_outlined,
+                      color: Colors.white,
+                      size: 21,
+                    ),
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class TransactionsPage extends StatefulWidget {
-  const TransactionsPage({
-    required this.customers,
-    required this.transactions,
-    required this.onAdd,
-    super.key,
-  });
-  final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
-  final ValueChanged<TransactionType> onAdd;
-
-  @override
-  State<TransactionsPage> createState() => _TransactionsPageState();
-}
-
-class _TransactionsPageState extends State<TransactionsPage> {
-  TransactionType? _filter;
-
-  @override
-  Widget build(BuildContext context) {
-    final customers = {
-      for (final customer in widget.customers) customer.id: customer
-    };
-    final items = widget.transactions
-        .where((item) => _filter == null || item.type == _filter)
-        .toList();
-    return _Page(
-      title: 'Transactions',
-      subtitle: 'Unified sales and payment history',
-      actions: [
-        FilledButton.icon(
-          onPressed: () => widget.onAdd(TransactionType.sell),
-          icon: const Icon(Icons.add),
-          label: const Text('New entry'),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('All'),
-                selected: _filter == null,
-                onSelected: (_) => setState(() => _filter = null),
-              ),
-              ChoiceChip(
-                label: const Text('Sell'),
-                selected: _filter == TransactionType.sell,
-                onSelected: (_) =>
-                    setState(() => _filter = TransactionType.sell),
-              ),
-              ChoiceChip(
-                label: const Text('Payment'),
-                selected: _filter == TransactionType.payment,
-                onSelected: (_) =>
-                    setState(() => _filter = TransactionType.payment),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: items.isEmpty
-                ? const _EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'No transactions yet',
-                    message: 'Record a sale or payment to start the ledger.',
-                  )
-                : ListView.separated(
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final customer = customers[item.customerId];
-                      final sell = item.type == TransactionType.sell;
-                      return Card(
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: sell
-                                ? const Color(0xFFFFE9EC)
-                                : const Color(0xFFE7F8F1),
-                            child: Icon(
-                              sell ? Icons.arrow_upward : Icons.arrow_downward,
-                              color: sell
-                                  ? const Color(0xFFE35262)
-                                  : const Color(0xFF15986F),
-                            ),
-                          ),
-                          title: Text(
-                            customer?.shopName ?? 'Unknown customer',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          subtitle: Text(
-                            '${item.description} • ${formatDate(item.date)}'
-                            '${item.paymentMethod.isEmpty ? '' : ' • ${item.paymentMethod}'}',
-                          ),
-                          trailing: Text(
-                            '${sell ? '+' : '-'}${formatMoney(item.amount)}',
+                ),
+              const SizedBox(height: 28),
+              for (final item in AppSection.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _NavItem(
+                    section: item,
+                    selected: item == section,
+                    extended: extended,
+                    onTap: () => onChanged(item),
+                  ),
+                ),
+              const Spacer(),
+              Divider(color: palette.navMutedText.withValues(alpha: 0.25)),
+              const SizedBox(height: 8),
+              if (extended)
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: palette.brand,
+                      foregroundColor: Colors.white,
+                      child: Text(
+                        initialOf(name),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: sell
-                                  ? const Color(0xFFE35262)
-                                  : const Color(0xFF15986F),
-                              fontWeight: FontWeight.w800,
+                              color: palette.navText,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
                             ),
                           ),
+                          Text(
+                            profile.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.navMutedText,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: onSignOut,
+                      tooltip: 'Sign out',
+                      icon: Icon(
+                        Icons.logout,
+                        size: 18,
+                        color: palette.navMutedText,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Column(
+                  children: [
+                    Tooltip(
+                      message: name,
+                      child: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: palette.brand,
+                        foregroundColor: Colors.white,
+                        child: Text(
+                          initialOf(name),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    IconButton(
+                      onPressed: onSignOut,
+                      tooltip: 'Sign out',
+                      icon: Icon(
+                        Icons.logout,
+                        size: 18,
+                        color: palette.navMutedText,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-enum DueSort { highest, name }
-
-class DuesPage extends StatefulWidget {
-  const DuesPage({
-    required this.customers,
-    required this.transactions,
-    required this.onOpenLedger,
-    required this.onReminder,
-    super.key,
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.section,
+    required this.selected,
+    required this.extended,
+    required this.onTap,
   });
-  final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
-  final ValueChanged<Customer> onOpenLedger;
-  final void Function(Customer customer, double due) onReminder;
 
-  @override
-  State<DuesPage> createState() => _DuesPageState();
-}
-
-class _DuesPageState extends State<DuesPage> {
-  DueSort _sort = DueSort.highest;
-  String _query = '';
+  final AppSection section;
+  final bool selected;
+  final bool extended;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final items = widget.customers.where((customer) {
-      final due = customerDue(customer, widget.transactions);
-      if (due <= 0) return false;
-      if (_query.isEmpty) return true;
-      final query = _query.toLowerCase();
-      return customer.shopName.toLowerCase().contains(query) ||
-          customer.ownerName.toLowerCase().contains(query);
-    }).toList();
-    if (_sort == DueSort.highest) {
-      items.sort((a, b) => customerDue(b, widget.transactions)
-          .compareTo(customerDue(a, widget.transactions)));
-    } else {
-      items.sort((a, b) => a.shopName.compareTo(b.shopName));
-    }
-    final totalDue = widget.customers.fold<double>(
-      0,
-      (sum, customer) => sum + customerDue(customer, widget.transactions),
-    );
-    return _Page(
-      title: 'Due management',
-      subtitle: 'Monitor balances and send WhatsApp reminders',
-      child: Column(
+    final palette = context.palette;
+    final foreground = selected ? Colors.white : palette.navMutedText;
+    final tile = AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      height: 44,
+      padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0),
+      decoration: BoxDecoration(
+        color: selected ? palette.navSelected : Colors.transparent,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        mainAxisAlignment:
+            extended ? MainAxisAlignment.start : MainAxisAlignment.center,
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF7165EC), Color(0xFF5549CD)],
+          Icon(
+            selected ? section.selectedIcon : section.icon,
+            size: 20,
+            color: foreground,
+          ),
+          if (extended) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                section.label,
+                style: TextStyle(
+                  color: foreground,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 14,
+                ),
               ),
-              borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Total outstanding due',
-                    style: TextStyle(color: Colors.white70)),
-                const SizedBox(height: 6),
-                Text(
-                  formatMoney(totalDue),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                Text(
-                  '${items.length} customer accounts shown',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  onChanged: (value) => setState(() => _query = value.trim()),
-                  decoration: const InputDecoration(
-                    hintText: 'Search customer',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              DropdownButton<DueSort>(
-                value: _sort,
-                items: const [
-                  DropdownMenuItem(
-                    value: DueSort.highest,
-                    child: Text('Highest due'),
-                  ),
-                  DropdownMenuItem(
-                    value: DueSort.name,
-                    child: Text('Shop name'),
-                  ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _sort = value ?? DueSort.highest),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: items.isEmpty
-                ? const _EmptyState(
-                    icon: Icons.task_alt,
-                    title: 'No outstanding dues',
-                    message:
-                        'Customer balances will appear here automatically.',
-                  )
-                : ListView.separated(
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final customer = items[index];
-                      final due = customerDue(customer, widget.transactions);
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              const CircleAvatar(
-                                backgroundColor: Color(0xFFFFE9EC),
-                                foregroundColor: Color(0xFFE35262),
-                                child: Icon(Icons.storefront_outlined),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      customer.shopName,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w800),
-                                    ),
-                                    Text(
-                                      '${customer.ownerName} • ${customer.phone}',
-                                      style: const TextStyle(
-                                          color: Colors.black54),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    formatMoney(due),
-                                    style: const TextStyle(
-                                      color: Color(0xFFE35262),
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 17,
-                                    ),
-                                  ),
-                                  Wrap(
-                                    spacing: 4,
-                                    children: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            widget.onOpenLedger(customer),
-                                        child: const Text('Ledger'),
-                                      ),
-                                      IconButton(
-                                        onPressed: () =>
-                                            widget.onReminder(customer, due),
-                                        tooltip: 'Send WhatsApp reminder',
-                                        icon: const Icon(
-                                          Icons.chat_outlined,
-                                          color: Color(0xFF15986F),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
+          ],
         ],
+      ),
+    );
+
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: section.label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(11),
+          child: extended
+              ? tile
+              : Tooltip(message: section.label, child: tile),
+        ),
       ),
     );
   }
 }
 
+/// Shared page chrome: header, then a scrollable or expanded body.
 class _Page extends StatelessWidget {
   const _Page({
     required this.title,
@@ -1034,6 +709,7 @@ class _Page extends StatelessWidget {
     required this.child,
     this.actions = const [],
   });
+
   final String title;
   final String subtitle;
   final Widget child;
@@ -1041,36 +717,235 @@ class _Page extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 10,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontal = constraints.maxWidth >= 900 ? 28.0 : 18.0;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(horizontal, 20, horizontal, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeader(title: title, subtitle: subtitle, actions: actions),
+              const SizedBox(height: 18),
+              Expanded(child: child),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class DashboardPage extends StatelessWidget {
+  const DashboardPage({
+    required this.businessName,
+    required this.customers,
+    required this.transactions,
+    required this.onAddCustomer,
+    required this.onAddTransaction,
+    required this.onOpenLedger,
+    required this.onOpenSection,
+    super.key,
+  });
+
+  final String businessName;
+  final List<Customer> customers;
+  final List<LedgerTransaction> transactions;
+  final VoidCallback onAddCustomer;
+  final ValueChanged<TransactionType> onAddTransaction;
+  final ValueChanged<Customer> onOpenLedger;
+  final ValueChanged<AppSection> onOpenSection;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final today = DateTime.now();
+
+    var totalSales = 0.0;
+    var totalPayments = 0.0;
+    var todaySales = 0.0;
+    var todayPayments = 0.0;
+    for (final item in transactions) {
+      final isToday = _sameDay(item.date, today);
+      if (item.isSell) {
+        totalSales += item.amount;
+        if (isToday) todaySales += item.amount;
+      } else {
+        totalPayments += item.amount;
+        if (isToday) todayPayments += item.amount;
+      }
+    }
+
+    final totalDue = totalOutstandingDue(customers, transactions);
+    final dueCount =
+        customers.where((c) => customerDue(c, transactions) > 0).length;
+    final recent = transactions.take(6).toList();
+    final customerMap = {for (final c in customers) c.id: c};
+    final topDues = [...customers]
+      ..sort((a, b) => customerDue(b, transactions)
+          .compareTo(customerDue(a, transactions)));
+
+    final greeting = businessName.trim().isEmpty
+        ? 'Business overview'
+        : 'Welcome back, ${businessName.trim().split(' ').first}';
+
+    return _Page(
+      title: greeting,
+      subtitle: 'Live totals from your wholesale ledger',
+      actions: [
+        OutlinedButton.icon(
+          onPressed: onAddCustomer,
+          icon: const Icon(Icons.person_add_outlined, size: 18),
+          label: const Text('Add customer'),
+        ),
+        FilledButton.icon(
+          onPressed: () => onAddTransaction(TransactionType.sell),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('New entry'),
+        ),
+      ],
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 90),
+        children: [
+          AdaptiveCardGrid(
+            minItemWidth: 232,
+            children: [
+              StatCard(
+                label: 'Total customers',
+                value: '${customers.length}',
+                helper: customers.isEmpty
+                    ? 'Add your first store'
+                    : '$dueCount with an open balance',
+                icon: Icons.people_outline,
+                color: palette.brand,
+                onTap: () => onOpenSection(AppSection.customers),
+              ),
+              StatCard(
+                label: 'Outstanding due',
+                value: formatCompactMoney(totalDue),
+                helper: 'Across all customers',
+                icon: Icons.account_balance_wallet_outlined,
+                color: palette.sell,
+                onTap: () => onOpenSection(AppSection.dues),
+              ),
+              StatCard(
+                label: 'Total sales',
+                value: formatCompactMoney(totalSales),
+                helper: 'Today ${formatMoney(todaySales)}',
+                icon: Icons.trending_up,
+                color: palette.warning,
+                onTap: () => onOpenSection(AppSection.transactions),
+              ),
+              StatCard(
+                label: 'Total received',
+                value: formatCompactMoney(totalPayments),
+                helper: 'Today ${formatMoney(todayPayments)}',
+                icon: Icons.savings_outlined,
+                color: palette.payment,
+                onTap: () => onOpenSection(AppSection.transactions),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _QuickEntryCard(onAddTransaction: onAddTransaction),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final recentCard = _RecentTransactions(
+                transactions: recent,
+                customerMap: customerMap,
+                onViewAll: () => onOpenSection(AppSection.transactions),
+              );
+              final dueCard = _TopDues(
+                customers: topDues
+                    .where((c) => customerDue(c, transactions) > 0)
+                    .take(5)
+                    .toList(),
+                transactions: transactions,
+                onOpen: onOpenLedger,
+                onViewAll: () => onOpenSection(AppSection.dues),
+              );
+              if (constraints.maxWidth < 860) {
+                return Column(
                   children: [
-                    Text(
-                      title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w900),
-                    ),
-                    Text(subtitle,
-                        style: const TextStyle(color: Colors.black54)),
+                    recentCard,
+                    const SizedBox(height: 14),
+                    dueCard,
                   ],
-                ),
-                Wrap(spacing: 8, runSpacing: 8, children: actions),
-              ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: recentCard),
+                  const SizedBox(width: 14),
+                  Expanded(flex: 2, child: dueCard),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickEntryCard extends StatelessWidget {
+  const _QuickEntryCard({required this.onAddTransaction});
+
+  final ValueChanged<TransactionType> onAddTransaction;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Quick ledger entry', style: context.texts.titleMedium),
+            const SizedBox(height: 3),
+            Text(
+              'Record a credit sale or a collection in a few taps.',
+              style:
+                  context.texts.bodySmall?.copyWith(color: palette.subtle),
             ),
-            const SizedBox(height: 18),
-            Expanded(child: child),
+            const SizedBox(height: 14),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final buttons = [
+                  _QuickButton(
+                    label: 'Record sale',
+                    icon: Icons.trending_up,
+                    color: palette.sell,
+                    onPressed: () => onAddTransaction(TransactionType.sell),
+                  ),
+                  _QuickButton(
+                    label: 'Record payment',
+                    icon: Icons.payments_outlined,
+                    color: palette.payment,
+                    onPressed: () => onAddTransaction(TransactionType.payment),
+                  ),
+                ];
+                if (constraints.maxWidth < 360) {
+                  return Column(
+                    children: [
+                      buttons[0],
+                      const SizedBox(height: 10),
+                      buttons[1],
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: buttons[0]),
+                    const SizedBox(width: 12),
+                    Expanded(child: buttons[1]),
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -1078,102 +953,85 @@ class _Page extends StatelessWidget {
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.width,
+class _QuickButton extends StatelessWidget {
+  const _QuickButton({
     required this.label,
-    required this.value,
-    required this.helper,
     required this.icon,
     required this.color,
+    required this.onPressed,
   });
-  final double width;
+
   final String label;
-  final String value;
-  final String helper;
   final IconData icon;
   final Color color;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                backgroundColor: color.withAlpha(28),
-                foregroundColor: color,
-                child: Icon(icon),
-              ),
-              const SizedBox(height: 14),
-              Text(label, style: const TextStyle(color: Colors.black54)),
-              const SizedBox(height: 4),
-              Text(value,
-                  style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w900)),
-              Text(helper,
-                  style: const TextStyle(color: Colors.black45, fontSize: 12)),
-            ],
-          ),
-        ),
+    return FilledButton.icon(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 16),
       ),
+      icon: Icon(icon, size: 18),
+      label: Text(label),
     );
   }
 }
 
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
 class _RecentTransactions extends StatelessWidget {
-  const _RecentTransactions(
-      {required this.transactions, required this.customerMap});
+  const _RecentTransactions({
+    required this.transactions,
+    required this.customerMap,
+    required this.onViewAll,
+  });
+
   final List<LedgerTransaction> transactions;
   final Map<String, Customer> customerMap;
+  final VoidCallback onViewAll;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Recent transactions',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Recent transactions',
+                    style: context.texts.titleMedium,
+                  ),
+                ),
+                if (transactions.isNotEmpty)
+                  TextButton(
+                    onPressed: onViewAll,
+                    child: const Text('View all'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
             if (transactions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 30),
-                child: Center(child: Text('No transactions yet.')),
+              _InlineEmpty(
+                icon: Icons.receipt_long_outlined,
+                message: 'No transactions yet.',
               )
             else
-              ...transactions.map((item) {
-                final sell = item.type == TransactionType.sell;
-                return ListTile(
+              for (final item in transactions)
+                _TransactionRow(
+                  item: item,
+                  title: customerMap[item.customerId]?.shopName ??
+                      'Deleted customer',
                   dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    sell ? Icons.arrow_upward : Icons.arrow_downward,
-                    color: sell
-                        ? const Color(0xFFE35262)
-                        : const Color(0xFF15986F),
-                  ),
-                  title: Text(customerMap[item.customerId]?.shopName ??
-                      'Unknown customer'),
-                  subtitle:
-                      Text('${item.description} • ${formatDate(item.date)}'),
-                  trailing: Text(
-                    '${sell ? '+' : '-'}${formatMoney(item.amount)}',
-                    style: TextStyle(
-                      color: sell
-                          ? const Color(0xFFE35262)
-                          : const Color(0xFF15986F),
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                );
-              }),
+                ),
           ],
         ),
       ),
@@ -1188,6 +1046,7 @@ class _TopDues extends StatelessWidget {
     required this.onOpen,
     required this.onViewAll,
   });
+
   final List<Customer> customers;
   final List<LedgerTransaction> transactions;
   final ValueChanged<Customer> onOpen;
@@ -1195,45 +1054,57 @@ class _TopDues extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dueCustomers = customers
-        .where((customer) => customerDue(customer, transactions) > 0)
-        .toList();
+    final palette = context.palette;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Expanded(
-                  child: Text('Highest dues',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                Expanded(
+                  child: Text('Highest dues', style: context.texts.titleMedium),
                 ),
-                TextButton(onPressed: onViewAll, child: const Text('View all')),
+                if (customers.isNotEmpty)
+                  TextButton(
+                    onPressed: onViewAll,
+                    child: const Text('View all'),
+                  ),
               ],
             ),
-            if (dueCustomers.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 30),
-                child: Center(child: Text('No outstanding dues.')),
+            const SizedBox(height: 6),
+            if (customers.isEmpty)
+              _InlineEmpty(
+                icon: Icons.task_alt,
+                message: 'Every customer is settled up.',
               )
             else
-              ...dueCustomers.map(
-                (customer) => ListTile(
+              for (final customer in customers)
+                ListTile(
                   contentPadding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
                   onTap: () => onOpen(customer),
-                  title: Text(customer.shopName),
-                  subtitle: Text(customer.ownerName),
+                  leading: _CustomerAvatar(name: customer.shopName, size: 34),
+                  title: Text(
+                    customer.shopName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    customer.ownerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   trailing: Text(
                     formatMoney(customerDue(customer, transactions)),
-                    style: const TextStyle(
-                      color: Color(0xFFE35262),
+                    style: TextStyle(
+                      color: palette.sell,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-              ),
           ],
         ),
       ),
@@ -1241,67 +1112,1114 @@ class _TopDues extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState(
-      {required this.icon, required this.title, required this.message});
+class _InlineEmpty extends StatelessWidget {
+  const _InlineEmpty({required this.icon, required this.message});
+
   final IconData icon;
-  final String title;
   final String message;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 54, color: Colors.black26),
-          const SizedBox(height: 12),
-          Text(title,
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Center(
+        child: Column(
+          children: [
+            Icon(icon, size: 26, color: palette.subtle),
+            const SizedBox(height: 8),
+            Text(
+              message,
               style:
-                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          const SizedBox(height: 5),
-          Text(message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black54)),
+                  context.texts.bodySmall?.copyWith(color: palette.subtle),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Deterministic avatar colour so each shop keeps the same tint.
+class _CustomerAvatar extends StatelessWidget {
+  const _CustomerAvatar({required this.name, this.size = 42});
+
+  final String name;
+  final double size;
+
+  static const List<int> _hues = [
+    0xFF6559E8,
+    0xFF13835F,
+    0xFFD03B4C,
+    0xFF0F7B9C,
+    0xFF8A5B00,
+    0xFF7A3FA8,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(_hues[name.hashCode.abs() % _hues.length]);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(size / 3),
+      ),
+      child: Text(
+        initialOf(name),
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w800,
+          fontSize: size * 0.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _TransactionRow extends StatelessWidget {
+  const _TransactionRow({
+    required this.item,
+    required this.title,
+    this.subtitleOverride,
+    this.dense = false,
+  });
+
+  final LedgerTransaction item;
+  final String title;
+  final String? subtitleOverride;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final color = item.isSell ? palette.sell : palette.payment;
+    final background =
+        item.isSell ? palette.sellContainer : palette.paymentContainer;
+
+    return ListTile(
+      contentPadding: dense ? EdgeInsets.zero : null,
+      visualDensity: dense ? VisualDensity.compact : null,
+      leading: Container(
+        width: dense ? 34 : 42,
+        height: dense ? 34 : 42,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(dense ? 11 : 13),
+        ),
+        child: Icon(
+          item.isSell ? Icons.north_east : Icons.south_west,
+          size: dense ? 16 : 19,
+          color: color,
+        ),
+      ),
+      title: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        subtitleOverride ??
+            [
+              item.description,
+              formatDayLabel(item.date),
+              if (item.paymentMethod.isNotEmpty) item.paymentMethod,
+            ].join(' • '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Text(
+        '${item.isSell ? '+' : '−'}${formatMoney(item.amount)}',
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w800,
+          fontSize: dense ? 13 : 14,
+        ),
+      ),
+    );
+  }
+}
+
+class CustomersPage extends StatefulWidget {
+  const CustomersPage({
+    required this.customers,
+    required this.transactions,
+    required this.searchController,
+    required this.onOpenLedger,
+    required this.onEdit,
+    required this.onAdd,
+    super.key,
+  });
+
+  final List<Customer> customers;
+  final List<LedgerTransaction> transactions;
+  final TextEditingController searchController;
+  final ValueChanged<Customer> onOpenLedger;
+  final ValueChanged<Customer> onEdit;
+  final VoidCallback onAdd;
+
+  @override
+  State<CustomersPage> createState() => _CustomersPageState();
+}
+
+enum CustomerSort { recent, dueHigh, name }
+
+class _CustomersPageState extends State<CustomersPage> {
+  String _query = '';
+  CustomerSort _sort = CustomerSort.recent;
+
+  @override
+  void initState() {
+    super.initState();
+    _query = widget.searchController.text.trim().toLowerCase();
+  }
+
+  List<Customer> get _visible {
+    final items =
+        widget.customers.where((customer) => customer.matches(_query)).toList();
+    switch (_sort) {
+      case CustomerSort.recent:
+        break;
+      case CustomerSort.dueHigh:
+        items.sort((a, b) => customerDue(b, widget.transactions)
+            .compareTo(customerDue(a, widget.transactions)));
+      case CustomerSort.name:
+        items.sort(
+          (a, b) =>
+              a.shopName.toLowerCase().compareTo(b.shopName.toLowerCase()),
+        );
+    }
+    return items;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _visible;
+    final hasCustomers = widget.customers.isNotEmpty;
+
+    return _Page(
+      title: 'Customers',
+      subtitle: hasCustomers
+          ? '${widget.customers.length} store profiles'
+          : 'Add the shops you supply on credit',
+      actions: [
+        FilledButton.icon(
+          onPressed: widget.onAdd,
+          icon: const Icon(Icons.person_add_outlined, size: 18),
+          label: const Text('Add customer'),
+        ),
+      ],
+      child: Column(
+        children: [
+          if (hasCustomers)
+            Row(
+              children: [
+                Expanded(
+                  child: AppSearchField(
+                    controller: widget.searchController,
+                    hintText: 'Search shop, owner, mobile or location',
+                    onChanged: (value) => setState(
+                      () => _query = value.trim().toLowerCase(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _SortMenu<CustomerSort>(
+                  value: _sort,
+                  onChanged: (value) => setState(() => _sort = value),
+                  options: const {
+                    CustomerSort.recent: 'Recently added',
+                    CustomerSort.dueHigh: 'Highest due',
+                    CustomerSort.name: 'Shop name',
+                  },
+                ),
+              ],
+            ),
+          if (hasCustomers) const SizedBox(height: 14),
+          Expanded(
+            child: !hasCustomers
+                ? EmptyState(
+                    icon: Icons.storefront_outlined,
+                    title: 'No customers yet',
+                    message:
+                        'Add the retail shops you supply. Their sales, payments '
+                        'and dues are tracked automatically.',
+                    action: FilledButton.icon(
+                      onPressed: widget.onAdd,
+                      icon: const Icon(Icons.person_add_outlined, size: 18),
+                      label: const Text('Add your first customer'),
+                    ),
+                  )
+                : items.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.person_search_outlined,
+                        title: 'No matching customers',
+                        message: 'Try a different shop name, owner or number.',
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(bottom: 90),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) => _CustomerCard(
+                          customer: items[index],
+                          balance: customerBalance(
+                            items[index],
+                            widget.transactions,
+                          ),
+                          onOpen: () => widget.onOpenLedger(items[index]),
+                          onEdit: () => widget.onEdit(items[index]),
+                        ),
+                      ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _DataError extends StatelessWidget {
-  const _DataError({required this.error});
-  final Object error;
+class _SortMenu<T> extends StatelessWidget {
+  const _SortMenu({
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final isPermission = error.toString().toLowerCase().contains('permission');
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.cloud_off_outlined,
-                  size: 56, color: Color(0xFFE35262)),
-              const SizedBox(height: 14),
+    final palette = context.palette;
+    return PopupMenuButton<T>(
+      initialValue: value,
+      tooltip: 'Sort',
+      onSelected: onChanged,
+      position: PopupMenuPosition.under,
+      itemBuilder: (context) => [
+        for (final entry in options.entries)
+          PopupMenuItem(value: entry.key, child: Text(entry.value)),
+      ],
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: context.colors.surface,
+          border: Border.all(color: palette.hairline),
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.swap_vert, size: 18, color: palette.subtle),
+            if (MediaQuery.sizeOf(context).width >= 520) ...[
+              const SizedBox(width: 8),
               Text(
-                isPermission
-                    ? 'Admin access is not configured'
-                    : 'Could not load business data',
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w900, fontSize: 22),
+                options[value] ?? '',
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              const SizedBox(height: 8),
-              Text(
-                isPermission
-                    ? 'Create the admins/{uid} Firestore document described in README.md, then sign in again.'
-                    : error.toString(),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.black54),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomerCard extends StatelessWidget {
+  const _CustomerCard({
+    required this.customer,
+    required this.balance,
+    required this.onOpen,
+    required this.onEdit,
+  });
+
+  final Customer customer;
+  final double balance;
+  final VoidCallback onOpen;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final (String label, String amount, Color color) = balance > 0
+        ? ('Due', formatMoney(balance), palette.sell)
+        : balance < 0
+            ? ('Advance', formatMoney(-balance), palette.payment)
+            : ('Settled', formatMoney(0), palette.subtle);
+
+    return Card(
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              _CustomerAvatar(name: customer.shopName),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      customer.shopName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${customer.ownerName} • ${customer.phone}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.bodySmall
+                          ?.copyWith(color: palette.subtle),
+                    ),
+                    if (customer.location.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.place_outlined,
+                            size: 12,
+                            color: palette.subtle,
+                          ),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              customer.location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.texts.bodySmall?.copyWith(
+                                color: palette.subtle,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    label,
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    amount,
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+              IconButton(
+                onPressed: onEdit,
+                tooltip: 'Edit ${customer.shopName}',
+                icon: const Icon(Icons.edit_outlined, size: 18),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TransactionsPage extends StatefulWidget {
+  const TransactionsPage({
+    required this.customers,
+    required this.transactions,
+    required this.onAdd,
+    super.key,
+  });
+
+  final List<Customer> customers;
+  final List<LedgerTransaction> transactions;
+  final ValueChanged<TransactionType> onAdd;
+
+  @override
+  State<TransactionsPage> createState() => _TransactionsPageState();
+}
+
+class _TransactionsPageState extends State<TransactionsPage> {
+  TransactionType? _filter;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final customers = {for (final c in widget.customers) c.id: c};
+
+    final items = widget.transactions.where((item) {
+      if (_filter != null && item.type != _filter) return false;
+      if (_query.isEmpty) return true;
+      final shop = customers[item.customerId]?.shopName ?? '';
+      return shop.toLowerCase().contains(_query) ||
+          item.description.toLowerCase().contains(_query) ||
+          item.paymentMethod.toLowerCase().contains(_query);
+    }).toList();
+
+    final sales = items.where((i) => i.isSell).fold<double>(
+          0,
+          (total, item) => total + item.amount,
+        );
+    final payments = items.where((i) => !i.isSell).fold<double>(
+          0,
+          (total, item) => total + item.amount,
+        );
+
+    return _Page(
+      title: 'Transactions',
+      subtitle: 'Unified sales and collection history',
+      actions: [
+        OutlinedButton.icon(
+          onPressed: () => widget.onAdd(TransactionType.payment),
+          icon: const Icon(Icons.payments_outlined, size: 18),
+          label: const Text('Payment'),
+        ),
+        FilledButton.icon(
+          onPressed: () => widget.onAdd(TransactionType.sell),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('New entry'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.transactions.isNotEmpty) ...[
+            AppSearchField(
+              hintText: 'Search shop, description or method',
+              onChanged: (value) =>
+                  setState(() => _query = value.trim().toLowerCase()),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _FilterChip(
+                          label: 'All',
+                          selected: _filter == null,
+                          onSelected: () => setState(() => _filter = null),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: 'Sales',
+                          color: palette.sell,
+                          selected: _filter == TransactionType.sell,
+                          onSelected: () =>
+                              setState(() => _filter = TransactionType.sell),
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: 'Payments',
+                          color: palette.payment,
+                          selected: _filter == TransactionType.payment,
+                          onSelected: () => setState(
+                            () => _filter = TransactionType.payment,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _TotalsStrip(sales: sales, payments: payments, count: items.length),
+            const SizedBox(height: 12),
+          ],
+          Expanded(
+            child: widget.transactions.isEmpty
+                ? EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'No transactions yet',
+                    message:
+                        'Record a credit sale or a collection and it appears '
+                        'here instantly.',
+                    action: FilledButton.icon(
+                      onPressed: () => widget.onAdd(TransactionType.sell),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Record the first sale'),
+                    ),
+                  )
+                : items.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.search_off,
+                        title: 'No matching entries',
+                        message: 'Try another search term or filter.',
+                      )
+                    : _GroupedTransactionList(
+                        items: items,
+                        customers: customers,
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.color,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = color ?? context.palette.brand;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
+      showCheckmark: false,
+      selectedColor: accent.withValues(alpha: 0.14),
+      side: BorderSide(
+        color: selected ? accent : context.palette.hairline,
+      ),
+      labelStyle: TextStyle(
+        color: selected ? accent : context.palette.subtle,
+        fontWeight: FontWeight.w700,
+        fontSize: 13,
+      ),
+    );
+  }
+}
+
+class _TotalsStrip extends StatelessWidget {
+  const _TotalsStrip({
+    required this.sales,
+    required this.payments,
+    required this.count,
+  });
+
+  final double sales;
+  final double payments;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: palette.canvas,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.hairline),
+      ),
+      child: Wrap(
+        spacing: 20,
+        runSpacing: 6,
+        children: [
+          _TotalItem(
+            label: '$count ${count == 1 ? 'entry' : 'entries'}',
+            value: '',
+            color: palette.subtle,
+          ),
+          _TotalItem(
+            label: 'Sales',
+            value: formatMoney(sales),
+            color: palette.sell,
+          ),
+          _TotalItem(
+            label: 'Received',
+            value: formatMoney(payments),
+            color: palette.payment,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TotalItem extends StatelessWidget {
+  const _TotalItem({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: context.texts.bodySmall
+              ?.copyWith(color: context.palette.subtle, fontSize: 12),
+        ),
+        if (value.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Groups the ledger by business day with a per-day net summary.
+class _GroupedTransactionList extends StatelessWidget {
+  const _GroupedTransactionList({
+    required this.items,
+    required this.customers,
+  });
+
+  final List<LedgerTransaction> items;
+  final Map<String, Customer> customers;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final rows = <Widget>[];
+    DateTime? currentDay;
+    var index = 0;
+
+    while (index < items.length) {
+      final item = items[index];
+      final day = DateTime(item.date.year, item.date.month, item.date.day);
+      if (currentDay == null || day != currentDay) {
+        currentDay = day;
+        final dayItems =
+            items.where((entry) => _sameDay(entry.date, day)).toList();
+        final net = dayItems.fold<double>(
+          0,
+          (total, entry) => total + entry.signedAmount,
+        );
+        rows.add(
+          Padding(
+            padding: EdgeInsets.only(top: rows.isEmpty ? 0 : 18, bottom: 6),
+            child: Row(
+              children: [
+                Text(
+                  formatDayLabel(day),
+                  style: context.texts.bodySmall?.copyWith(
+                    color: palette.subtle,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Divider(color: palette.hairline)),
+                const SizedBox(width: 10),
+                Text(
+                  '${net >= 0 ? '+' : '−'}${formatMoney(net.abs())}',
+                  style: context.texts.bodySmall?.copyWith(
+                    color: net >= 0 ? palette.sell : palette.payment,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      rows.add(
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: _TransactionRow(
+            item: item,
+            title: customers[item.customerId]?.shopName ?? 'Deleted customer',
+            subtitleOverride: [
+              item.description,
+              if (item.paymentMethod.isNotEmpty) item.paymentMethod,
+            ].join(' • '),
+          ),
+        ),
+      );
+      index++;
+    }
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 90),
+      children: rows,
+    );
+  }
+}
+
+enum DueSort { highest, name, recent }
+
+class DuesPage extends StatefulWidget {
+  const DuesPage({
+    required this.customers,
+    required this.transactions,
+    required this.onOpenLedger,
+    required this.onReminder,
+    required this.onCall,
+    required this.onCollect,
+    super.key,
+  });
+
+  final List<Customer> customers;
+  final List<LedgerTransaction> transactions;
+  final ValueChanged<Customer> onOpenLedger;
+  final void Function(Customer customer, double due) onReminder;
+  final ValueChanged<Customer> onCall;
+  final ValueChanged<Customer> onCollect;
+
+  @override
+  State<DuesPage> createState() => _DuesPageState();
+}
+
+class _DuesPageState extends State<DuesPage> {
+  DueSort _sort = DueSort.highest;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    final withDue = widget.customers
+        .where((customer) => customerDue(customer, widget.transactions) > 0)
+        .toList();
+    final items =
+        withDue.where((customer) => customer.matches(_query)).toList();
+
+    switch (_sort) {
+      case DueSort.highest:
+        items.sort((a, b) => customerDue(b, widget.transactions)
+            .compareTo(customerDue(a, widget.transactions)));
+      case DueSort.name:
+        items.sort(
+          (a, b) =>
+              a.shopName.toLowerCase().compareTo(b.shopName.toLowerCase()),
+        );
+      case DueSort.recent:
+        break;
+    }
+
+    final totalDue = totalOutstandingDue(widget.customers, widget.transactions);
+    final shownDue = items.fold<double>(
+      0,
+      (total, customer) =>
+          total + customerDue(customer, widget.transactions),
+    );
+
+    return _Page(
+      title: 'Due management',
+      subtitle: 'Track balances and send reminders',
+      child: Column(
+        children: [
+          _DueSummaryBanner(
+            totalDue: totalDue,
+            accountCount: withDue.length,
+            shownDue: shownDue,
+            filtered: items.length != withDue.length,
+          ),
+          const SizedBox(height: 14),
+          if (withDue.isNotEmpty) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: AppSearchField(
+                    hintText: 'Search customer',
+                    onChanged: (value) => setState(
+                      () => _query = value.trim().toLowerCase(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _SortMenu<DueSort>(
+                  value: _sort,
+                  onChanged: (value) => setState(() => _sort = value),
+                  options: const {
+                    DueSort.highest: 'Highest due',
+                    DueSort.name: 'Shop name',
+                    DueSort.recent: 'Recently added',
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          Expanded(
+            child: withDue.isEmpty
+                ? EmptyState(
+                    icon: Icons.task_alt,
+                    title: 'No outstanding dues',
+                    message: widget.customers.isEmpty
+                        ? 'Add customers and record sales to start tracking dues.'
+                        : 'Every customer has settled up. Balances appear here '
+                            'automatically when a credit sale is recorded.',
+                  )
+                : items.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.search_off,
+                        title: 'No matching customers',
+                        message: 'Try a different shop or owner name.',
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.only(bottom: 90),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final customer = items[index];
+                          final due =
+                              customerDue(customer, widget.transactions);
+                          return _DueCard(
+                            customer: customer,
+                            due: due,
+                            share: totalDue == 0 ? 0 : due / totalDue,
+                            accent: palette.sell,
+                            onOpen: () => widget.onOpenLedger(customer),
+                            onReminder: () =>
+                                widget.onReminder(customer, due),
+                            onCall: () => widget.onCall(customer),
+                            onCollect: () => widget.onCollect(customer),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DueSummaryBanner extends StatelessWidget {
+  const _DueSummaryBanner({
+    required this.totalDue,
+    required this.accountCount,
+    required this.shownDue,
+    required this.filtered,
+  });
+
+  final double totalDue;
+  final int accountCount;
+  final double shownDue;
+  final bool filtered;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF7165EC), Color(0xFF4B3FBE)],
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.radius),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Total outstanding due',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatMoney(totalDue),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.8,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  filtered
+                      ? '${formatMoney(shownDue)} shown • $accountCount accounts with a balance'
+                      : '$accountCount ${accountCount == 1 ? 'account has' : 'accounts have'} an open balance',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.account_balance_wallet_outlined,
+              color: Colors.white,
+              size: 24,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DueCard extends StatelessWidget {
+  const _DueCard({
+    required this.customer,
+    required this.due,
+    required this.share,
+    required this.accent,
+    required this.onOpen,
+    required this.onReminder,
+    required this.onCall,
+    required this.onCollect,
+  });
+
+  final Customer customer;
+  final double due;
+  final double share;
+  final Color accent;
+  final VoidCallback onOpen;
+  final VoidCallback onReminder;
+  final VoidCallback onCall;
+  final VoidCallback onCollect;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Card(
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  _CustomerAvatar(name: customer.shopName),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          customer.shopName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${customer.ownerName} • ${customer.phone}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.bodySmall
+                              ?.copyWith(color: palette.subtle),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    formatMoney(due),
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 17,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: share.clamp(0, 1),
+                  minHeight: 5,
+                  backgroundColor: palette.hairline,
+                  valueColor: AlwaysStoppedAnimation(accent),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text(
+                    '${(share * 100).toStringAsFixed(share >= 0.1 ? 0 : 1)}% of total due',
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: onCall,
+                    tooltip: 'Call ${customer.ownerName}',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.call_outlined, size: 19, color: palette.subtle),
+                  ),
+                  IconButton(
+                    onPressed: onReminder,
+                    tooltip: 'Send WhatsApp reminder',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.chat_outlined,
+                      size: 19,
+                      color: palette.payment,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FilledButton(
+                    onPressed: onCollect,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.payment,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      textStyle: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    child: const Text('Collect'),
+                  ),
+                ],
               ),
             ],
           ),

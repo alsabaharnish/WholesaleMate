@@ -1,17 +1,81 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="WholesaleMate wholesale customer ledger">
-  <meta name="theme-color" content="#171b2d">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="WholesaleMate: wholesale customer ledger for credit sales, collections and outstanding dues.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F6FA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0E1119" media="(prefers-color-scheme: dark)">
+
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="WholesaleMate">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
   <title>WholesaleMate</title>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: #F5F6FA;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #0E1119; }
+      #boot-name { color: #ECEDF5; }
+    }
+    /* First-paint placeholder so the app does not show a blank page while
+       the Flutter bundle downloads. Removed on the first rendered frame. */
+    #boot {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      transition: opacity .25s ease;
+    }
+    #boot.hidden { opacity: 0; pointer-events: none; }
+    #boot-tile {
+      width: 60px;
+      height: 60px;
+      border-radius: 18px;
+      background: #6559E8;
+      animation: boot-pulse 1.4s ease-in-out infinite;
+    }
+    #boot-name {
+      color: #17213A;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+    @keyframes boot-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.92); opacity: .7; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #boot-tile { animation: none; }
+    }
+  </style>
 </head>
 <body>
+  <div id="boot">
+    <div id="boot-tile"></div>
+    <div id="boot-name">WholesaleMate</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var boot = document.getElementById('boot');
+      if (!boot) return;
+      boot.classList.add('hidden');
+      setTimeout(function () { boot.remove(); }, 300);
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
-

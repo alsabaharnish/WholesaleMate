@@ -10,6 +10,7 @@ class AuthService {
 
   Stream<User?> get authChanges => _auth.authStateChanges();
   User? get currentUser => _auth.currentUser;
+  String get currentEmail => _auth.currentUser?.email ?? '';
 
   String normalizeIdentity(String value) {
     final identity = value.trim().toLowerCase();
@@ -209,10 +210,11 @@ class FirestoreService {
       .where('ownerId', isEqualTo: ownerId)
       .orderBy('createdAt', descending: true)
       .snapshots()
-      .map(
-        (snapshot) =>
-            snapshot.docs.map(LedgerTransaction.fromDocument).toList(),
-      );
+      .map((snapshot) {
+        final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
+          ..sort(LedgerTransaction.byNewest);
+        return items;
+      });
 
   Future<void> createCustomer(Customer customer) async {
     await _customers.add(customer.toCreateMap(ownerId: ownerId));
@@ -267,10 +269,11 @@ class SystemControllerService {
       .collection('transactions')
       .orderBy('createdAt', descending: true)
       .snapshots()
-      .map(
-        (snapshot) =>
-            snapshot.docs.map(LedgerTransaction.fromDocument).toList(),
-      );
+      .map((snapshot) {
+        final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
+          ..sort(LedgerTransaction.byNewest);
+        return items;
+      });
 
   Future<void> createWholesalerInvite({
     required String businessName,
