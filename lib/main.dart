@@ -207,7 +207,7 @@ class SplashScreen extends StatelessWidget {
               width: 60,
               height: 60,
               decoration: BoxDecoration(
-                color: palette.brand,
+                color: palette.brandSolid,
                 borderRadius: BorderRadius.circular(18),
               ),
               child: const Icon(

@@ -213,7 +213,7 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                               width: 30,
                               height: 30,
                               decoration: BoxDecoration(
-                                color: context.palette.brand,
+                                color: context.palette.brandSolid,
                                 borderRadius: BorderRadius.circular(9),
                               ),
                               child: const Icon(

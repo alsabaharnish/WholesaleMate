@@ -280,11 +280,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           minimumSize: const Size.fromHeight(50),
                         ),
                         icon: _busy
-                            ? const SizedBox.square(
+                            ? SizedBox.square(
                                 dimension: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.white,
+                                  color: context.colors.onPrimary,
                                 ),
                               )
                             : const Icon(

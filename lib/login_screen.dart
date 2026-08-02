@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'register_screen.dart';
 import 'services.dart';
@@ -247,11 +249,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 minimumSize: const Size.fromHeight(50),
               ),
               child: _busy
-                  ? const SizedBox.square(
+                  ? SizedBox.square(
                       dimension: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: context.colors.onPrimary,
                       ),
                     )
                   : const Text('Sign in'),
@@ -280,9 +282,118 @@ class _LoginScreenState extends State<LoginScreen> {
               icon: const Icon(Icons.mark_email_read_outlined, size: 18),
               label: const Text('Complete wholesaler invitation'),
             ),
+            const SizedBox(height: 30),
+            const DeveloperCredit(),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Developer attribution. Tapping the name opens the user's mail client with a
+/// pre-addressed message; it never sends anything on its own.
+class DeveloperCredit extends StatelessWidget {
+  const DeveloperCredit({this.light = false, super.key});
+
+  static const String developerName = 'AL SABAH ARNISH';
+  static const String developerEmail = 'arnish.cse.sdcs@gmail.com';
+
+  final bool light;
+
+  Future<void> _openMail(BuildContext context) async {
+    final uri = Uri(
+      scheme: 'mailto',
+      path: developerEmail,
+      queryParameters: const {'subject': 'WholesaleMate'},
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    var launched = false;
+    try {
+      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      launched = false;
+    }
+    if (launched || !context.mounted) return;
+    // No mail client configured: show the address so it can still be copied.
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: const Text('Email: $developerEmail'),
+        action: SnackBarAction(
+          label: 'Copy',
+          onPressed: () => Clipboard.setData(
+            const ClipboardData(text: developerEmail),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final mutedColor = light ? palette.navMutedText : palette.subtle;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Designed & developed by ',
+                  style: TextStyle(color: mutedColor, fontSize: 12),
+                ),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Semantics(
+                    link: true,
+                    button: true,
+                    label: 'Email $developerName at $developerEmail',
+                    child: Tooltip(
+                      message: developerEmail,
+                      child: InkWell(
+                        onTap: () => _openMail(context),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                developerName,
+                                style: TextStyle(
+                                  color: palette.brand,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.mail_outline,
+                                size: 13,
+                                color: palette.brand,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -446,7 +557,7 @@ class BrandLockup extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: palette.brand,
+            color: palette.brandSolid,
             borderRadius: BorderRadius.circular(13),
           ),
           child: const Icon(

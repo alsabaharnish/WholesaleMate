@@ -256,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // the message cleanly instead of leaving a dangling comma.
     final signature = _businessName;
     final closing =
-        signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n$signature';
+        signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n-$signature.';
     final text = Uri.encodeComponent(
       'Assalamualaikum ${customer.ownerName} bhai,\n\n'
       'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
@@ -485,7 +485,7 @@ class _BrandMark extends StatelessWidget {
           width: compact ? 30 : 38,
           height: compact ? 30 : 38,
           decoration: BoxDecoration(
-            color: palette.brand,
+            color: palette.brandSolid,
             borderRadius: BorderRadius.circular(compact ? 9 : 11),
           ),
           child: Icon(
@@ -557,7 +557,7 @@ class _NavigationColumn extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: palette.brand,
+                      color: palette.brandSolid,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
@@ -2038,7 +2038,9 @@ class _DuesPageState extends State<DuesPage> {
               children: [
                 Expanded(
                   child: AppSearchField(
-                    hintText: 'Search customer',
+                    hintText: context.isCompact
+                        ? 'Search shop, number or note'
+                        : 'Search shop, owner, number, location or note',
                     onChanged: (value) => setState(
                       () => _query = value.trim().toLowerCase(),
                     ),

@@ -18,6 +18,7 @@ class Breakpoints {
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
     required this.brand,
+    required this.brandSolid,
     required this.sell,
     required this.sellContainer,
     required this.payment,
@@ -33,8 +34,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.canvas,
   });
 
-  /// Primary brand violet.
+  /// Primary brand violet. In dark mode this is a light tint so it stays
+  /// readable as text and icons on dark surfaces.
   final Color brand;
+
+  /// Saturated violet for the filled logo tile. [brand] is too light in dark
+  /// mode to carry a white glyph, so the logo uses this in both themes.
+  final Color brandSolid;
 
   /// Sales / receivable increases.
   final Color sell;
@@ -65,6 +71,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const AppPalette light = AppPalette(
     brand: Color(0xFF6559E8),
+    brandSolid: Color(0xFF6559E8),
     sell: Color(0xFFD03B4C),
     sellContainer: Color(0xFFFFE9EC),
     payment: Color(0xFF13835F),
@@ -82,6 +89,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const AppPalette dark = AppPalette(
     brand: Color(0xFF9E93FF),
+    brandSolid: Color(0xFF6C5FF0),
     sell: Color(0xFFFF8D9B),
     sellContainer: Color(0xFF4A2129),
     payment: Color(0xFF5FD3A9),
@@ -100,6 +108,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   @override
   AppPalette copyWith({
     Color? brand,
+    Color? brandSolid,
     Color? sell,
     Color? sellContainer,
     Color? payment,
@@ -116,6 +125,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   }) {
     return AppPalette(
       brand: brand ?? this.brand,
+      brandSolid: brandSolid ?? this.brandSolid,
       sell: sell ?? this.sell,
       sellContainer: sellContainer ?? this.sellContainer,
       payment: payment ?? this.payment,
@@ -137,6 +147,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     if (other is! AppPalette) return this;
     return AppPalette(
       brand: Color.lerp(brand, other.brand, t)!,
+      brandSolid: Color.lerp(brandSolid, other.brandSolid, t)!,
       sell: Color.lerp(sell, other.sell, t)!,
       sellContainer: Color.lerp(sellContainer, other.sellContainer, t)!,
       payment: Color.lerp(payment, other.payment, t)!,

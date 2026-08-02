@@ -141,8 +141,7 @@ class _FieldGrid extends StatelessWidget {
           spacing: 14,
           runSpacing: 14,
           children: [
-            for (final child in children)
-              SizedBox(width: width, child: child),
+            for (final child in children) SizedBox(width: width, child: child),
           ],
         );
       },
@@ -188,9 +187,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
     _bkash = TextEditingController(text: customer?.bkashNumber ?? '');
     _whatsapp = TextEditingController(text: customer?.whatsappNumber ?? '');
     _opening = TextEditingController(
-      text: customer == null
-          ? ''
-          : formatAmountForInput(customer.openingBalance),
+      text:
+          customer == null ? '' : formatAmountForInput(customer.openingBalance),
     );
     _notes = TextEditingController(text: customer?.notes ?? '');
     // A new customer usually uses one number for everything, so default the
@@ -749,8 +747,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   ActionChip(
                     label: Text('+${formatMoney(step)}'),
                     onPressed: () {
-                      final current =
-                          double.tryParse(_amount.text.trim()) ?? 0;
+                      final current = double.tryParse(_amount.text.trim()) ?? 0;
                       _amount.text = formatAmountForInput(current + step);
                     },
                   ),
@@ -762,7 +759,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
                 labelText: isSell ? 'Product description *' : 'Description *',
-                hintText: isSell ? 'Example: Rice 50kg × 4' : 'Payment received',
+                hintText: isSell ? 'Example: RFL mug × 20' : 'Payment received',
                 prefixIcon: const Icon(Icons.notes_outlined, size: 19),
               ),
               validator: (value) => value == null || value.trim().isEmpty
@@ -938,8 +935,7 @@ class LedgerDialog extends StatelessWidget {
               ),
               Text(
                 customer.ownerName,
-                style:
-                    context.texts.bodySmall?.copyWith(color: palette.subtle),
+                style: context.texts.bodySmall?.copyWith(color: palette.subtle),
               ),
             ],
           ),
@@ -960,8 +956,7 @@ class LedgerDialog extends StatelessWidget {
               icon: const Icon(Icons.chat_outlined),
             ),
             TextButton.icon(
-              onPressed: () =>
-                  Navigator.pop(context, const LedgerActionEdit()),
+              onPressed: () => Navigator.pop(context, const LedgerActionEdit()),
               icon: const Icon(Icons.edit_outlined, size: 18),
               label: const Text('Edit'),
             ),
@@ -1215,8 +1210,8 @@ class _LedgerRow extends StatelessWidget {
                     formatDate(item.date),
                     if (item.paymentMethod.isNotEmpty) item.paymentMethod,
                   ].join(' • '),
-                  style: context.texts.bodySmall
-                      ?.copyWith(color: palette.subtle),
+                  style:
+                      context.texts.bodySmall?.copyWith(color: palette.subtle),
                 ),
               ],
             ),

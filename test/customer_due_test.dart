@@ -228,5 +228,32 @@ void main() {
       expect(customer.matches('unrelated'), isFalse);
       expect(customer.matches(''), isTrue);
     });
+
+    test('matches the shop name, the note and the contact number', () {
+      final customer = _customer.copyWith(
+        shopName: 'Sobuj Store',
+        notes: 'Pays every Friday',
+        phone: '01711381637',
+      );
+      expect(customer.matches('sobuj'), isTrue, reason: 'shop name');
+      expect(customer.matches('friday'), isTrue, reason: 'note/description');
+      expect(customer.matches('01711381637'), isTrue, reason: 'contact number');
+    });
+
+    test('finds a number typed without the saved separators', () {
+      final customer = _customer.copyWith(phone: '01711-381637');
+      expect(customer.matches('01711381637'), isTrue);
+      expect(customer.matches('381637'), isTrue);
+    });
+
+    test('searches the alternate payment numbers too', () {
+      final customer = _customer.copyWith(
+        bkashNumber: '01999888777',
+        whatsappNumber: '01888777666',
+      );
+      expect(customer.matches('01999888777'), isTrue);
+      expect(customer.matches('01888777666'), isTrue);
+      expect(customer.matches('01555444333'), isFalse);
+    });
   });
 }

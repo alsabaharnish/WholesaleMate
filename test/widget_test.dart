@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/login_screen.dart';
 import 'package:wholesalemate/models.dart';
 import 'package:wholesalemate/theme.dart';
 import 'package:wholesalemate/widgets.dart';
@@ -142,6 +143,36 @@ void main() {
       await tester.tap(find.text('Suspend'));
       await tester.pumpAndSettle();
       expect(result, isTrue);
+    });
+  });
+
+  group('DeveloperCredit', () {
+    test('carries the exact contact address', () {
+      // Pinned so a stray edit cannot silently break the mailto link.
+      expect(DeveloperCredit.developerName, 'AL SABAH ARNISH');
+      expect(DeveloperCredit.developerEmail, 'arnish.cse.sdcs@gmail.com');
+    });
+
+    testWidgets('shows the credit with a tappable name', (tester) async {
+      await tester.pumpWidget(_host(const DeveloperCredit()));
+
+      expect(find.textContaining('Designed & developed by'), findsOneWidget);
+      expect(find.text('AL SABAH ARNISH'), findsOneWidget);
+
+      // The name is the tap target that opens the mail client.
+      final tappable = find.ancestor(
+        of: find.text('AL SABAH ARNISH'),
+        matching: find.byType(InkWell),
+      );
+      expect(tappable, findsOneWidget);
+      expect(tester.widget<InkWell>(tappable).onTap, isNotNull);
+
+      // The address is discoverable on hover/long-press without leaving it
+      // permanently on screen.
+      expect(
+        find.byTooltip('arnish.cse.sdcs@gmail.com'),
+        findsOneWidget,
+      );
     });
   });
 

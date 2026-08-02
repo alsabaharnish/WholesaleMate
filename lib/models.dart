@@ -195,10 +195,31 @@ class Customer {
 
   /// Case-insensitive match used by the customer and due search fields.
   /// [query] is expected to be trimmed and lower-cased by the caller.
+  ///
+  /// Covers the shop and owner name, every stored contact number, the
+  /// location, the notes/description and the ID number, so one search box
+  /// finds a shop by whatever the user happens to remember about it. Digits
+  /// are also matched against the numbers with separators stripped, so
+  /// "01711381637" finds a customer saved as "01711-381637".
   bool matches(String query) {
     if (query.isEmpty) return true;
-    return [shopName, ownerName, phone, location, whatsappNumber, bkashNumber]
-        .any((value) => value.toLowerCase().contains(query));
+    final matchedText = [
+      shopName,
+      ownerName,
+      phone,
+      location,
+      whatsappNumber,
+      bkashNumber,
+      notes,
+      nid,
+    ].any((value) => value.toLowerCase().contains(query));
+    if (matchedText) return true;
+
+    final digits = query.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return false;
+    return [phone, whatsappNumber, bkashNumber].any(
+      (value) => value.replaceAll(RegExp(r'\D'), '').contains(digits),
+    );
   }
 
   factory Customer.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
