@@ -15,7 +15,7 @@ LedgerTransaction _sale(double amount, {String customerId = 'customer-1'}) =>
       id: 'sale-$amount-$customerId',
       customerId: customerId,
       type: TransactionType.sell,
-      description: 'Rice 50kg',
+      description: 'RFL Mug 10pcs',
       amount: amount,
       date: DateTime(2026, 8, 1),
     );
