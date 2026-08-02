@@ -238,7 +238,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final text = Uri.encodeComponent(
       'Assalamualaikum ${customer.ownerName} bhai,\n\n'
       'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
-      'Doya kore payment korar bebostha korben.\n\nDhonnobad.',
+      'Doya kore payment korar bebostha korben.\n\nDhonnobad.\n${businesses.businessName}
+',
     );
     final uri = Uri.parse('https://wa.me/$phone?text=$text');
     final launched =
