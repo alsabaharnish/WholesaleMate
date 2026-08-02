@@ -12,7 +12,8 @@ void showAppMessage(
   BuildContext context,
   String message, {
   MessageTone tone = MessageTone.neutral,
-  SnackBarAction? action,
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
   final palette = context.palette;
   final (Color background, IconData icon) = switch (tone) {
@@ -20,19 +21,26 @@ void showAppMessage(
     MessageTone.danger => (palette.sell, Icons.error_outline),
     MessageTone.neutral => (palette.navSurface, Icons.info_outline),
   };
+  final foreground = onAccent(background);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         backgroundColor: background,
         duration: Duration(seconds: tone == MessageTone.danger ? 6 : 3),
-        action: action,
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(
+                label: actionLabel,
+                textColor: foreground,
+                onPressed: onAction,
+              ),
         content: Row(
           children: [
-            Icon(icon, color: Colors.white, size: 20),
+            Icon(icon, color: foreground, size: 20),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(message, style: const TextStyle(color: Colors.white)),
+              child: Text(message, style: TextStyle(color: foreground)),
             ),
           ],
         ),
@@ -540,6 +548,7 @@ Future<bool> confirmAction(
           style: destructive
               ? FilledButton.styleFrom(
                   backgroundColor: dialogContext.palette.sell,
+                  foregroundColor: onAccent(dialogContext.palette.sell),
                 )
               : null,
           child: Text(confirmLabel),

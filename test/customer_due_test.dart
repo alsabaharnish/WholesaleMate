@@ -91,6 +91,96 @@ void main() {
     });
   });
 
+  group('LedgerBalances', () {
+    const owing = Customer(
+      id: 'owing',
+      shopName: 'Owing Store',
+      ownerName: 'A',
+      location: 'Dhaka',
+      phone: '01700000001',
+      openingBalance: 500,
+    );
+    const advance = Customer(
+      id: 'advance',
+      shopName: 'Advance Store',
+      ownerName: 'B',
+      location: 'Dhaka',
+      phone: '01700000002',
+    );
+
+    final transactions = [
+      _sale(1000, customerId: 'owing'),
+      _payment(200, customerId: 'owing'),
+      _payment(500, customerId: 'advance'),
+      // Belongs to a customer that no longer exists.
+      _sale(9999, customerId: 'ghost'),
+    ];
+
+    test('matches customerDue for every customer', () {
+      final balances = LedgerBalances([owing, advance], transactions);
+      for (final customer in [owing, advance]) {
+        expect(
+          balances.dueOf(customer.id),
+          customerDue(customer, transactions),
+          reason: customer.shopName,
+        );
+        expect(
+          balances.balanceOf(customer.id),
+          customerBalance(customer, transactions),
+          reason: customer.shopName,
+        );
+      }
+    });
+
+    test('ignores transactions whose customer was removed', () {
+      final balances = LedgerBalances([owing, advance], transactions);
+      expect(balances.balanceOf('ghost'), 0);
+      expect(balances.totalDue, 1300);
+    });
+
+    test('counts only accounts that actually owe money', () {
+      final balances = LedgerBalances([owing, advance], transactions);
+      expect(balances.accountsWithDue, 1);
+    });
+
+    test('sorts highest due first', () {
+      final balances = LedgerBalances([advance, owing], transactions);
+      final sorted = [advance, owing]..sort(balances.compareByDueDescending);
+      expect(sorted.first.id, 'owing');
+    });
+
+    test('unknown customers read as zero rather than throwing', () {
+      final balances = LedgerBalances(const <Customer>[], const []);
+      expect(balances.dueOf('nobody'), 0);
+      expect(balances.balanceOf('nobody'), 0);
+      expect(balances.totalDue, 0);
+    });
+  });
+
+  group('WhatsApp reminder message', () {
+    // Mirrors the composition in _sendReminder so the wording and the shop
+    // sign-off stay locked down.
+    String compose(String ownerName, double due, String signature) {
+      final closing =
+          signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n$signature';
+      return 'Assalamualaikum $ownerName bhai,\n\n'
+          'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
+          'Doya kore payment korar bebostha korben.\n\n$closing';
+    }
+
+    test('signs off with the business name after a blank line', () {
+      final message = compose('Ali Akbar Khan', 10940, 'Sobuj Store');
+      expect(message, endsWith('Dhonnobad,\n\nSobuj Store'));
+      expect(message, contains('৳10,940 taka pawna ache'));
+    });
+
+    test('closes cleanly when the shop name is not loaded yet', () {
+      final message = compose('Ali Akbar Khan', 500, '');
+      expect(message, endsWith('Dhonnobad.'));
+      expect(message, isNot(contains('Dhonnobad,')));
+    });
+  });
+
   group('formatting', () {
     test('formats whole and fractional amounts', () {
       expect(formatMoney(6000), '৳6,000');

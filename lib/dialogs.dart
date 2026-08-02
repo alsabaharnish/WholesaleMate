@@ -631,7 +631,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         onPressed: _submit,
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: Colors.white,
+          foregroundColor: onAccent(accent),
           minimumSize: const Size.fromHeight(50),
         ),
         icon: Icon(
@@ -1076,7 +1076,7 @@ class LedgerDialog extends StatelessWidget {
                         ),
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.sell,
-                          foregroundColor: Colors.white,
+                          foregroundColor: onAccent(palette.sell),
                           padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
                         icon: const Icon(Icons.trending_up, size: 18),
@@ -1092,7 +1092,7 @@ class LedgerDialog extends StatelessWidget {
                         ),
                         style: FilledButton.styleFrom(
                           backgroundColor: palette.payment,
-                          foregroundColor: Colors.white,
+                          foregroundColor: onAccent(palette.payment),
                           padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
                         icon: const Icon(Icons.payments_outlined, size: 18),

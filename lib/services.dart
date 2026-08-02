@@ -200,6 +200,14 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get _transactions =>
       _firestore.collection('transactions');
 
+  /// The signed-in wholesaler's own business profile. Used for the shop name
+  /// shown in the sidebar and signed at the end of WhatsApp reminders.
+  Stream<BusinessAccount?> watchBusiness() => _firestore
+      .collection('businesses')
+      .doc(ownerId)
+      .snapshots()
+      .map((doc) => doc.exists ? BusinessAccount.fromDocument(doc) : null);
+
   Stream<List<Customer>> watchCustomers() => _customers
       .where('ownerId', isEqualTo: ownerId)
       .orderBy('createdAt', descending: true)

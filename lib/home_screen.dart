@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -52,6 +54,18 @@ class _HomeScreenState extends State<HomeScreen> {
   late Stream<List<Customer>> _customerStream;
   late Stream<List<LedgerTransaction>> _transactionStream;
 
+  /// The shop's own profile, kept outside the widget tree because the WhatsApp
+  /// reminder needs the business name outside of `build`.
+  StreamSubscription<BusinessAccount?>? _businessSubscription;
+  BusinessAccount? _business;
+
+  /// Shop name to show and to sign reminders with. Falls back to the owner
+  /// name so the UI never renders an empty heading.
+  String get _businessName {
+    final name = _business?.businessName.trim() ?? '';
+    return name.isNotEmpty ? name : widget.profile.displayName.trim();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -68,10 +82,22 @@ class _HomeScreenState extends State<HomeScreen> {
     _ownerId = widget.firestoreService.ownerId;
     _customerStream = widget.firestoreService.watchCustomers();
     _transactionStream = widget.firestoreService.watchTransactions();
+
+    _businessSubscription?.cancel();
+    _business = null;
+    // A failure here only costs the shop name, so it must never take the
+    // whole ledger down.
+    _businessSubscription = widget.firestoreService.watchBusiness().listen(
+      (business) {
+        if (mounted) setState(() => _business = business);
+      },
+      onError: (_) {},
+    );
   }
 
   @override
   void dispose() {
+    _businessSubscription?.cancel();
     _customerSearch.dispose();
     super.dispose();
   }
@@ -117,7 +143,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _saveTransaction(
     List<Customer> customers,
-    List<LedgerTransaction> transactions,
+    LedgerBalances balances,
     TransactionType type, {
     Customer? customer,
   }) async {
@@ -126,11 +152,8 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         'Add a customer before recording a transaction.',
         tone: MessageTone.danger,
-        action: SnackBarAction(
-          label: 'Add',
-          textColor: Colors.white,
-          onPressed: _saveCustomer,
-        ),
+        actionLabel: 'Add',
+        onAction: _saveCustomer,
       );
       return;
     }
@@ -140,10 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
         customers: customers,
         initialType: type,
         initialCustomer: customer,
-        dues: {
-          for (final item in customers)
-            item.id: customerDue(item, transactions),
-        },
+        dues: balances.duesById,
       ),
     );
     if (result == null || !mounted) return;
@@ -171,19 +191,18 @@ class _HomeScreenState extends State<HomeScreen> {
     Customer customer,
     List<Customer> customers,
     List<LedgerTransaction> transactions,
+    LedgerBalances balances,
   ) async {
     final action = await showDialog<LedgerAction>(
       context: context,
       builder: (_) => LedgerDialog(
         customer: customer,
-        transactions:
-            transactions.where((item) => item.customerId == customer.id).toList(),
-        balance: customerBalance(customer, transactions),
+        transactions: transactions
+            .where((item) => item.customerId == customer.id)
+            .toList(),
+        balance: balances.balanceOf(customer.id),
         onCall: () => _call(customer.phone),
-        onWhatsApp: () => _sendReminder(
-          customer,
-          customerDue(customer, transactions),
-        ),
+        onWhatsApp: () => _sendReminder(customer, balances.dueOf(customer.id)),
       ),
     );
     if (action == null || !mounted) return;
@@ -193,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case LedgerActionRecord(:final type):
         await _saveTransaction(
           customers,
-          transactions,
+          balances,
           type,
           customer: customer,
         );
@@ -227,23 +246,24 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         'No WhatsApp number saved. Edit the customer to add one.',
         tone: MessageTone.danger,
-        action: SnackBarAction(
-          label: 'Edit',
-          textColor: Colors.white,
-          onPressed: () => _saveCustomer(customer),
-        ),
+        actionLabel: 'Edit',
+        onAction: () => _saveCustomer(customer),
       );
       return;
     }
+    // Sign off with the shop name, e.g. "Dhonnobad,\n\nSobuj Store". If the
+    // business profile has not loaded there is no name to sign with, so close
+    // the message cleanly instead of leaving a dangling comma.
+    final signature = _businessName;
+    final closing =
+        signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n$signature';
     final text = Uri.encodeComponent(
       'Assalamualaikum ${customer.ownerName} bhai,\n\n'
       'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
-      'Doya kore payment korar bebostha korben.\n\nDhonnobad.\n${businesses.businessName}
-',
+      'Doya kore payment korar bebostha korben.\n\n$closing',
     );
     final uri = Uri.parse('https://wa.me/$phone?text=$text');
-    final launched =
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
       showAppMessage(context, 'Could not open WhatsApp.',
           tone: MessageTone.danger);
@@ -274,6 +294,12 @@ class _HomeScreenState extends State<HomeScreen> {
             final loading =
                 error == null && (customers == null || transactions == null);
 
+            // Computed once per frame; every page below looks balances up
+            // instead of rescanning the ledger per customer.
+            final balances = loading || error != null
+                ? null
+                : LedgerBalances(customers!, transactions!);
+
             return LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
@@ -289,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: LoadingListSkeleton(),
                   );
                 } else {
-                  content = _buildSection(customers!, transactions!);
+                  content = _buildSection(customers!, transactions!, balances!);
                 }
 
                 return Scaffold(
@@ -313,7 +339,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         _NavigationColumn(
                           section: _section,
                           extended: extended,
-                          profile: widget.profile,
+                          businessName: _businessName,
+                          email: widget.profile.email,
                           onChanged: _goTo,
                           onSignOut: _signOut,
                         ),
@@ -349,7 +376,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       : null,
                   floatingActionButton: error != null || loading
                       ? null
-                      : _buildFab(customers!, transactions!, compact),
+                      : _buildFab(customers!, balances!, compact),
                 );
               },
             );
@@ -361,9 +388,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget? _buildFab(
     List<Customer> customers,
-    List<LedgerTransaction> transactions,
+    LedgerBalances balances,
     bool compact,
   ) {
+    // On wide layouts the page header already carries these actions, so the
+    // floating button would just duplicate them.
+    if (!compact) return null;
     switch (_section) {
       case AppSection.customers:
         return FloatingActionButton.extended(
@@ -373,10 +403,9 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       case AppSection.dashboard:
       case AppSection.transactions:
-        if (!compact) return null;
         return FloatingActionButton.extended(
           onPressed: () =>
-              _saveTransaction(customers, transactions, TransactionType.sell),
+              _saveTransaction(customers, balances, TransactionType.sell),
           icon: const Icon(Icons.add),
           label: const Text('New entry'),
         );
@@ -388,27 +417,31 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildSection(
     List<Customer> customers,
     List<LedgerTransaction> transactions,
+    LedgerBalances balances,
   ) {
+    void openLedger(Customer customer) =>
+        _openLedger(customer, customers, transactions, balances);
+
     switch (_section) {
       case AppSection.dashboard:
         return DashboardPage(
-          businessName: widget.profile.displayName,
+          ownerName: widget.profile.displayName,
+          businessName: _businessName,
           customers: customers,
           transactions: transactions,
+          balances: balances,
           onAddCustomer: _saveCustomer,
           onAddTransaction: (type) =>
-              _saveTransaction(customers, transactions, type),
-          onOpenLedger: (customer) =>
-              _openLedger(customer, customers, transactions),
+              _saveTransaction(customers, balances, type),
+          onOpenLedger: openLedger,
           onOpenSection: _goTo,
         );
       case AppSection.customers:
         return CustomersPage(
           customers: customers,
-          transactions: transactions,
+          balances: balances,
           searchController: _customerSearch,
-          onOpenLedger: (customer) =>
-              _openLedger(customer, customers, transactions),
+          onOpenLedger: openLedger,
           onEdit: _saveCustomer,
           onAdd: _saveCustomer,
         );
@@ -416,19 +449,18 @@ class _HomeScreenState extends State<HomeScreen> {
         return TransactionsPage(
           customers: customers,
           transactions: transactions,
-          onAdd: (type) => _saveTransaction(customers, transactions, type),
+          onAdd: (type) => _saveTransaction(customers, balances, type),
         );
       case AppSection.dues:
         return DuesPage(
           customers: customers,
-          transactions: transactions,
-          onOpenLedger: (customer) =>
-              _openLedger(customer, customers, transactions),
+          balances: balances,
+          onOpenLedger: openLedger,
           onReminder: _sendReminder,
           onCall: (customer) => _call(customer.phone),
           onCollect: (customer) => _saveTransaction(
             customers,
-            transactions,
+            balances,
             TransactionType.payment,
             customer: customer,
           ),
@@ -483,23 +515,24 @@ class _NavigationColumn extends StatelessWidget {
   const _NavigationColumn({
     required this.section,
     required this.extended,
-    required this.profile,
+    required this.businessName,
+    required this.email,
     required this.onChanged,
     required this.onSignOut,
   });
 
   final AppSection section;
   final bool extended;
-  final AppUserProfile profile;
+  final String businessName;
+  final String email;
   final ValueChanged<AppSection> onChanged;
   final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final name = profile.displayName.trim().isEmpty
-        ? 'Wholesaler'
-        : profile.displayName.trim();
+    final name =
+        businessName.trim().isEmpty ? 'Wholesaler' : businessName.trim();
 
     return Container(
       width: extended ? 246 : 78,
@@ -554,7 +587,7 @@ class _NavigationColumn extends StatelessWidget {
                     CircleAvatar(
                       radius: 18,
                       backgroundColor: palette.brand,
-                      foregroundColor: Colors.white,
+                      foregroundColor: onAccent(palette.brand),
                       child: Text(
                         initialOf(name),
                         style: const TextStyle(fontWeight: FontWeight.w800),
@@ -576,7 +609,7 @@ class _NavigationColumn extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            profile.email,
+                            email,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -606,7 +639,7 @@ class _NavigationColumn extends StatelessWidget {
                       child: CircleAvatar(
                         radius: 17,
                         backgroundColor: palette.brand,
-                        foregroundColor: Colors.white,
+                        foregroundColor: onAccent(palette.brand),
                         child: Text(
                           initialOf(name),
                           style: const TextStyle(fontWeight: FontWeight.w800),
@@ -693,9 +726,7 @@ class _NavItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(11),
-          child: extended
-              ? tile
-              : Tooltip(message: section.label, child: tile),
+          child: extended ? tile : Tooltip(message: section.label, child: tile),
         ),
       ),
     );
@@ -721,13 +752,21 @@ class _Page extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontal = constraints.maxWidth >= 900 ? 28.0 : 18.0;
+        // On phones the floating action button already offers the primary
+        // action, so repeating it in the header only costs vertical space.
+        final compact = constraints.maxWidth < Breakpoints.compact;
         return Padding(
-          padding: EdgeInsets.fromLTRB(horizontal, 20, horizontal, 12),
+          padding: EdgeInsets.fromLTRB(
+              horizontal, compact ? 14 : 20, horizontal, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PageHeader(title: title, subtitle: subtitle, actions: actions),
-              const SizedBox(height: 18),
+              PageHeader(
+                title: title,
+                subtitle: subtitle,
+                actions: compact ? const [] : actions,
+              ),
+              SizedBox(height: compact ? 14 : 18),
               Expanded(child: child),
             ],
           ),
@@ -739,9 +778,11 @@ class _Page extends StatelessWidget {
 
 class DashboardPage extends StatelessWidget {
   const DashboardPage({
+    required this.ownerName,
     required this.businessName,
     required this.customers,
     required this.transactions,
+    required this.balances,
     required this.onAddCustomer,
     required this.onAddTransaction,
     required this.onOpenLedger,
@@ -749,9 +790,11 @@ class DashboardPage extends StatelessWidget {
     super.key,
   });
 
+  final String ownerName;
   final String businessName;
   final List<Customer> customers;
   final List<LedgerTransaction> transactions;
+  final LedgerBalances balances;
   final VoidCallback onAddCustomer;
   final ValueChanged<TransactionType> onAddTransaction;
   final ValueChanged<Customer> onOpenLedger;
@@ -777,22 +820,23 @@ class DashboardPage extends StatelessWidget {
       }
     }
 
-    final totalDue = totalOutstandingDue(customers, transactions);
-    final dueCount =
-        customers.where((c) => customerDue(c, transactions) > 0).length;
+    final totalDue = balances.totalDue;
+    final dueCount = balances.accountsWithDue;
     final recent = transactions.take(6).toList();
     final customerMap = {for (final c in customers) c.id: c};
-    final topDues = [...customers]
-      ..sort((a, b) => customerDue(b, transactions)
-          .compareTo(customerDue(a, transactions)));
+    final topDues = [...customers]..sort(balances.compareByDueDescending);
 
-    final greeting = businessName.trim().isEmpty
+    final owner = ownerName.trim();
+    final shop = businessName.trim();
+    final greeting = owner.isEmpty
         ? 'Business overview'
-        : 'Welcome back, ${businessName.trim().split(' ').first}';
+        : 'Welcome back, ${owner.split(' ').first}';
 
     return _Page(
       title: greeting,
-      subtitle: 'Live totals from your wholesale ledger',
+      subtitle: shop.isEmpty
+          ? 'Live totals from your wholesale ledger'
+          : '$shop • live ledger totals',
       actions: [
         OutlinedButton.icon(
           onPressed: onAddCustomer,
@@ -809,7 +853,8 @@ class DashboardPage extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 90),
         children: [
           AdaptiveCardGrid(
-            minItemWidth: 232,
+            // Sized so phones get two tiles per row instead of one tall stack.
+            minItemWidth: 168,
             children: [
               StatCard(
                 label: 'Total customers',
@@ -859,10 +904,10 @@ class DashboardPage extends StatelessWidget {
               );
               final dueCard = _TopDues(
                 customers: topDues
-                    .where((c) => customerDue(c, transactions) > 0)
+                    .where((c) => balances.dueOf(c.id) > 0)
                     .take(5)
                     .toList(),
-                transactions: transactions,
+                balances: balances,
                 onOpen: onOpenLedger,
                 onViewAll: () => onOpenSection(AppSection.dues),
               );
@@ -909,8 +954,7 @@ class _QuickEntryCard extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               'Record a credit sale or a collection in a few taps.',
-              style:
-                  context.texts.bodySmall?.copyWith(color: palette.subtle),
+              style: context.texts.bodySmall?.copyWith(color: palette.subtle),
             ),
             const SizedBox(height: 14),
             LayoutBuilder(
@@ -930,7 +974,10 @@ class _QuickEntryCard extends StatelessWidget {
                   ),
                 ];
                 if (constraints.maxWidth < 360) {
+                  // Stretch, otherwise the buttons shrink-wrap and clip their
+                  // labels on narrow phones.
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       buttons[0],
                       const SizedBox(height: 10),
@@ -973,7 +1020,7 @@ class _QuickButton extends StatelessWidget {
       onPressed: onPressed,
       style: FilledButton.styleFrom(
         backgroundColor: color,
-        foregroundColor: Colors.white,
+        foregroundColor: onAccent(color),
         padding: const EdgeInsets.symmetric(vertical: 16),
       ),
       icon: Icon(icon, size: 18),
@@ -1043,13 +1090,13 @@ class _RecentTransactions extends StatelessWidget {
 class _TopDues extends StatelessWidget {
   const _TopDues({
     required this.customers,
-    required this.transactions,
+    required this.balances,
     required this.onOpen,
     required this.onViewAll,
   });
 
   final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
+  final LedgerBalances balances;
   final ValueChanged<Customer> onOpen;
   final VoidCallback onViewAll;
 
@@ -1099,7 +1146,7 @@ class _TopDues extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: Text(
-                    formatMoney(customerDue(customer, transactions)),
+                    formatMoney(balances.dueOf(customer.id)),
                     style: TextStyle(
                       color: palette.sell,
                       fontWeight: FontWeight.w800,
@@ -1131,8 +1178,7 @@ class _InlineEmpty extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               message,
-              style:
-                  context.texts.bodySmall?.copyWith(color: palette.subtle),
+              style: context.texts.bodySmall?.copyWith(color: palette.subtle),
             ),
           ],
         ),
@@ -1247,7 +1293,7 @@ class _TransactionRow extends StatelessWidget {
 class CustomersPage extends StatefulWidget {
   const CustomersPage({
     required this.customers,
-    required this.transactions,
+    required this.balances,
     required this.searchController,
     required this.onOpenLedger,
     required this.onEdit,
@@ -1256,7 +1302,7 @@ class CustomersPage extends StatefulWidget {
   });
 
   final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
+  final LedgerBalances balances;
   final TextEditingController searchController;
   final ValueChanged<Customer> onOpenLedger;
   final ValueChanged<Customer> onEdit;
@@ -1285,8 +1331,7 @@ class _CustomersPageState extends State<CustomersPage> {
       case CustomerSort.recent:
         break;
       case CustomerSort.dueHigh:
-        items.sort((a, b) => customerDue(b, widget.transactions)
-            .compareTo(customerDue(a, widget.transactions)));
+        items.sort(widget.balances.compareByDueDescending);
       case CustomerSort.name:
         items.sort(
           (a, b) =>
@@ -1321,7 +1366,9 @@ class _CustomersPageState extends State<CustomersPage> {
                 Expanded(
                   child: AppSearchField(
                     controller: widget.searchController,
-                    hintText: 'Search shop, owner, mobile or location',
+                    hintText: context.isCompact
+                        ? 'Search customers'
+                        : 'Search shop, owner, mobile or location',
                     onChanged: (value) => setState(
                       () => _query = value.trim().toLowerCase(),
                     ),
@@ -1366,10 +1413,7 @@ class _CustomersPageState extends State<CustomersPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, index) => _CustomerCard(
                           customer: items[index],
-                          balance: customerBalance(
-                            items[index],
-                            widget.transactions,
-                          ),
+                          balance: widget.balances.balanceOf(items[index].id),
                           onOpen: () => widget.onOpenLedger(items[index]),
                           onEdit: () => widget.onEdit(items[index]),
                         ),
@@ -1607,7 +1651,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
         children: [
           if (widget.transactions.isNotEmpty) ...[
             AppSearchField(
-              hintText: 'Search shop, description or method',
+              hintText: context.isCompact
+                  ? 'Search entries'
+                  : 'Search shop, description or method',
               onChanged: (value) =>
                   setState(() => _query = value.trim().toLowerCase()),
             ),
@@ -1799,7 +1845,32 @@ class _TotalItem extends StatelessWidget {
   }
 }
 
+/// One rendered line: either a day heading or a transaction.
+sealed class _LedgerRowItem {
+  const _LedgerRowItem();
+}
+
+class _DayHeadingRow extends _LedgerRowItem {
+  const _DayHeadingRow({
+    required this.day,
+    required this.net,
+    required this.first,
+  });
+  final DateTime day;
+  final double net;
+  final bool first;
+}
+
+class _TransactionEntryRow extends _LedgerRowItem {
+  const _TransactionEntryRow(this.item);
+  final LedgerTransaction item;
+}
+
 /// Groups the ledger by business day with a per-day net summary.
+///
+/// Rows are flattened once and rendered lazily: the previous version rescanned
+/// the whole list for every day heading and materialised a widget for every
+/// transaction up front.
 class _GroupedTransactionList extends StatelessWidget {
   const _GroupedTransactionList({
     required this.items,
@@ -1809,71 +1880,86 @@ class _GroupedTransactionList extends StatelessWidget {
   final List<LedgerTransaction> items;
   final Map<String, Customer> customers;
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final rows = <Widget>[];
-    DateTime? currentDay;
-    var index = 0;
+  List<_LedgerRowItem> _buildRows() {
+    // One pass for the per-day nets, one to flatten. `items` is already
+    // ordered newest first, so each day appears as a contiguous run.
+    final netByDay = <DateTime, double>{};
+    for (final item in items) {
+      final day = DateTime(item.date.year, item.date.month, item.date.day);
+      netByDay[day] = (netByDay[day] ?? 0) + item.signedAmount;
+    }
 
-    while (index < items.length) {
-      final item = items[index];
+    final rows = <_LedgerRowItem>[];
+    DateTime? currentDay;
+    for (final item in items) {
       final day = DateTime(item.date.year, item.date.month, item.date.day);
       if (currentDay == null || day != currentDay) {
         currentDay = day;
-        final dayItems =
-            items.where((entry) => _sameDay(entry.date, day)).toList();
-        final net = dayItems.fold<double>(
-          0,
-          (total, entry) => total + entry.signedAmount,
-        );
         rows.add(
-          Padding(
-            padding: EdgeInsets.only(top: rows.isEmpty ? 0 : 18, bottom: 6),
-            child: Row(
-              children: [
-                Text(
-                  formatDayLabel(day),
-                  style: context.texts.bodySmall?.copyWith(
-                    color: palette.subtle,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Divider(color: palette.hairline)),
-                const SizedBox(width: 10),
-                Text(
-                  '${net >= 0 ? '+' : '−'}${formatMoney(net.abs())}',
-                  style: context.texts.bodySmall?.copyWith(
-                    color: net >= 0 ? palette.sell : palette.payment,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
+          _DayHeadingRow(
+            day: day,
+            net: netByDay[day] ?? 0,
+            first: rows.isEmpty,
           ),
         );
       }
-      rows.add(
-        Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: _TransactionRow(
-            item: item,
-            title: customers[item.customerId]?.shopName ?? 'Deleted customer',
-            subtitleOverride: [
-              item.description,
-              if (item.paymentMethod.isNotEmpty) item.paymentMethod,
-            ].join(' • '),
-          ),
-        ),
-      );
-      index++;
+      rows.add(_TransactionEntryRow(item));
     }
+    return rows;
+  }
 
-    return ListView(
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final rows = _buildRows();
+
+    return ListView.builder(
       padding: const EdgeInsets.only(bottom: 90),
-      children: rows,
+      itemCount: rows.length,
+      itemBuilder: (context, index) {
+        final row = rows[index];
+        switch (row) {
+          case _DayHeadingRow(:final day, :final net, :final first):
+            return Padding(
+              padding: EdgeInsets.only(top: first ? 0 : 18, bottom: 6),
+              child: Row(
+                children: [
+                  Text(
+                    formatDayLabel(day),
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Divider(color: palette.hairline)),
+                  const SizedBox(width: 10),
+                  Text(
+                    '${net >= 0 ? '+' : '−'}${formatMoney(net.abs())}',
+                    style: context.texts.bodySmall?.copyWith(
+                      color: net >= 0 ? palette.sell : palette.payment,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          case _TransactionEntryRow(:final item):
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: _TransactionRow(
+                item: item,
+                title:
+                    customers[item.customerId]?.shopName ?? 'Deleted customer',
+                subtitleOverride: [
+                  item.description,
+                  if (item.paymentMethod.isNotEmpty) item.paymentMethod,
+                ].join(' • '),
+              ),
+            );
+        }
+      },
     );
   }
 }
@@ -1883,7 +1969,7 @@ enum DueSort { highest, name, recent }
 class DuesPage extends StatefulWidget {
   const DuesPage({
     required this.customers,
-    required this.transactions,
+    required this.balances,
     required this.onOpenLedger,
     required this.onReminder,
     required this.onCall,
@@ -1892,7 +1978,7 @@ class DuesPage extends StatefulWidget {
   });
 
   final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
+  final LedgerBalances balances;
   final ValueChanged<Customer> onOpenLedger;
   final void Function(Customer customer, double due) onReminder;
   final ValueChanged<Customer> onCall;
@@ -1910,16 +1996,16 @@ class _DuesPageState extends State<DuesPage> {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
+    final balances = widget.balances;
     final withDue = widget.customers
-        .where((customer) => customerDue(customer, widget.transactions) > 0)
+        .where((customer) => balances.dueOf(customer.id) > 0)
         .toList();
     final items =
         withDue.where((customer) => customer.matches(_query)).toList();
 
     switch (_sort) {
       case DueSort.highest:
-        items.sort((a, b) => customerDue(b, widget.transactions)
-            .compareTo(customerDue(a, widget.transactions)));
+        items.sort(balances.compareByDueDescending);
       case DueSort.name:
         items.sort(
           (a, b) =>
@@ -1929,11 +2015,10 @@ class _DuesPageState extends State<DuesPage> {
         break;
     }
 
-    final totalDue = totalOutstandingDue(widget.customers, widget.transactions);
+    final totalDue = balances.totalDue;
     final shownDue = items.fold<double>(
       0,
-      (total, customer) =>
-          total + customerDue(customer, widget.transactions),
+      (total, customer) => total + balances.dueOf(customer.id),
     );
 
     return _Page(
@@ -1995,16 +2080,14 @@ class _DuesPageState extends State<DuesPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final customer = items[index];
-                          final due =
-                              customerDue(customer, widget.transactions);
+                          final due = balances.dueOf(customer.id);
                           return _DueCard(
                             customer: customer,
                             due: due,
                             share: totalDue == 0 ? 0 : due / totalDue,
                             accent: palette.sell,
                             onOpen: () => widget.onOpenLedger(customer),
-                            onReminder: () =>
-                                widget.onReminder(customer, due),
+                            onReminder: () => widget.onReminder(customer, due),
                             onCall: () => widget.onCall(customer),
                             onCollect: () => widget.onCollect(customer),
                           );
@@ -2191,7 +2274,8 @@ class _DueCard extends StatelessWidget {
                     onPressed: onCall,
                     tooltip: 'Call ${customer.ownerName}',
                     visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.call_outlined, size: 19, color: palette.subtle),
+                    icon: Icon(Icons.call_outlined,
+                        size: 19, color: palette.subtle),
                   ),
                   IconButton(
                     onPressed: onReminder,
@@ -2208,7 +2292,7 @@ class _DueCard extends StatelessWidget {
                     onPressed: onCollect,
                     style: FilledButton.styleFrom(
                       backgroundColor: palette.payment,
-                      foregroundColor: Colors.white,
+                      foregroundColor: onAccent(palette.payment),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 9,

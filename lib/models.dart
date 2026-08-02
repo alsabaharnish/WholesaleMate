@@ -383,7 +383,58 @@ double totalOutstandingDue(
   Iterable<Customer> customers,
   Iterable<LedgerTransaction> transactions,
 ) =>
-    customers.fold<double>(
-      0,
-      (total, customer) => total + customerDue(customer, transactions),
-    );
+    LedgerBalances(customers, transactions).totalDue;
+
+/// Every customer's balance, computed in a single pass over the ledger.
+///
+/// [customerBalance] rescans the whole transaction list per customer, so using
+/// it inside a sort comparator or a list builder costs
+/// O(customers x transactions) on every rebuild. Build this once per frame and
+/// look balances up instead.
+class LedgerBalances {
+  LedgerBalances(
+    Iterable<Customer> customers,
+    Iterable<LedgerTransaction> transactions,
+  ) : _balances = {
+          for (final customer in customers)
+            customer.id: customer.openingBalance,
+        } {
+    for (final item in transactions) {
+      final current = _balances[item.customerId];
+      // Entries whose customer no longer exists are ignored, matching
+      // customerDue's per-customer filter.
+      if (current != null) {
+        _balances[item.customerId] = current + item.signedAmount;
+      }
+    }
+  }
+
+  final Map<String, double> _balances;
+
+  /// Signed balance: positive is a due, negative is an advance.
+  double balanceOf(String customerId) => _balances[customerId] ?? 0;
+
+  /// Outstanding due, never negative.
+  double dueOf(String customerId) {
+    final balance = balanceOf(customerId);
+    return balance < 0 ? 0 : balance;
+  }
+
+  /// Sum of the outstanding dues, clamped per customer so one shop's advance
+  /// cannot mask another shop's debt.
+  double get totalDue => _balances.values
+      .fold<double>(0, (total, balance) => total + (balance < 0 ? 0 : balance));
+
+  int get accountsWithDue =>
+      _balances.values.where((balance) => balance > 0).length;
+
+  /// Dues keyed by customer id, for widgets that take a plain map.
+  Map<String, double> get duesById => {
+        for (final entry in _balances.entries)
+          entry.key: entry.value < 0 ? 0 : entry.value,
+      };
+
+  /// Highest due first.
+  int compareByDueDescending(Customer a, Customer b) =>
+      dueOf(b.id).compareTo(dueOf(a.id));
+}

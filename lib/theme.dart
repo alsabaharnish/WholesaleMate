@@ -155,6 +155,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
   }
 }
 
+/// Readable text/icon colour to place on a filled accent surface.
+///
+/// The dark palette uses light tints for sales and payments, so hard-coding
+/// white here would leave unreadable labels on those buttons.
+Color onAccent(Color background) =>
+    ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Colors.white
+        : const Color(0xFF12161F);
+
 /// Convenience accessors so widgets can read design tokens without repeating
 /// `Theme.of(context)` everywhere.
 extension AppThemeContext on BuildContext {

@@ -374,7 +374,7 @@ class _ControllerBody extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             AdaptiveCardGrid(
-              minItemWidth: 236,
+              minItemWidth: 176,
               children: [
                 StatCard(
                   label: 'Registered wholesalers',
@@ -437,7 +437,9 @@ class _ControllerBody extends StatelessWidget {
             LayoutBuilder(
               builder: (context, inner) {
                 final searchField = AppSearchField(
-                  hintText: 'Search business, owner, email or phone',
+                  hintText: context.isCompact
+                      ? 'Search wholesalers'
+                      : 'Search business, owner, email or phone',
                   onChanged: onQueryChanged,
                 );
                 final filters = _StatusFilters(
@@ -869,7 +871,7 @@ class _BusinessCard extends StatelessWidget {
                     onPressed: onStatus,
                     style: FilledButton.styleFrom(
                       backgroundColor: palette.payment,
-                      foregroundColor: Colors.white,
+                      foregroundColor: onAccent(palette.payment),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 10,
