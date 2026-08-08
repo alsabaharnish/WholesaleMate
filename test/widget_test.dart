@@ -63,6 +63,42 @@ void main() {
     });
   });
 
+  group('showAppMessage', () {
+    testWidgets('honours the timeout even when an action is present',
+        (tester) async {
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppMessage(
+                context,
+                'Customer marked inactive.',
+                tone: MessageTone.success,
+                actionLabel: 'Undo',
+                onAction: () {},
+                duration: const Duration(milliseconds: 200),
+              ),
+              child: const Text('change status'),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('change status'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      expect(find.text('Customer marked inactive.'), findsOneWidget);
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.persist, isFalse);
+      expect(snackBar.duration, const Duration(milliseconds: 200));
+
+      await tester.pump(const Duration(milliseconds: 201));
+      await tester.pumpAndSettle();
+      expect(find.text('Customer marked inactive.'), findsNothing);
+    });
+  });
+
   group('StatCard', () {
     testWidgets('shows the value and reports taps', (tester) async {
       var opened = false;

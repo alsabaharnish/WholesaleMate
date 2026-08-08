@@ -205,6 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ? '${customer.shopName} is active again.'
             : '${customer.shopName} marked inactive.',
         tone: MessageTone.success,
+        duration: const Duration(seconds: 2),
         actionLabel: 'Undo',
         onAction: () => _restoreCustomerStatus(customer, !active),
       );
@@ -230,6 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         '${customer.shopName} status restored.',
         tone: MessageTone.success,
+        duration: const Duration(seconds: 2),
       );
     } on FirebaseException catch (error) {
       if (!mounted) return;
