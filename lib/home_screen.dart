@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'accounting_calculator.dart';
 import 'dialogs.dart';
 import 'formatting.dart';
 import 'models.dart';
@@ -19,7 +20,8 @@ enum AppSection {
     'Dues',
     Icons.account_balance_wallet_outlined,
     Icons.account_balance_wallet,
-  );
+  ),
+  calculator('Calculator', Icons.calculate_outlined, Icons.calculate);
 
   const AppSection(this.label, this.icon, this.selectedIcon);
 
@@ -47,6 +49,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   AppSection _section = AppSection.dashboard;
   final TextEditingController _customerSearch = TextEditingController();
+  final PageController _sectionController = PageController();
+  final AccountingCalculator _calculator = AccountingCalculator();
+  final Set<String> _customerStatusWrites = <String>{};
 
   /// Streams are created once per owner. Building them inside `build` would
   /// tear down and re-open the Firestore listeners on every rebuild.
@@ -95,16 +100,39 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _retryStreams() {
+    if (!mounted) return;
+    setState(_bindStreams);
+  }
+
   @override
   void dispose() {
     _businessSubscription?.cancel();
     _customerSearch.dispose();
+    _sectionController.dispose();
     super.dispose();
   }
 
   void _goTo(AppSection section) {
     if (_section == section) return;
     setState(() => _section = section);
+    if (_sectionController.hasClients) {
+      _sectionController.animateToPage(
+        section.index,
+        duration: AppTheme.motion,
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _syncSectionPage() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_sectionController.hasClients) return;
+      final page = _sectionController.page?.round();
+      if (page != _section.index) {
+        _sectionController.jumpToPage(_section.index);
+      }
+    });
   }
 
   Future<void> _saveCustomer([Customer? existing]) async {
@@ -141,47 +169,232 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _saveTransaction(
-    List<Customer> customers,
-    LedgerBalances balances,
-    TransactionType type, {
-    Customer? customer,
-  }) async {
-    if (customers.isEmpty) {
-      showAppMessage(
-        context,
-        'Add a customer before recording a transaction.',
-        tone: MessageTone.danger,
-        actionLabel: 'Add',
-        onAction: _saveCustomer,
-      );
+  Future<void> _setCustomerActive(
+    Customer customer,
+    bool active,
+    double balance,
+  ) async {
+    if (customer.active == active ||
+        _customerStatusWrites.contains(customer.id)) {
       return;
     }
-    final result = await showDialog<LedgerTransaction>(
-      context: context,
-      builder: (_) => TransactionFormDialog(
-        customers: customers,
-        initialType: type,
-        initialCustomer: customer,
-        dues: balances.duesById,
-      ),
-    );
-    if (result == null || !mounted) return;
+    if (!active) {
+      final balanceNote = balance == 0
+          ? ''
+          : balance > 0
+              ? ' Their ${formatMoney(balance)} due and full history will be kept.'
+              : ' Their ${formatMoney(-balance)} advance and full history will be kept.';
+      final confirmed = await confirmAction(
+        context,
+        title: 'Mark ${customer.shopName} inactive?',
+        message:
+            'They will be removed from dashboard totals and activity.$balanceNote '
+            'You can reactivate them anytime from Customers.',
+        confirmLabel: 'Mark inactive',
+      );
+      if (!confirmed || !mounted) return;
+    }
+
+    _customerStatusWrites.add(customer.id);
     try {
-      await widget.firestoreService.createTransaction(result);
+      await widget.firestoreService.setCustomerActive(customer, active);
       if (!mounted) return;
       showAppMessage(
         context,
-        result.isSell
-            ? 'Sale of ${formatMoney(result.amount)} recorded.'
-            : 'Payment of ${formatMoney(result.amount)} recorded.',
+        active
+            ? '${customer.shopName} is active again.'
+            : '${customer.shopName} marked inactive.',
+        tone: MessageTone.success,
+        actionLabel: 'Undo',
+        onAction: () => _restoreCustomerStatus(customer, !active),
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        error.message ?? 'Could not update the customer status.',
+        tone: MessageTone.danger,
+      );
+    } finally {
+      _customerStatusWrites.remove(customer.id);
+    }
+  }
+
+  Future<void> _restoreCustomerStatus(Customer customer, bool active) async {
+    if (_customerStatusWrites.contains(customer.id)) return;
+    _customerStatusWrites.add(customer.id);
+    try {
+      await widget.firestoreService.setCustomerActive(customer, active);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        '${customer.shopName} status restored.',
         tone: MessageTone.success,
       );
     } on FirebaseException catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        error.message ?? 'Could not record the transaction.',
+        error.message ?? 'Could not undo the customer status change.',
+        tone: MessageTone.danger,
+      );
+    } finally {
+      _customerStatusWrites.remove(customer.id);
+    }
+  }
+
+  Future<void> _chooseTransactionType(
+    List<Customer> customers,
+    LedgerBalances balances,
+  ) async {
+    final type = await showModalBottomSheet<TransactionType>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('New ledger entry', style: context.texts.titleLarge),
+              const SizedBox(height: 6),
+              Text(
+                'Choose what you want to record.',
+                style: context.texts.bodySmall?.copyWith(
+                  color: context.palette.subtle,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                leading: Icon(Icons.trending_up, color: context.palette.sell),
+                title: const Text('Record sale'),
+                subtitle: const Text('Adds to the customer balance'),
+                onTap: () => Navigator.pop(sheetContext, TransactionType.sell),
+              ),
+              ListTile(
+                leading: Icon(Icons.payments_outlined,
+                    color: context.palette.payment),
+                title: const Text('Record payment'),
+                subtitle: const Text('Reduces the customer balance'),
+                onTap: () =>
+                    Navigator.pop(sheetContext, TransactionType.payment),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (type != null && mounted) {
+      await _saveTransaction(customers, balances, type);
+    }
+  }
+
+  Future<void> _saveTransaction(
+    List<Customer> customers,
+    LedgerBalances balances,
+    TransactionType type, {
+    Customer? customer,
+    LedgerTransaction? existing,
+  }) async {
+    if (existing == null && customer != null && !customer.isActive) {
+      showAppMessage(
+        context,
+        'Reactivate ${customer.shopName} before recording a new entry.',
+        tone: MessageTone.danger,
+        actionLabel: 'Customers',
+        onAction: () => _goTo(AppSection.customers),
+      );
+      return;
+    }
+
+    final activeCustomers =
+        customers.where((item) => item.isActive).toList(growable: true);
+    if (activeCustomers.isEmpty && existing == null) {
+      showAppMessage(
+        context,
+        customers.isEmpty
+            ? 'Add a customer before recording a transaction.'
+            : 'Reactivate a customer before recording a new entry.',
+        tone: MessageTone.danger,
+        actionLabel: customers.isEmpty ? 'Add' : 'Customers',
+        onAction: customers.isEmpty
+            ? _saveCustomer
+            : () => _goTo(AppSection.customers),
+      );
+      return;
+    }
+
+    Customer? existingCustomer;
+    if (existing != null) {
+      for (final item in customers) {
+        if (item.id == existing.customerId) {
+          existingCustomer = item;
+          break;
+        }
+      }
+      if (existingCustomer != null && !existingCustomer.isActive) {
+        activeCustomers.add(existingCustomer);
+      }
+    }
+
+    final formDues = Map<String, double>.from(balances.duesById);
+    if (existing != null) {
+      final balanceWithoutEntry =
+          balances.balanceOf(existing.customerId) - existing.signedAmount;
+      formDues[existing.customerId] =
+          balanceWithoutEntry < 0 ? 0 : balanceWithoutEntry;
+    }
+
+    final result = await showDialog<LedgerTransaction>(
+      context: context,
+      builder: (_) => TransactionFormDialog(
+        customers: activeCustomers,
+        initialType: existing?.type ?? type,
+        initialCustomer: existingCustomer ?? customer,
+        transaction: existing,
+        dues: formDues,
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    if (existing != null &&
+        (existing.customerId != result.customerId ||
+            existing.type != result.type)) {
+      final confirmed = await confirmAction(
+        context,
+        title: 'Move this ledger entry?',
+        message:
+            'Changing the customer or entry type recalculates both affected balances immediately.',
+        confirmLabel: 'Save changes',
+      );
+      if (!confirmed || !mounted) return;
+    }
+
+    try {
+      if (existing == null) {
+        await widget.firestoreService.createTransaction(result);
+      } else {
+        await widget.firestoreService.updateTransaction(result);
+      }
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        existing != null
+            ? 'Entry updated. All balances have been recalculated.'
+            : result.isSell
+                ? 'Sale of ${formatMoney(result.amount)} recorded.'
+                : 'Payment of ${formatMoney(result.amount)} recorded.',
+        tone: MessageTone.success,
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        error.message ??
+            (existing == null
+                ? 'Could not record the transaction.'
+                : 'Could not update the entry.'),
         tone: MessageTone.danger,
       );
     }
@@ -215,6 +428,13 @@ class _HomeScreenState extends State<HomeScreen> {
           balances,
           type,
           customer: customer,
+        );
+      case LedgerActionEditTransaction(:final transaction):
+        await _saveTransaction(
+          customers,
+          balances,
+          transaction.type,
+          existing: transaction,
         );
     }
   }
@@ -251,16 +471,12 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    // Sign off with the shop name, e.g. "Dhonnobad,\n\nSobuj Store". If the
-    // business profile has not loaded there is no name to sign with, so close
-    // the message cleanly instead of leaving a dangling comma.
-    final signature = _businessName;
-    final closing =
-        signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n-$signature.';
     final text = Uri.encodeComponent(
-      'Assalamualaikum ${customer.ownerName} bhai,\n\n'
-      'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
-      'Doya kore payment korar bebostha korben.\n\n$closing',
+      composeDueReminder(
+        ownerName: customer.ownerName,
+        due: due,
+        businessName: _businessName,
+      ),
     );
     final uri = Uri.parse('https://wa.me/$phone?text=$text');
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -307,15 +523,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 final extended = width >= Breakpoints.expanded;
 
                 final Widget content;
-                if (error != null) {
-                  content = ErrorStateView(error: error);
-                } else if (loading) {
-                  content = const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 24, 20, 20),
-                    child: LoadingListSkeleton(),
+                if (error == null && !loading) {
+                  _syncSectionPage();
+                  content = PageView(
+                    controller: _sectionController,
+                    physics: const NeverScrollableScrollPhysics(),
+                    onPageChanged: (index) {
+                      final next = AppSection.values[index];
+                      if (_section != next) setState(() => _section = next);
+                    },
+                    children: [
+                      for (final section in AppSection.values)
+                        _KeepAliveSection(
+                          key: PageStorageKey(section.name),
+                          child: _buildSection(
+                            section,
+                            customers!,
+                            transactions!,
+                            balances!,
+                          ),
+                        ),
+                    ],
+                  );
+                } else if (_section == AppSection.calculator) {
+                  // The calculator is fully local, so it remains useful while
+                  // ledger streams reconnect or Firestore is unavailable.
+                  content = AccountingCalculatorPage(calculator: _calculator);
+                } else if (error != null) {
+                  content = _Page(
+                    title: _section.label,
+                    subtitle: 'Your workspace could not be refreshed',
+                    child: ErrorStateView(
+                      error: error,
+                      onRetry: _retryStreams,
+                    ),
                   );
                 } else {
-                  content = _buildSection(customers!, transactions!, balances!);
+                  content = _Page(
+                    title: _section.label,
+                    subtitle: 'Syncing your live business ledger',
+                    child: const LoadingListSkeleton(),
+                  );
                 }
 
                 return Scaffold(
@@ -324,10 +572,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           titleSpacing: 16,
                           title: const _BrandMark(compact: true),
                           actions: [
-                            IconButton(
-                              onPressed: _signOut,
-                              tooltip: 'Sign out',
-                              icon: const Icon(Icons.logout, size: 20),
+                            _MobileProfileMenu(
+                              businessName: _businessName,
+                              email: widget.profile.email,
+                              section: _section,
+                              onSignOut: _signOut,
                             ),
                             const SizedBox(width: 4),
                           ],
@@ -347,10 +596,25 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(
                         child: SafeArea(
                           child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
+                            duration: AppTheme.motion,
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              final offset = Tween<Offset>(
+                                begin: const Offset(0.012, 0),
+                                end: Offset.zero,
+                              ).animate(animation);
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: offset,
+                                  child: child,
+                                ),
+                              );
+                            },
                             child: KeyedSubtree(
                               key: ValueKey(
-                                '${_section.name}-$loading-${error != null}',
+                                'ledger-$loading-${error != null}',
                               ),
                               child: content,
                             ),
@@ -369,7 +633,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               NavigationDestination(
                                 icon: Icon(section.icon),
                                 selectedIcon: Icon(section.selectedIcon),
-                                label: section.label,
+                                label: width < 380 &&
+                                        section == AppSection.calculator
+                                    ? 'Calc'
+                                    : section.label,
                               ),
                           ],
                         )
@@ -404,17 +671,18 @@ class _HomeScreenState extends State<HomeScreen> {
       case AppSection.dashboard:
       case AppSection.transactions:
         return FloatingActionButton.extended(
-          onPressed: () =>
-              _saveTransaction(customers, balances, TransactionType.sell),
+          onPressed: () => _chooseTransactionType(customers, balances),
           icon: const Icon(Icons.add),
           label: const Text('New entry'),
         );
       case AppSection.dues:
+      case AppSection.calculator:
         return null;
     }
   }
 
   Widget _buildSection(
+    AppSection section,
     List<Customer> customers,
     List<LedgerTransaction> transactions,
     LedgerBalances balances,
@@ -422,19 +690,21 @@ class _HomeScreenState extends State<HomeScreen> {
     void openLedger(Customer customer) =>
         _openLedger(customer, customers, transactions, balances);
 
-    switch (_section) {
+    switch (section) {
       case AppSection.dashboard:
+        final activeLedger = ActiveLedgerView(customers, transactions);
         return DashboardPage(
           ownerName: widget.profile.displayName,
           businessName: _businessName,
-          customers: customers,
-          transactions: transactions,
-          balances: balances,
+          customers: activeLedger.customers,
+          transactions: activeLedger.transactions,
+          balances: activeLedger.balances,
           onAddCustomer: _saveCustomer,
           onAddTransaction: (type) =>
               _saveTransaction(customers, balances, type),
           onOpenLedger: openLedger,
           onOpenSection: _goTo,
+          onOpenCalculator: () => _goTo(AppSection.calculator),
         );
       case AppSection.customers:
         return CustomersPage(
@@ -443,6 +713,11 @@ class _HomeScreenState extends State<HomeScreen> {
           searchController: _customerSearch,
           onOpenLedger: openLedger,
           onEdit: _saveCustomer,
+          onSetActive: (customer, active) => _setCustomerActive(
+            customer,
+            active,
+            balances.balanceOf(customer.id),
+          ),
           onAdd: _saveCustomer,
         );
       case AppSection.transactions:
@@ -450,6 +725,12 @@ class _HomeScreenState extends State<HomeScreen> {
           customers: customers,
           transactions: transactions,
           onAdd: (type) => _saveTransaction(customers, balances, type),
+          onEdit: (item) => _saveTransaction(
+            customers,
+            balances,
+            item.type,
+            existing: item,
+          ),
         );
       case AppSection.dues:
         return DuesPage(
@@ -465,7 +746,32 @@ class _HomeScreenState extends State<HomeScreen> {
             customer: customer,
           ),
         );
+      case AppSection.calculator:
+        return AccountingCalculatorPage(calculator: _calculator);
     }
+  }
+}
+
+/// Keeps visited sections and their filters/scroll positions alive while the
+/// PageView lazily lays out only the current neighbourhood.
+class _KeepAliveSection extends StatefulWidget {
+  const _KeepAliveSection({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<_KeepAliveSection> createState() => _KeepAliveSectionState();
+}
+
+class _KeepAliveSectionState extends State<_KeepAliveSection>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RepaintBoundary(child: widget.child);
   }
 }
 
@@ -509,6 +815,102 @@ class _BrandMark extends StatelessWidget {
   }
 }
 
+class _MobileProfileMenu extends StatelessWidget {
+  const _MobileProfileMenu({
+    required this.businessName,
+    required this.email,
+    required this.section,
+    required this.onSignOut,
+  });
+
+  final String businessName;
+  final String email;
+  final AppSection section;
+  final Future<void> Function() onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final name =
+        businessName.trim().isEmpty ? 'Wholesaler' : businessName.trim();
+    return PopupMenuButton<String>(
+      tooltip: 'Account menu',
+      position: PopupMenuPosition.under,
+      onSelected: (value) {
+        if (value == 'signout') onSignOut();
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 72,
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: palette.brand.withValues(alpha: 0.13),
+                foregroundColor: palette.brand,
+                child: Text(
+                  initialOf(name),
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.colors.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${section.label} • $email',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.subtle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'signout',
+          child: Row(
+            children: [
+              Icon(Icons.logout_rounded, size: 19),
+              SizedBox(width: 12),
+              Text('Sign out'),
+            ],
+          ),
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: CircleAvatar(
+          radius: 17,
+          backgroundColor: palette.brand.withValues(alpha: 0.13),
+          foregroundColor: palette.brand,
+          child: Text(
+            initialOf(name),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Dark navigation column. Collapses to an icon rail between the compact and
 /// expanded breakpoints so mid-size windows keep their content width.
 class _NavigationColumn extends StatelessWidget {
@@ -536,7 +938,24 @@ class _NavigationColumn extends StatelessWidget {
 
     return Container(
       width: extended ? 246 : 78,
-      color: palette.navSurface,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            palette.navSurface,
+            Color.alphaBlend(
+              palette.brandSolid.withValues(alpha: 0.1),
+              palette.navSurface,
+            ),
+          ],
+        ),
+        border: Border(
+          right: BorderSide(
+            color: palette.navMutedText.withValues(alpha: 0.1),
+          ),
+        ),
+      ),
       child: SafeArea(
         right: false,
         child: Padding(
@@ -568,17 +987,39 @@ class _NavigationColumn extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 28),
-              for (final item in AppSection.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: _NavItem(
-                    section: item,
-                    selected: item == section,
-                    extended: extended,
-                    onTap: () => onChanged(item),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (extended)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                          child: Text(
+                            'WORKSPACE',
+                            style: TextStyle(
+                              color: palette.navMutedText,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ),
+                      for (final item in AppSection.values)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: _NavItem(
+                            section: item,
+                            selected: item == section,
+                            extended: extended,
+                            onTap: () => onChanged(item),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              const Spacer(),
+              ),
+              const SizedBox(height: 8),
               Divider(color: palette.navMutedText.withValues(alpha: 0.25)),
               const SizedBox(height: 8),
               if (extended)
@@ -684,12 +1125,30 @@ class _NavItem extends StatelessWidget {
     final palette = context.palette;
     final foreground = selected ? Colors.white : palette.navMutedText;
     final tile = AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      height: 44,
+      duration: AppTheme.motionFast,
+      height: 48,
       padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0),
       decoration: BoxDecoration(
-        color: selected ? palette.navSelected : Colors.transparent,
-        borderRadius: BorderRadius.circular(11),
+        gradient: selected
+            ? LinearGradient(
+                colors: [palette.navSelected, palette.brandSolid],
+              )
+            : null,
+        border: Border.all(
+          color: selected
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.transparent,
+        ),
+        borderRadius: BorderRadius.circular(13),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: palette.brandSolid.withValues(alpha: 0.24),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : null,
       ),
       child: Row(
         mainAxisAlignment:
@@ -755,20 +1214,32 @@ class _Page extends StatelessWidget {
         // On phones the floating action button already offers the primary
         // action, so repeating it in the header only costs vertical space.
         final compact = constraints.maxWidth < Breakpoints.compact;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-              horizontal, compact ? 14 : 20, horizontal, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PageHeader(
-                title: title,
-                subtitle: subtitle,
-                actions: compact ? const [] : actions,
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppTheme.maxContentWidth,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                compact ? 14 : 24,
+                horizontal,
+                12,
               ),
-              SizedBox(height: compact ? 14 : 18),
-              Expanded(child: child),
-            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageHeader(
+                    title: title,
+                    subtitle: subtitle,
+                    actions: compact ? const [] : actions,
+                  ),
+                  SizedBox(height: compact ? 16 : 22),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -787,6 +1258,7 @@ class DashboardPage extends StatelessWidget {
     required this.onAddTransaction,
     required this.onOpenLedger,
     required this.onOpenSection,
+    required this.onOpenCalculator,
     super.key,
   });
 
@@ -799,6 +1271,7 @@ class DashboardPage extends StatelessWidget {
   final ValueChanged<TransactionType> onAddTransaction;
   final ValueChanged<Customer> onOpenLedger;
   final ValueChanged<AppSection> onOpenSection;
+  final VoidCallback onOpenCalculator;
 
   @override
   Widget build(BuildContext context) {
@@ -828,9 +1301,14 @@ class DashboardPage extends StatelessWidget {
 
     final owner = ownerName.trim();
     final shop = businessName.trim();
+    final dayPart = today.hour < 12
+        ? 'morning'
+        : today.hour < 17
+            ? 'afternoon'
+            : 'evening';
     final greeting = owner.isEmpty
         ? 'Business overview'
-        : 'Welcome back, ${owner.split(' ').first}';
+        : 'Good $dayPart, ${owner.split(' ').first}';
 
     return _Page(
       title: greeting,
@@ -852,9 +1330,19 @@ class DashboardPage extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 90),
         children: [
+          _QuickEntryCard(
+            businessName: shop,
+            totalDue: totalDue,
+            dueCount: dueCount,
+            todaySales: todaySales,
+            todayPayments: todayPayments,
+            onAddTransaction: onAddTransaction,
+            onOpenCalculator: onOpenCalculator,
+          ),
+          const SizedBox(height: 16),
           AdaptiveCardGrid(
             // Sized so phones get two tiles per row instead of one tall stack.
-            minItemWidth: 168,
+            minItemWidth: 132,
             children: [
               StatCard(
                 label: 'Total customers',
@@ -869,7 +1357,7 @@ class DashboardPage extends StatelessWidget {
               StatCard(
                 label: 'Outstanding due',
                 value: formatCompactMoney(totalDue),
-                helper: 'Across all customers',
+                helper: 'Active customer balances',
                 icon: Icons.account_balance_wallet_outlined,
                 color: palette.sell,
                 onTap: () => onOpenSection(AppSection.dues),
@@ -892,9 +1380,7 @@ class DashboardPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _QuickEntryCard(onAddTransaction: onAddTransaction),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
               final recentCard = _RecentTransactions(
@@ -937,65 +1423,347 @@ class DashboardPage extends StatelessWidget {
 }
 
 class _QuickEntryCard extends StatelessWidget {
-  const _QuickEntryCard({required this.onAddTransaction});
+  const _QuickEntryCard({
+    required this.businessName,
+    required this.totalDue,
+    required this.dueCount,
+    required this.todaySales,
+    required this.todayPayments,
+    required this.onAddTransaction,
+    required this.onOpenCalculator,
+  });
 
+  final String businessName;
+  final double totalDue;
+  final int dueCount;
+  final double todaySales;
+  final double todayPayments;
   final ValueChanged<TransactionType> onAddTransaction;
+  final VoidCallback onOpenCalculator;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Quick ledger entry', style: context.texts.titleMedium),
-            const SizedBox(height: 3),
-            Text(
-              'Record a credit sale or a collection in a few taps.',
-              style: context.texts.bodySmall?.copyWith(color: palette.subtle),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF15192E), Color(0xFF292453), Color(0xFF5548C8)],
+          stops: [0, 0.58, 1],
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        boxShadow: [
+          BoxShadow(
+            color: palette.brandSolid.withValues(alpha: 0.2),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned(
+            right: -48,
+            top: -70,
+            child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.055),
+              ),
             ),
-            const SizedBox(height: 14),
-            LayoutBuilder(
+          ),
+          Positioned(
+            right: 100,
+            bottom: -95,
+            child: Container(
+              width: 170,
+              height: 170,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: palette.payment.withValues(alpha: 0.09),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(context.isCompact ? 20 : 26),
+            child: LayoutBuilder(
               builder: (context, constraints) {
-                final buttons = [
-                  _QuickButton(
-                    label: 'Record sale',
-                    icon: Icons.trending_up,
-                    color: palette.sell,
-                    onPressed: () => onAddTransaction(TransactionType.sell),
-                  ),
-                  _QuickButton(
-                    label: 'Record payment',
-                    icon: Icons.payments_outlined,
-                    color: palette.payment,
-                    onPressed: () => onAddTransaction(TransactionType.payment),
-                  ),
-                ];
-                if (constraints.maxWidth < 360) {
-                  // Stretch, otherwise the buttons shrink-wrap and clip their
-                  // labels on narrow phones.
+                final stacked = constraints.maxWidth < 720;
+                final largeText =
+                    MediaQuery.textScalerOf(context).scale(14) >= 21;
+                final overview = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.bolt_rounded,
+                            size: 14,
+                            color: Color(0xFFB7AEFF),
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            'LIVE SNAPSHOT',
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              color: Color(0xFFD9D5FF),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 17),
+                    Text(
+                      businessName.isEmpty
+                          ? 'Outstanding receivables'
+                          : '$businessName receivables',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFBEC2D8),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        formatMoney(totalDue),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 36,
+                          height: 1.12,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -1.2,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      dueCount == 0
+                          ? 'All active customer balances are settled'
+                          : '$dueCount active ${dueCount == 1 ? 'account needs' : 'accounts need'} collection',
+                      style: const TextStyle(
+                        color: Color(0xFFB8BCD0),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                );
+
+                final activity = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _HeroMetric(
+                            label: 'Today sales',
+                            value: formatMoney(todaySales),
+                            icon: Icons.north_east_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _HeroMetric(
+                            label: 'Today received',
+                            value: formatMoney(todayPayments),
+                            icon: Icons.south_west_rounded,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (largeText)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _QuickButton(
+                            label: 'Record sale',
+                            icon: Icons.add_shopping_cart_outlined,
+                            color: palette.sell,
+                            onPressed: () =>
+                                onAddTransaction(TransactionType.sell),
+                          ),
+                          const SizedBox(height: 10),
+                          _QuickButton(
+                            label: 'Record payment',
+                            icon: Icons.payments_outlined,
+                            color: palette.payment,
+                            onPressed: () =>
+                                onAddTransaction(TransactionType.payment),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: onOpenCalculator,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.2),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.calculate_outlined,
+                              size: 20,
+                            ),
+                            label: const Text('Accounting calculator'),
+                          ),
+                        ],
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickButton(
+                              label: 'Sale',
+                              icon: Icons.add_shopping_cart_outlined,
+                              color: palette.sell,
+                              onPressed: () =>
+                                  onAddTransaction(TransactionType.sell),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _QuickButton(
+                              label: 'Payment',
+                              icon: Icons.payments_outlined,
+                              color: palette.payment,
+                              onPressed: () =>
+                                  onAddTransaction(TransactionType.payment),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          IconButton.filledTonal(
+                            onPressed: onOpenCalculator,
+                            tooltip: 'Accounting calculator',
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size.square(48),
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.12),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(
+                              Icons.calculate_outlined,
+                              size: 20,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                );
+
+                if (stacked) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      buttons[0],
-                      const SizedBox(height: 10),
-                      buttons[1],
+                      overview,
+                      const SizedBox(height: 22),
+                      activity,
                     ],
                   );
                 }
                 return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Expanded(child: buttons[0]),
-                    const SizedBox(width: 12),
-                    Expanded(child: buttons[1]),
+                    Expanded(flex: 5, child: overview),
+                    const SizedBox(width: 36),
+                    Expanded(flex: 4, child: activity),
                   ],
                 );
               },
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroMetric extends StatelessWidget {
+  const _HeroMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.09),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, color: const Color(0xFFC7C1FF), size: 16),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFADB2C8),
+                    fontSize: 10.5,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1051,20 +1819,16 @@ class _RecentTransactions extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Recent transactions',
-                    style: context.texts.titleMedium,
-                  ),
-                ),
-                if (transactions.isNotEmpty)
-                  TextButton(
-                    onPressed: onViewAll,
-                    child: const Text('View all'),
-                  ),
-              ],
+            SectionHeader(
+              title: 'Recent transactions',
+              subtitle: 'Latest ledger activity',
+              icon: Icons.history_rounded,
+              trailing: transactions.isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: onViewAll,
+                      child: const Text('View all'),
+                    ),
             ),
             const SizedBox(height: 6),
             if (transactions.isEmpty)
@@ -1109,17 +1873,16 @@ class _TopDues extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Highest dues', style: context.texts.titleMedium),
-                ),
-                if (customers.isNotEmpty)
-                  TextButton(
-                    onPressed: onViewAll,
-                    child: const Text('View all'),
-                  ),
-              ],
+            SectionHeader(
+              title: 'Highest dues',
+              subtitle: 'Accounts needing attention',
+              icon: Icons.account_balance_wallet_outlined,
+              trailing: customers.isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: onViewAll,
+                      child: const Text('View all'),
+                    ),
             ),
             const SizedBox(height: 6),
             if (customers.isEmpty)
@@ -1232,12 +1995,14 @@ class _TransactionRow extends StatelessWidget {
     required this.title,
     this.subtitleOverride,
     this.dense = false,
+    this.onEdit,
   });
 
   final LedgerTransaction item;
   final String title;
   final String? subtitleOverride;
   final bool dense;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -1247,6 +2012,7 @@ class _TransactionRow extends StatelessWidget {
         item.isSell ? palette.sellContainer : palette.paymentContainer;
 
     return ListTile(
+      onTap: onEdit,
       contentPadding: dense ? EdgeInsets.zero : null,
       visualDensity: dense ? VisualDensity.compact : null,
       leading: Container(
@@ -1278,13 +2044,29 @@ class _TransactionRow extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Text(
-        '${item.isSell ? '+' : '−'}${formatMoney(item.amount)}',
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w800,
-          fontSize: dense ? 13 : 14,
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: dense ? 112 : 136),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                '${item.isSell ? '+' : '−'}${formatMoney(item.amount)}',
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w800,
+                  fontSize: dense ? 13 : 14,
+                ),
+              ),
+            ),
+          ),
+          if (onEdit != null) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, size: 18, color: palette.subtle),
+          ],
+        ],
       ),
     );
   }
@@ -1297,6 +2079,7 @@ class CustomersPage extends StatefulWidget {
     required this.searchController,
     required this.onOpenLedger,
     required this.onEdit,
+    required this.onSetActive,
     required this.onAdd,
     super.key,
   });
@@ -1306,6 +2089,7 @@ class CustomersPage extends StatefulWidget {
   final TextEditingController searchController;
   final ValueChanged<Customer> onOpenLedger;
   final ValueChanged<Customer> onEdit;
+  final void Function(Customer customer, bool active) onSetActive;
   final VoidCallback onAdd;
 
   @override
@@ -1314,9 +2098,12 @@ class CustomersPage extends StatefulWidget {
 
 enum CustomerSort { recent, dueHigh, name }
 
+enum CustomerStatusFilter { all, active, inactive }
+
 class _CustomersPageState extends State<CustomersPage> {
   String _query = '';
   CustomerSort _sort = CustomerSort.recent;
+  CustomerStatusFilter _status = CustomerStatusFilter.all;
 
   @override
   void initState() {
@@ -1325,8 +2112,14 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   List<Customer> get _visible {
-    final items =
-        widget.customers.where((customer) => customer.matches(_query)).toList();
+    final items = widget.customers.where((customer) {
+      if (!customer.matches(_query)) return false;
+      return switch (_status) {
+        CustomerStatusFilter.all => true,
+        CustomerStatusFilter.active => customer.isActive,
+        CustomerStatusFilter.inactive => !customer.isActive,
+      };
+    }).toList();
     switch (_sort) {
       case CustomerSort.recent:
         break;
@@ -1345,11 +2138,14 @@ class _CustomersPageState extends State<CustomersPage> {
   Widget build(BuildContext context) {
     final items = _visible;
     final hasCustomers = widget.customers.isNotEmpty;
+    final activeCount =
+        widget.customers.where((customer) => customer.isActive).length;
+    final inactiveCount = widget.customers.length - activeCount;
 
     return _Page(
       title: 'Customers',
       subtitle: hasCustomers
-          ? '${widget.customers.length} store profiles'
+          ? '$activeCount active${inactiveCount == 0 ? '' : ' • $inactiveCount inactive'}'
           : 'Add the shops you supply on credit',
       actions: [
         FilledButton.icon(
@@ -1387,6 +2183,39 @@ class _CustomersPageState extends State<CustomersPage> {
               ],
             ),
           if (hasCustomers) const SizedBox(height: 14),
+          if (hasCustomers) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _FilterChip(
+                  label: 'All (${widget.customers.length})',
+                  selected: _status == CustomerStatusFilter.all,
+                  onSelected: () => setState(
+                    () => _status = CustomerStatusFilter.all,
+                  ),
+                ),
+                _FilterChip(
+                  label: 'Active ($activeCount)',
+                  color: context.palette.payment,
+                  selected: _status == CustomerStatusFilter.active,
+                  onSelected: () => setState(
+                    () => _status = CustomerStatusFilter.active,
+                  ),
+                ),
+                if (inactiveCount > 0)
+                  _FilterChip(
+                    label: 'Inactive ($inactiveCount)',
+                    color: context.palette.subtle,
+                    selected: _status == CustomerStatusFilter.inactive,
+                    onSelected: () => setState(
+                      () => _status = CustomerStatusFilter.inactive,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           Expanded(
             child: !hasCustomers
                 ? EmptyState(
@@ -1402,10 +2231,27 @@ class _CustomersPageState extends State<CustomersPage> {
                     ),
                   )
                 : items.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.person_search_outlined,
-                        title: 'No matching customers',
-                        message: 'Try a different shop name, owner or number.',
+                        title: _query.isNotEmpty
+                            ? 'No matching customers'
+                            : _status == CustomerStatusFilter.inactive
+                                ? 'No inactive customers'
+                                : 'No customers in this view',
+                        message: _query.isNotEmpty
+                            ? 'Try a different shop name, owner or number.'
+                            : 'Choose All to return to your complete customer list.',
+                        action: TextButton.icon(
+                          onPressed: () {
+                            widget.searchController.clear();
+                            setState(() {
+                              _query = '';
+                              _status = CustomerStatusFilter.all;
+                            });
+                          },
+                          icon: const Icon(Icons.filter_alt_off_outlined),
+                          label: const Text('Clear filters'),
+                        ),
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 90),
@@ -1416,6 +2262,8 @@ class _CustomersPageState extends State<CustomersPage> {
                           balance: widget.balances.balanceOf(items[index].id),
                           onOpen: () => widget.onOpenLedger(items[index]),
                           onEdit: () => widget.onEdit(items[index]),
+                          onSetActive: (active) =>
+                              widget.onSetActive(items[index], active),
                         ),
                       ),
           ),
@@ -1480,12 +2328,14 @@ class _CustomerCard extends StatelessWidget {
     required this.balance,
     required this.onOpen,
     required this.onEdit,
+    required this.onSetActive,
   });
 
   final Customer customer;
   final double balance;
   final VoidCallback onOpen;
   final VoidCallback onEdit;
+  final ValueChanged<bool> onSetActive;
 
   @override
   Widget build(BuildContext context) {
@@ -1501,60 +2351,64 @@ class _CustomerCard extends StatelessWidget {
         onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              _CustomerAvatar(name: customer.shopName),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      customer.shopName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final details = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    customer.shopName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${customer.ownerName} • ${customer.phone}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.texts.bodySmall
-                          ?.copyWith(color: palette.subtle),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${customer.ownerName} • ${customer.phone}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodySmall
+                        ?.copyWith(color: palette.subtle),
+                  ),
+                  if (!customer.isActive) ...[
+                    const SizedBox(height: 6),
+                    StatusPill(
+                      label: 'Inactive',
+                      color: palette.subtle,
+                      background: palette.canvas,
                     ),
-                    if (customer.location.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.place_outlined,
-                            size: 12,
-                            color: palette.subtle,
-                          ),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: Text(
-                              customer.location,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.texts.bodySmall?.copyWith(
-                                color: palette.subtle,
-                                fontSize: 11.5,
-                              ),
+                  ],
+                  if (customer.location.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.place_outlined,
+                          size: 12,
+                          color: palette.subtle,
+                        ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            customer.location,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.bodySmall?.copyWith(
+                              color: palette.subtle,
+                              fontSize: 11.5,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
+                ],
+              );
+
+              final balanceView = Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
@@ -1565,22 +2419,137 @@ class _CustomerCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 1),
-                  Text(
-                    amount,
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        amount,
+                        style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
                     ),
                   ),
                 ],
-              ),
-              IconButton(
-                onPressed: onEdit,
-                tooltip: 'Edit ${customer.shopName}',
-                icon: const Icon(Icons.edit_outlined, size: 18),
-              ),
-            ],
+              );
+
+              final menu = PopupMenuButton<_CustomerCardAction>(
+                tooltip: 'Customer actions',
+                position: PopupMenuPosition.under,
+                onSelected: (action) {
+                  switch (action) {
+                    case _CustomerCardAction.edit:
+                      onEdit();
+                    case _CustomerCardAction.toggleActive:
+                      onSetActive(!customer.isActive);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: _CustomerCardAction.edit,
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_outlined, size: 19),
+                        SizedBox(width: 12),
+                        Text('Edit customer'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: _CustomerCardAction.toggleActive,
+                    child: Row(
+                      children: [
+                        Icon(
+                          customer.isActive
+                              ? Icons.person_off_outlined
+                              : Icons.person_outline,
+                          size: 19,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          customer.isActive ? 'Mark inactive' : 'Reactivate',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _CustomerAvatar(name: customer.shopName),
+                        const SizedBox(width: 13),
+                        Expanded(child: details),
+                        menu,
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.07),
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusControl),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$label balance',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.texts.bodySmall?.copyWith(
+                                color: palette.subtle,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 140),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                amount,
+                                style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  _CustomerAvatar(name: customer.shopName),
+                  const SizedBox(width: 13),
+                  Expanded(child: details),
+                  const SizedBox(width: 10),
+                  balanceView,
+                  menu,
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1588,17 +2557,21 @@ class _CustomerCard extends StatelessWidget {
   }
 }
 
+enum _CustomerCardAction { edit, toggleActive }
+
 class TransactionsPage extends StatefulWidget {
   const TransactionsPage({
     required this.customers,
     required this.transactions,
     required this.onAdd,
+    required this.onEdit,
     super.key,
   });
 
   final List<Customer> customers;
   final List<LedgerTransaction> transactions;
   final ValueChanged<TransactionType> onAdd;
+  final ValueChanged<LedgerTransaction> onEdit;
 
   @override
   State<TransactionsPage> createState() => _TransactionsPageState();
@@ -1694,7 +2667,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
               ],
             ),
             const SizedBox(height: 10),
-            _TotalsStrip(sales: sales, payments: payments, count: items.length),
+            _TotalsStrip(
+              sales: sales,
+              payments: payments,
+              count: items.length,
+              filtered: _filter != null || _query.isNotEmpty,
+            ),
             const SizedBox(height: 12),
           ],
           Expanded(
@@ -1720,6 +2698,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     : _GroupedTransactionList(
                         items: items,
                         customers: customers,
+                        onEdit: widget.onEdit,
                       ),
           ),
         ],
@@ -1767,11 +2746,13 @@ class _TotalsStrip extends StatelessWidget {
     required this.sales,
     required this.payments,
     required this.count,
+    required this.filtered,
   });
 
   final double sales;
   final double payments;
   final int count;
+  final bool filtered;
 
   @override
   Widget build(BuildContext context) {
@@ -1787,6 +2768,13 @@ class _TotalsStrip extends StatelessWidget {
         spacing: 20,
         runSpacing: 6,
         children: [
+          if (filtered)
+            StatusPill(
+              label: 'FILTERED',
+              color: palette.brand,
+              background: palette.brand.withValues(alpha: 0.1),
+              icon: Icons.filter_alt_outlined,
+            ),
           _TotalItem(
             label: '$count ${count == 1 ? 'entry' : 'entries'}',
             value: '',
@@ -1875,10 +2863,12 @@ class _GroupedTransactionList extends StatelessWidget {
   const _GroupedTransactionList({
     required this.items,
     required this.customers,
+    required this.onEdit,
   });
 
   final List<LedgerTransaction> items;
   final Map<String, Customer> customers;
+  final ValueChanged<LedgerTransaction> onEdit;
 
   List<_LedgerRowItem> _buildRows() {
     // One pass for the per-day nets, one to flatten. `items` is already
@@ -1946,16 +2936,21 @@ class _GroupedTransactionList extends StatelessWidget {
               ),
             );
           case _TransactionEntryRow(:final item):
+            final customer = customers[item.customerId];
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: _TransactionRow(
                 item: item,
-                title:
-                    customers[item.customerId]?.shopName ?? 'Deleted customer',
+                title: customer == null
+                    ? 'Deleted customer'
+                    : customer.isActive
+                        ? customer.shopName
+                        : '${customer.shopName} • Inactive',
                 subtitleOverride: [
                   item.description,
                   if (item.paymentMethod.isNotEmpty) item.paymentMethod,
                 ].join(' • '),
+                onEdit: () => onEdit(item),
               ),
             );
         }
@@ -1991,14 +2986,24 @@ class DuesPage extends StatefulWidget {
 class _DuesPageState extends State<DuesPage> {
   DueSort _sort = DueSort.highest;
   String _query = '';
+  bool _includeInactive = false;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
 
     final balances = widget.balances;
+    final inactiveWithDue = widget.customers
+        .where(
+          (customer) => !customer.isActive && balances.dueOf(customer.id) > 0,
+        )
+        .length;
     final withDue = widget.customers
-        .where((customer) => balances.dueOf(customer.id) > 0)
+        .where(
+          (customer) =>
+              (_includeInactive || customer.isActive) &&
+              balances.dueOf(customer.id) > 0,
+        )
         .toList();
     final items =
         withDue.where((customer) => customer.matches(_query)).toList();
@@ -2015,7 +3020,10 @@ class _DuesPageState extends State<DuesPage> {
         break;
     }
 
-    final totalDue = balances.totalDue;
+    final totalDue = withDue.fold<double>(
+      0,
+      (total, customer) => total + balances.dueOf(customer.id),
+    );
     final shownDue = items.fold<double>(
       0,
       (total, customer) => total + balances.dueOf(customer.id),
@@ -2023,9 +3031,30 @@ class _DuesPageState extends State<DuesPage> {
 
     return _Page(
       title: 'Due management',
-      subtitle: 'Track balances and send reminders',
+      subtitle: _includeInactive
+          ? 'Active and inactive customer balances'
+          : 'Active customer balances and reminders',
       child: Column(
         children: [
+          if (inactiveWithDue > 0) ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilterChip(
+                selected: _includeInactive,
+                showCheckmark: true,
+                avatar: Icon(
+                  Icons.archive_outlined,
+                  size: 17,
+                  color: _includeInactive ? palette.brand : palette.subtle,
+                ),
+                label: Text(
+                  'Include inactive ($inactiveWithDue)',
+                ),
+                onSelected: (value) => setState(() => _includeInactive = value),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           _DueSummaryBanner(
             totalDue: totalDue,
             accountCount: withDue.length,
@@ -2064,11 +3093,15 @@ class _DuesPageState extends State<DuesPage> {
             child: withDue.isEmpty
                 ? EmptyState(
                     icon: Icons.task_alt,
-                    title: 'No outstanding dues',
+                    title: _includeInactive
+                        ? 'No outstanding dues'
+                        : 'No active outstanding dues',
                     message: widget.customers.isEmpty
                         ? 'Add customers and record sales to start tracking dues.'
-                        : 'Every customer has settled up. Balances appear here '
-                            'automatically when a credit sale is recorded.',
+                        : !_includeInactive && inactiveWithDue > 0
+                            ? 'Active customers are settled. Use Include inactive above to review archived balances.'
+                            : 'Every customer has settled up. Balances appear here '
+                                'automatically when a credit sale is recorded.',
                   )
                 : items.isEmpty
                     ? const EmptyState(
@@ -2241,72 +3274,123 @@ class _DueCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    formatMoney(due),
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 17,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        formatMoney(due),
+                        style: TextStyle(
+                          color: accent,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
+              if (!customer.isActive) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 55),
+                    child: StatusPill(
+                      label: 'Inactive',
+                      color: palette.subtle,
+                      background: palette.canvas,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: share.clamp(0, 1),
-                  minHeight: 5,
-                  backgroundColor: palette.hairline,
-                  valueColor: AlwaysStoppedAnimation(accent),
+              Semantics(
+                label:
+                    '${(share * 100).toStringAsFixed(0)} percent of total outstanding due',
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: share.clamp(0, 1),
+                    minHeight: 5,
+                    backgroundColor: palette.hairline,
+                    valueColor: AlwaysStoppedAnimation(accent),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final percentage = Text(
                     '${(share * 100).toStringAsFixed(share >= 0.1 ? 0 : 1)}% of total due',
                     style: context.texts.bodySmall?.copyWith(
                       color: palette.subtle,
                       fontSize: 11.5,
                     ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: onCall,
-                    tooltip: 'Call ${customer.ownerName}',
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.call_outlined,
-                        size: 19, color: palette.subtle),
-                  ),
-                  IconButton(
-                    onPressed: onReminder,
-                    tooltip: 'Send WhatsApp reminder',
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      Icons.chat_outlined,
-                      size: 19,
-                      color: palette.payment,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  FilledButton(
-                    onPressed: onCollect,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: palette.payment,
-                      foregroundColor: onAccent(palette.payment),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 9,
+                  );
+                  final controls = Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      IconButton(
+                        onPressed: onCall,
+                        tooltip: 'Call ${customer.ownerName}',
+                        icon: Icon(
+                          Icons.call_outlined,
+                          size: 19,
+                          color: palette.subtle,
+                        ),
                       ),
-                      textStyle: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                      IconButton(
+                        onPressed: onReminder,
+                        tooltip: 'Send WhatsApp reminder',
+                        icon: Icon(
+                          Icons.chat_outlined,
+                          size: 19,
+                          color: palette.payment,
+                        ),
                       ),
-                    ),
-                    child: const Text('Collect'),
-                  ),
-                ],
+                      Tooltip(
+                        message: customer.isActive
+                            ? 'Record a payment'
+                            : 'Reactivate this customer before collecting',
+                        child: FilledButton(
+                          onPressed: customer.isActive ? onCollect : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.payment,
+                            foregroundColor: onAccent(palette.payment),
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          child: const Text('Collect'),
+                        ),
+                      ),
+                    ],
+                  );
+                  if (constraints.maxWidth < 410) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        percentage,
+                        const SizedBox(height: 6),
+                        Align(
+                            alignment: Alignment.centerRight, child: controls),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      percentage,
+                      const Spacer(),
+                      controls,
+                    ],
+                  );
+                },
               ),
             ],
           ),

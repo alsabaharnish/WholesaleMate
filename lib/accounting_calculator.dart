@@ -1,0 +1,1027 @@
+import 'dart:collection';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import 'formatting.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+enum CalculatorOperation { add, subtract, multiply, divide }
+
+extension CalculatorOperationLabel on CalculatorOperation {
+  String get symbol => switch (this) {
+        CalculatorOperation.add => '+',
+        CalculatorOperation.subtract => '−',
+        CalculatorOperation.multiply => '×',
+        CalculatorOperation.divide => '÷',
+      };
+
+  String get semanticLabel => switch (this) {
+        CalculatorOperation.add => 'Add',
+        CalculatorOperation.subtract => 'Subtract',
+        CalculatorOperation.multiply => 'Multiply',
+        CalculatorOperation.divide => 'Divide',
+      };
+}
+
+@immutable
+class CalculatorHistoryEntry {
+  const CalculatorHistoryEntry({
+    required this.expression,
+    required this.result,
+  });
+
+  final String expression;
+  final double result;
+}
+
+/// Stateful calculator logic kept separate from the widget tree so arithmetic
+/// and input behaviour can be tested without pumping a Flutter screen.
+///
+/// Operations are evaluated from left to right, like a desk calculator. A
+/// percentage is contextual: `200 + 10%` uses 10% of 200, while `200 × 10%`
+/// treats 10% as 0.10.
+class AccountingCalculator {
+  AccountingCalculator({this.historyLimit = 8})
+      : assert(historyLimit > 0, 'historyLimit must be positive.');
+
+  static const int maxInputDigits = 15;
+  static final NumberFormat _groupedWhole = NumberFormat('#,##0', 'en');
+  static final NumberFormat _groupedDecimal =
+      NumberFormat('#,##0.##########', 'en');
+
+  final int historyLimit;
+  final List<CalculatorHistoryEntry> _history = [];
+
+  String _entry = '0';
+  double? _accumulator;
+  CalculatorOperation? _pendingOperation;
+  bool _awaitingOperand = false;
+  bool _completed = false;
+  String? _errorMessage;
+
+  double get value => double.tryParse(_entry) ?? 0;
+  String get rawEntry => _entry;
+  CalculatorOperation? get pendingOperation => _pendingOperation;
+  bool get isAwaitingOperand => _awaitingOperand;
+  bool get hasError => _errorMessage != null;
+  String? get errorMessage => _errorMessage;
+  UnmodifiableListView<CalculatorHistoryEntry> get history =>
+      UnmodifiableListView(_history);
+
+  String get displayText {
+    final error = _errorMessage;
+    if (error != null) return error;
+    return '$taka${_formatEditableEntry(_entry)}';
+  }
+
+  String get expressionText {
+    final error = _errorMessage;
+    if (error != null) return 'Calculation error';
+    final operation = _pendingOperation;
+    final accumulator = _accumulator;
+    if (operation != null && accumulator != null) {
+      return '${formatNumber(accumulator)} ${operation.symbol}';
+    }
+    if (_completed && _history.isNotEmpty) {
+      return '${_history.first.expression} =';
+    }
+    return 'Current amount';
+  }
+
+  void inputDigit(String digit) {
+    if (!RegExp(r'^\d$').hasMatch(digit)) {
+      throw ArgumentError.value(digit, 'digit', 'Enter one digit from 0 to 9.');
+    }
+
+    _prepareForInput();
+    if (_digitCount(_entry) >= maxInputDigits) return;
+
+    if (_entry == '0') {
+      _entry = digit;
+    } else if (_entry == '-0') {
+      _entry = digit == '0' ? '-0' : '-$digit';
+    } else {
+      _entry += digit;
+    }
+  }
+
+  void inputDecimal() {
+    _prepareForInput();
+    if (_entry.contains('.')) return;
+    _entry += '.';
+  }
+
+  void toggleSign() {
+    if (_errorMessage != null) clear();
+    if (_completed) {
+      _completed = false;
+      _accumulator = null;
+      _pendingOperation = null;
+    }
+    if (_awaitingOperand) {
+      _entry = '-0';
+      _awaitingOperand = false;
+      return;
+    }
+    _entry = _entry.startsWith('-') ? _entry.substring(1) : '-$_entry';
+  }
+
+  void applyPercent() {
+    if (_errorMessage != null) return;
+    if (_completed) {
+      _completed = false;
+      _accumulator = null;
+      _pendingOperation = null;
+    }
+    if (_awaitingOperand) {
+      _entry = '0';
+      _awaitingOperand = false;
+    }
+
+    final current = value;
+    final operation = _pendingOperation;
+    final accumulator = _accumulator;
+    final percentage = accumulator != null &&
+            (operation == CalculatorOperation.add ||
+                operation == CalculatorOperation.subtract)
+        ? accumulator * current / 100
+        : current / 100;
+    _entry = _rawResult(_normalise(percentage));
+  }
+
+  void chooseOperation(CalculatorOperation operation) {
+    if (_errorMessage != null) return;
+
+    final pending = _pendingOperation;
+    if (pending != null && _awaitingOperand) {
+      // Repeated operator taps change the intended operation without applying
+      // the previous one to a missing right-hand operand.
+      _pendingOperation = operation;
+      return;
+    }
+
+    if (pending == null) {
+      _accumulator = value;
+    } else {
+      final left = _accumulator ?? 0;
+      final right = value;
+      final result = _apply(left, pending, right);
+      if (result == null) return;
+      _record(left, pending, right, result);
+      _accumulator = result;
+      _entry = _rawResult(result);
+    }
+
+    _pendingOperation = operation;
+    _awaitingOperand = true;
+    _completed = false;
+  }
+
+  void calculate() {
+    if (_errorMessage != null ||
+        _pendingOperation == null ||
+        _awaitingOperand) {
+      return;
+    }
+
+    final left = _accumulator ?? 0;
+    final operation = _pendingOperation!;
+    final right = value;
+    final result = _apply(left, operation, right);
+    if (result == null) return;
+
+    _record(left, operation, right, result);
+    _entry = _rawResult(result);
+    _accumulator = null;
+    _pendingOperation = null;
+    _awaitingOperand = false;
+    _completed = true;
+  }
+
+  void backspace() {
+    if (_errorMessage != null) {
+      clear();
+      return;
+    }
+    if (_awaitingOperand) return;
+    if (_completed) {
+      _completed = false;
+      _accumulator = null;
+      _pendingOperation = null;
+    }
+
+    if (_entry.length <= 1 || (_entry.startsWith('-') && _entry.length == 2)) {
+      _entry = '0';
+      return;
+    }
+    _entry = _entry.substring(0, _entry.length - 1);
+    if (double.tryParse(_entry) == null) _entry = '0';
+  }
+
+  /// Clears the active calculation while intentionally retaining history.
+  void clear() {
+    _entry = '0';
+    _accumulator = null;
+    _pendingOperation = null;
+    _awaitingOperand = false;
+    _completed = false;
+    _errorMessage = null;
+  }
+
+  void clearHistory() => _history.clear();
+
+  void useHistoryResult(CalculatorHistoryEntry entry) {
+    clear();
+    _entry = _rawResult(entry.result);
+    _completed = true;
+  }
+
+  double? _apply(
+    double left,
+    CalculatorOperation operation,
+    double right,
+  ) {
+    if (operation == CalculatorOperation.divide && right == 0) {
+      _setError('Cannot divide by zero');
+      return null;
+    }
+
+    final raw = switch (operation) {
+      CalculatorOperation.add => left + right,
+      CalculatorOperation.subtract => left - right,
+      CalculatorOperation.multiply => left * right,
+      CalculatorOperation.divide => left / right,
+    };
+    if (!raw.isFinite) {
+      _setError('Result is too large');
+      return null;
+    }
+    return _normalise(raw);
+  }
+
+  void _record(
+    double left,
+    CalculatorOperation operation,
+    double right,
+    double result,
+  ) {
+    _history.insert(
+      0,
+      CalculatorHistoryEntry(
+        expression:
+            '${formatNumber(left)} ${operation.symbol} ${formatNumber(right)}',
+        result: result,
+      ),
+    );
+    if (_history.length > historyLimit) _history.removeLast();
+  }
+
+  void _prepareForInput() {
+    if (_errorMessage != null) clear();
+    if (_completed) {
+      _entry = '0';
+      _accumulator = null;
+      _pendingOperation = null;
+      _completed = false;
+    }
+    if (_awaitingOperand) {
+      _entry = '0';
+      _awaitingOperand = false;
+    }
+  }
+
+  void _setError(String message) {
+    _entry = '0';
+    _accumulator = null;
+    _pendingOperation = null;
+    _awaitingOperand = false;
+    _completed = false;
+    _errorMessage = message;
+  }
+
+  static int _digitCount(String value) =>
+      value.codeUnits.where((unit) => unit >= 48 && unit <= 57).length;
+
+  static double _normalise(double value) {
+    if (value.abs() < 1e-12) return 0;
+    return double.parse(value.toStringAsPrecision(12));
+  }
+
+  static String _rawResult(double value) {
+    if (value == 0) return '0';
+    final magnitude = value.abs();
+    if (magnitude >= 1e15 || magnitude < 1e-10) {
+      return value.toStringAsExponential(10);
+    }
+    var result = value.toStringAsFixed(10);
+    result = result.replaceFirst(RegExp(r'\.?0+$'), '');
+    return result == '-0' ? '0' : result;
+  }
+
+  static String _formatEditableEntry(String raw) {
+    if (raw.toLowerCase().contains('e')) {
+      return _replaceMinus(formatNumber(double.tryParse(raw) ?? 0));
+    }
+
+    final negative = raw.startsWith('-');
+    final unsigned = negative ? raw.substring(1) : raw;
+    final parts = unsigned.split('.');
+    final whole = int.tryParse(parts.first) ?? 0;
+    final grouped = _groupedWhole.format(whole);
+    final hasDecimal = raw.contains('.');
+    final fraction = parts.length > 1 ? parts[1] : '';
+    return '${negative ? '−' : ''}$grouped'
+        '${hasDecimal ? '.$fraction' : ''}';
+  }
+
+  static String formatNumber(double value) {
+    if (value == 0) return '0';
+    final magnitude = value.abs();
+    if (magnitude >= 1e15 || magnitude < 1e-9) {
+      final formatted = value.toStringAsExponential(8).replaceFirst(
+            RegExp(r'\.?0+e'),
+            'e',
+          );
+      return _replaceMinus(formatted);
+    }
+    return _replaceMinus(_groupedDecimal.format(value));
+  }
+
+  static String formatAccounting(double value) =>
+      '$taka${_replaceMinus(formatNumber(value))}';
+
+  static String _replaceMinus(String value) => value.replaceFirst('-', '−');
+}
+
+class AccountingCalculatorPage extends StatefulWidget {
+  const AccountingCalculatorPage({this.calculator, super.key});
+
+  /// An injectable engine is useful for restoration and focused widget tests.
+  /// When omitted, the page keeps its own in-memory calculation and history.
+  final AccountingCalculator? calculator;
+
+  @override
+  State<AccountingCalculatorPage> createState() =>
+      _AccountingCalculatorPageState();
+}
+
+class _AccountingCalculatorPageState extends State<AccountingCalculatorPage> {
+  late AccountingCalculator _calculator;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculator = widget.calculator ?? AccountingCalculator();
+  }
+
+  @override
+  void didUpdateWidget(AccountingCalculatorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.calculator != oldWidget.calculator) {
+      _calculator = widget.calculator ?? AccountingCalculator();
+    }
+  }
+
+  void _update(VoidCallback action) {
+    setState(action);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tintedCanvas = Color.alphaBlend(
+      palette.brand.withValues(alpha: dark ? 0.045 : 0.025),
+      palette.canvas,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tintedCanvas, palette.canvas],
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 620;
+          final horizontal = compact
+              ? 16.0
+              : constraints.maxWidth >= 1000
+                  ? 32.0
+                  : 24.0;
+          final sideBySide =
+              constraints.maxWidth >= 880 && constraints.maxHeight >= 620;
+
+          final calculator = _CalculatorPanel(
+            calculator: _calculator,
+            onChanged: _update,
+          );
+          final history = _HistoryPanel(
+            entries: _calculator.history,
+            expanded: sideBySide,
+            onClear: () => _update(_calculator.clearHistory),
+            onUse: (entry) => _update(
+              () => _calculator.useHistoryResult(entry),
+            ),
+          );
+
+          final workspace = sideBySide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 5, child: calculator),
+                    const SizedBox(width: 18),
+                    Expanded(flex: 3, child: history),
+                  ],
+                )
+              : ListView(
+                  padding: const EdgeInsets.only(bottom: 88),
+                  children: [
+                    calculator,
+                    const SizedBox(height: 16),
+                    history,
+                  ],
+                );
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontal,
+              compact ? 16 : 24,
+              horizontal,
+              0,
+            ),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppTheme.maxContentWidth,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const PageHeader(
+                      title: 'Accounting calculator',
+                      subtitle: 'Quick totals without leaving your ledger',
+                    ),
+                    SizedBox(height: compact ? 16 : 22),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1120),
+                          child: workspace,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CalculatorPanel extends StatelessWidget {
+  const _CalculatorPanel({
+    required this.calculator,
+    required this.onChanged,
+  });
+
+  final AccountingCalculator calculator;
+  final void Function(VoidCallback action) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final scheme = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Card(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 380;
+          final panelInset = compact ? 12.0 : 20.0;
+          final keyGap = compact ? 8.0 : 10.0;
+          final displayStart = Color.alphaBlend(
+            palette.brand.withValues(alpha: dark ? 0.1 : 0.07),
+            scheme.surface,
+          );
+          final displayEnd = Color.alphaBlend(
+            palette.brand.withValues(alpha: dark ? 0.025 : 0.018),
+            palette.canvas,
+          );
+
+          return Padding(
+            padding: EdgeInsets.all(panelInset),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  label:
+                      '${calculator.expressionText}. ${calculator.displayText}',
+                  child: ExcludeSemantics(
+                    child: AnimatedContainer(
+                      duration: AppTheme.motionFast,
+                      constraints: BoxConstraints(
+                        minHeight: compact ? 102 : 116,
+                      ),
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 14 : 18,
+                        compact ? 14 : 16,
+                        compact ? 14 : 18,
+                        compact ? 13 : 15,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [displayStart, displayEnd],
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusControl,
+                        ),
+                        border: Border.all(
+                          color: calculator.hasError
+                              ? palette.sell.withValues(alpha: 0.58)
+                              : palette.brand.withValues(
+                                  alpha: dark ? 0.18 : 0.13,
+                                ),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: dark ? 0.12 : 0.035,
+                            ),
+                            blurRadius: 16,
+                            offset: const Offset(0, 7),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                calculator.hasError
+                                    ? Icons.error_outline
+                                    : Icons.account_balance_wallet_outlined,
+                                size: 15,
+                                color: calculator.hasError
+                                    ? palette.sell
+                                    : palette.brand,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  calculator.expressionText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
+                                  style: context.texts.bodySmall?.copyWith(
+                                    color: calculator.hasError
+                                        ? palette.sell
+                                        : palette.subtle,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              calculator.displayText,
+                              key: const ValueKey('calculator-display'),
+                              style: context.texts.displaySmall?.copyWith(
+                                color:
+                                    calculator.hasError ? palette.sell : null,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -1,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _keyRow(
+                  [
+                    _CalculatorKey.text(
+                      'AC',
+                      semanticLabel: 'Clear calculation',
+                      kind: _CalculatorKeyKind.function,
+                      onPressed: () => onChanged(calculator.clear),
+                    ),
+                    _CalculatorKey.text(
+                      '±',
+                      semanticLabel: 'Toggle positive or negative',
+                      kind: _CalculatorKeyKind.function,
+                      onPressed: () => onChanged(calculator.toggleSign),
+                    ),
+                    _CalculatorKey.text(
+                      '%',
+                      semanticLabel: 'Percent',
+                      kind: _CalculatorKeyKind.function,
+                      onPressed: () => onChanged(calculator.applyPercent),
+                    ),
+                    _CalculatorKey.icon(
+                      Icons.backspace_outlined,
+                      semanticLabel: 'Backspace',
+                      kind: _CalculatorKeyKind.function,
+                      onPressed: () => onChanged(calculator.backspace),
+                    ),
+                  ],
+                  gap: keyGap,
+                ),
+                SizedBox(height: keyGap),
+                _keyRow([
+                  _digit('7'),
+                  _digit('8'),
+                  _digit('9'),
+                  _operation(CalculatorOperation.divide),
+                ], gap: keyGap),
+                SizedBox(height: keyGap),
+                _keyRow([
+                  _digit('4'),
+                  _digit('5'),
+                  _digit('6'),
+                  _operation(CalculatorOperation.multiply),
+                ], gap: keyGap),
+                SizedBox(height: keyGap),
+                _keyRow([
+                  _digit('1'),
+                  _digit('2'),
+                  _digit('3'),
+                  _operation(CalculatorOperation.subtract),
+                ], gap: keyGap),
+                SizedBox(height: keyGap),
+                _keyRow([
+                  _digit('0'),
+                  _CalculatorKey.text(
+                    '.',
+                    semanticLabel: 'Decimal point',
+                    onPressed: () => onChanged(calculator.inputDecimal),
+                  ),
+                  _CalculatorKey.text(
+                    '=',
+                    semanticLabel: 'Calculate result',
+                    kind: _CalculatorKeyKind.equals,
+                    onPressed: () => onChanged(calculator.calculate),
+                  ),
+                  _operation(CalculatorOperation.add),
+                ], gap: keyGap),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  _CalculatorKey _digit(String digit) => _CalculatorKey.text(
+        digit,
+        semanticLabel: digit,
+        onPressed: () => onChanged(() => calculator.inputDigit(digit)),
+      );
+
+  _CalculatorKey _operation(CalculatorOperation operation) =>
+      _CalculatorKey.text(
+        operation.symbol,
+        semanticLabel: operation.semanticLabel,
+        kind: _CalculatorKeyKind.operation,
+        selected: calculator.pendingOperation == operation &&
+            calculator.isAwaitingOperand,
+        onPressed: () => onChanged(
+          () => calculator.chooseOperation(operation),
+        ),
+      );
+
+  Widget _keyRow(List<_CalculatorKey> keys, {required double gap}) {
+    return Row(
+      children: [
+        for (var index = 0; index < keys.length; index++) ...[
+          if (index > 0) SizedBox(width: gap),
+          Expanded(child: keys[index]),
+        ],
+      ],
+    );
+  }
+}
+
+enum _CalculatorKeyKind { number, function, operation, equals }
+
+class _CalculatorKey extends StatelessWidget {
+  const _CalculatorKey.text(
+    this.label, {
+    required this.semanticLabel,
+    required this.onPressed,
+    this.kind = _CalculatorKeyKind.number,
+    this.selected = false,
+  }) : icon = null;
+
+  const _CalculatorKey.icon(
+    this.icon, {
+    required this.semanticLabel,
+    required this.onPressed,
+    this.kind = _CalculatorKeyKind.number,
+  })  : label = null,
+        selected = false;
+
+  final String? label;
+  final IconData? icon;
+  final String semanticLabel;
+  final VoidCallback onPressed;
+  final _CalculatorKeyKind kind;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final scheme = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final compact = MediaQuery.sizeOf(context).width < 380;
+    final isAccent = kind == _CalculatorKeyKind.operation ||
+        kind == _CalculatorKeyKind.equals;
+    final background = switch (kind) {
+      _CalculatorKeyKind.number => Color.alphaBlend(
+          palette.brand.withValues(alpha: dark ? 0.025 : 0.012),
+          scheme.surface,
+        ),
+      _CalculatorKeyKind.function => Color.alphaBlend(
+          palette.brand.withValues(alpha: dark ? 0.055 : 0.035),
+          palette.canvas,
+        ),
+      _CalculatorKeyKind.operation =>
+        selected ? palette.brand : palette.brand.withValues(alpha: 0.11),
+      _CalculatorKeyKind.equals => palette.brandSolid,
+    };
+    final foreground = switch (kind) {
+      _CalculatorKeyKind.operation when !selected => palette.brand,
+      _CalculatorKeyKind.equals => onAccent(background),
+      _ when isAccent && selected => onAccent(background),
+      _ => scheme.onSurface,
+    };
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticLabel,
+      child: Material(
+        animationDuration: AppTheme.motionFast,
+        color: background,
+        elevation: kind == _CalculatorKeyKind.equals || selected ? 1.5 : 0,
+        shadowColor: palette.brandSolid.withValues(alpha: 0.22),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+          side: BorderSide(
+            color: selected
+                ? palette.brand
+                : kind == _CalculatorKeyKind.equals
+                    ? palette.brandSolid
+                    : palette.hairline,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox(
+            height: compact
+                ? 52
+                : context.isCompact
+                    ? 56
+                    : 60,
+            child: Center(
+              child: icon == null
+                  ? Text(
+                      label!,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: compact ? 19 : 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  : Icon(icon, color: foreground, size: 20),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryPanel extends StatelessWidget {
+  const _HistoryPanel({
+    required this.entries,
+    required this.expanded,
+    required this.onClear,
+    required this.onUse,
+  });
+
+  final List<CalculatorHistoryEntry> entries;
+  final bool expanded;
+  final VoidCallback onClear;
+  final ValueChanged<CalculatorHistoryEntry> onUse;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final list = entries.isEmpty
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: palette.brand.withValues(alpha: 0.075),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: palette.brand.withValues(alpha: 0.1),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.history_rounded,
+                      size: 22,
+                      color: palette.brand,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No calculations yet',
+                    style: context.texts.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'Completed calculations stay here during this session.',
+                    textAlign: TextAlign.center,
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : ListView.separated(
+            shrinkWrap: !expanded,
+            physics: expanded
+                ? const ClampingScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
+            itemCount: entries.length,
+            separatorBuilder: (_, __) => Divider(
+              color: palette.hairline,
+              indent: 4,
+              endIndent: 4,
+            ),
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              final result = AccountingCalculator.formatAccounting(
+                entry.result,
+              );
+              return Semantics(
+                button: true,
+                label: 'Use ${entry.expression}, result $result',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                  onTap: () => onUse(entry),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.expression,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.texts.bodySmall?.copyWith(
+                                  color: palette.subtle,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                result,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: palette.brand.withValues(alpha: 0.075),
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusSmall,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.north_west_rounded,
+                            size: 15,
+                            color: palette.brand,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 10, 12),
+            child: SectionHeader(
+              title: 'Recent calculations',
+              subtitle: entries.isEmpty
+                  ? 'Saved only for this session'
+                  : '${entries.length} saved this session',
+              icon: Icons.history_rounded,
+              trailing: entries.isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: onClear,
+                      child: const Text('Clear'),
+                    ),
+            ),
+          ),
+          if (expanded) Expanded(child: list) else list,
+          if (entries.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.canvas,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                  border: Border.all(color: palette.hairline),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.touch_app_outlined,
+                      size: 15,
+                      color: palette.subtle,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tap a result to use it again',
+                        style: context.texts.bodySmall?.copyWith(
+                          color: palette.subtle,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

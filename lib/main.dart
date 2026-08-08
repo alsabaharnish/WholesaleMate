@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'controller_dashboard.dart';
 import 'firebase_options.dart';
@@ -61,6 +62,17 @@ class AuthGate extends StatelessWidget {
       builder: (context, authSnapshot) {
         if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const SplashScreen();
+        }
+        if (authSnapshot.hasError) {
+          return AccessStateScreen(
+            icon: Icons.sync_problem_outlined,
+            title: 'We could not verify your session',
+            message:
+                'WholesaleMate could not securely check your sign-in status. '
+                'Sign out, then try signing in again.',
+            authService: authService,
+            tone: AccessTone.danger,
+          );
         }
         final user = authSnapshot.data;
         if (user == null) {
@@ -124,7 +136,9 @@ class _RoleGateState extends State<_RoleGate> {
           return AccessStateScreen(
             icon: Icons.gpp_bad_outlined,
             title: 'Account access could not be verified',
-            message: snapshot.error.toString(),
+            message:
+                'We could not securely load your WholesaleMate access profile. '
+                'Check your connection, then sign out and try again.',
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -133,10 +147,10 @@ class _RoleGateState extends State<_RoleGate> {
         if (profile == null) {
           return AccessStateScreen(
             icon: Icons.person_off_outlined,
-            title: 'Account profile is not configured',
+            title: 'Your account needs attention',
             message:
-                'This login exists, but its WholesaleMate profile is missing. '
-                'Contact the system controller to have the account repaired.',
+                'Your sign-in is working, but the business profile is not ready. '
+                'Ask your WholesaleMate controller to complete the setup.',
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -145,10 +159,8 @@ class _RoleGateState extends State<_RoleGate> {
           return AccessStateScreen(
             icon: Icons.hourglass_top_outlined,
             title: 'Waiting for controller approval',
-            message:
-                'Your wholesaler registration is complete. The WholesaleMate '
-                'system controller must activate your account before you can '
-                'open the ledger. This page updates automatically.',
+            message: 'Your registration is complete. Your controller needs to '
+                'activate the account before you can open the ledger.',
             authService: widget.authService,
             tone: AccessTone.warning,
           );
@@ -158,8 +170,8 @@ class _RoleGateState extends State<_RoleGate> {
             icon: Icons.pause_circle_outline,
             title: 'Account suspended',
             message:
-                'This account has been suspended by the WholesaleMate system '
-                'controller. Contact the service owner to restore access.',
+                'Your controller has paused access to this account. Contact '
+                'them to review the account and restore access.',
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -176,8 +188,8 @@ class _RoleGateState extends State<_RoleGate> {
             icon: Icons.storefront_outlined,
             title: 'Business profile is incomplete',
             message:
-                'This wholesaler account has no businessId. Ask the system '
-                'controller to repair the account.',
+                'Your account is active, but its business workspace is not '
+                'connected yet. Ask your controller to finish the setup.',
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -192,6 +204,105 @@ class _RoleGateState extends State<_RoleGate> {
   }
 }
 
+class _StateBackdrop extends StatelessWidget {
+  const _StateBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.canvas,
+            palette.brand.withValues(alpha: dark ? 0.055 : 0.035),
+            palette.canvas,
+          ],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            top: -170,
+            right: -120,
+            child: ExcludeSemantics(
+              child: Container(
+                width: 360,
+                height: 360,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.brand.withValues(alpha: dark ? 0.07 : 0.055),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -190,
+            left: -150,
+            child: ExcludeSemantics(
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.payment.withValues(
+                    alpha: dark ? 0.045 : 0.035,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrandLogo extends StatelessWidget {
+  const _BrandLogo({this.size = 56});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.brandSolid,
+            Color.lerp(palette.brandSolid, palette.brand, 0.36)!,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(size * 0.30),
+        boxShadow: [
+          BoxShadow(
+            color: palette.brandSolid.withValues(alpha: 0.24),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Icon(
+        Icons.storefront_outlined,
+        color: Colors.white,
+        size: size * 0.48,
+      ),
+    );
+  }
+}
+
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
@@ -199,40 +310,45 @@ class SplashScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: palette.brandSolid,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Icon(
-                Icons.storefront_outlined,
-                color: Colors.white,
-                size: 30,
+      body: _StateBackdrop(
+        child: Center(
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            label: 'WholesaleMate. Preparing your workspace.',
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const _BrandLogo(size: 68),
+                    const SizedBox(height: 26),
+                    Text(
+                      'WholesaleMate',
+                      style: context.texts.headlineSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Preparing your workspace',
+                      style: context.texts.bodyMedium?.copyWith(
+                        color: palette.subtle,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: 168,
+                      child: LinearProgressIndicator(
+                        minHeight: 4,
+                        borderRadius: BorderRadius.circular(4),
+                        backgroundColor: palette.hairline,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 22),
-            Text(
-              'WholesaleMate',
-              style: context.texts.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: 120,
-              child: LinearProgressIndicator(
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(3),
-                backgroundColor: palette.hairline,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -259,86 +375,298 @@ class AccessStateScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _AccessStateBody(
+      icon: icon,
+      title: title,
+      message: message,
+      authService: authService,
+      tone: tone,
+    );
+  }
+}
+
+class _AccessStateBody extends StatefulWidget {
+  const _AccessStateBody({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.authService,
+    required this.tone,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final AuthService authService;
+  final AccessTone tone;
+
+  @override
+  State<_AccessStateBody> createState() => _AccessStateBodyState();
+}
+
+class _AccessStateBodyState extends State<_AccessStateBody> {
+  bool _signingOut = false;
+  String? _signOutError;
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() {
+      _signingOut = true;
+      _signOutError = null;
+    });
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _signOutError =
+            'We could not sign you out. Check your connection and try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final palette = context.palette;
-    final accent =
-        tone == AccessTone.danger ? palette.sell : palette.warning;
-    final accentSurface = tone == AccessTone.danger
-        ? palette.sellContainer
-        : palette.warningContainer;
-    final email = authService.currentEmail;
+    final isWaiting = widget.tone == AccessTone.warning;
+    final accent = isWaiting ? palette.warning : context.colors.error;
+    final accentSurface =
+        isWaiting ? palette.warningContainer : context.colors.errorContainer;
+    final email = widget.authService.currentEmail;
+    final narrow = MediaQuery.sizeOf(context).width < 480;
 
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(30),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: accentSurface,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, size: 36, color: accent),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: context.texts.headlineSmall,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      message,
-                      textAlign: TextAlign.center,
-                      style: context.texts.bodyMedium
-                          ?.copyWith(color: palette.subtle, height: 1.5),
-                    ),
-                    if (email.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.canvas,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: palette.hairline),
-                        ),
+      body: _StateBackdrop(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(narrow ? 16 : 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.all(narrow ? 22 : 34),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ExcludeSemantics(
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
-                              Icons.mail_outline,
-                              size: 16,
-                              color: palette.subtle,
-                            ),
-                            const SizedBox(width: 8),
+                            const _BrandLogo(size: 36),
+                            const SizedBox(width: 11),
                             Flexible(
                               child: Text(
-                                email,
-                                style: context.texts.bodySmall,
+                                'WholesaleMate',
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: context.texts.titleMedium,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      SizedBox(height: narrow ? 24 : 30),
+                      Semantics(
+                        container: true,
+                        liveRegion: true,
+                        label: '${widget.title}. ${widget.message}',
+                        child: ExcludeSemantics(
+                          child: Column(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusSmall,
+                                  ),
+                                  border: Border.all(
+                                    color: accent.withValues(alpha: 0.18),
+                                  ),
+                                ),
+                                child: Text(
+                                  isWaiting
+                                      ? 'APPROVAL IN PROGRESS'
+                                      : 'ACCOUNT NOTICE',
+                                  style: context.texts.labelSmall?.copyWith(
+                                    color: accent,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.7,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Container(
+                                width: 76,
+                                height: 76,
+                                decoration: BoxDecoration(
+                                  color: accentSurface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusLarge,
+                                  ),
+                                  border: Border.all(
+                                    color: accent.withValues(alpha: 0.16),
+                                  ),
+                                ),
+                                child:
+                                    Icon(widget.icon, size: 36, color: accent),
+                              ),
+                              const SizedBox(height: 22),
+                              Text(
+                                widget.title,
+                                textAlign: TextAlign.center,
+                                style: context.texts.headlineSmall,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                widget.message,
+                                textAlign: TextAlign.center,
+                                style: context.texts.bodyMedium?.copyWith(
+                                  color: palette.subtle,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (isWaiting) ...[
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.075),
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusControl),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.16),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.sync, size: 19, color: accent),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Approval status refreshes automatically. '
+                                  'You can safely leave this screen open.',
+                                  style: context.texts.bodySmall?.copyWith(
+                                    color: palette.subtle,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (email.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        Semantics(
+                          label: 'Signed in as $email',
+                          child: ExcludeSemantics(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.canvas,
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusControl,
+                                ),
+                                border: Border.all(color: palette.hairline),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.account_circle_outlined,
+                                    size: 18,
+                                    color: palette.subtle,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      email,
+                                      style: context.texts.bodySmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (_signOutError != null) ...[
+                        const SizedBox(height: 14),
+                        Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: context.colors.errorContainer,
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusControl),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.error_outline,
+                                  size: 19,
+                                  color: context.colors.error,
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    _signOutError!,
+                                    style: context.texts.bodySmall?.copyWith(
+                                      color: context.colors.error,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: _signingOut ? null : _signOut,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                          backgroundColor: palette.brandSolid,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: _signingOut
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.logout, size: 19),
+                        label: Text(
+                          _signingOut
+                              ? 'Signing out…'
+                              : email.isEmpty
+                                  ? 'Return to sign in'
+                                  : 'Sign out',
+                        ),
+                      ),
                     ],
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: authService.signOut,
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Sign out'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -351,74 +679,295 @@ class AccessStateScreen extends StatelessWidget {
 
 class ConfigurationErrorApp extends StatelessWidget {
   const ConfigurationErrorApp({required this.message, super.key});
+
   final String message;
+
+  Future<void> _copy(
+    BuildContext context,
+    String value,
+    String confirmation,
+  ) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(confirmation)),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not copy to the clipboard.')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      title: 'WholesaleMate setup',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
       home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 540),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(30),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.settings_suggest_outlined,
-                          size: 56,
-                          color: context.palette.brand,
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Connect WholesaleMate to Firebase',
-                          textAlign: TextAlign.center,
-                          style: context.texts.headlineSmall,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Run "flutterfire configure" in this project, then '
-                          'restart the app.',
-                          textAlign: TextAlign.center,
-                          style: context.texts.bodyMedium
-                              ?.copyWith(color: context.palette.subtle),
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: context.palette.canvas,
-                            borderRadius: BorderRadius.circular(10),
-                            border:
-                                Border.all(color: context.palette.hairline),
-                          ),
-                          child: SelectableText(
-                            message,
-                            style: TextStyle(
-                              color: context.palette.subtle,
-                              fontSize: 12,
-                              fontFamily: 'monospace',
+        builder: (context) {
+          final palette = context.palette;
+          final narrow = MediaQuery.sizeOf(context).width < 480;
+          return Scaffold(
+            body: _StateBackdrop(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.all(narrow ? 16 : 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 580),
+                    child: Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(narrow ? 22 : 34),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ExcludeSemantics(
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const _BrandLogo(size: 36),
+                                  const SizedBox(width: 11),
+                                  Flexible(
+                                    child: Text(
+                                      'WholesaleMate',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.texts.titleMedium,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
+                            SizedBox(height: narrow ? 24 : 30),
+                            Semantics(
+                              container: true,
+                              liveRegion: true,
+                              label:
+                                  'Setup required. WholesaleMate could not start its cloud connection.',
+                              child: ExcludeSemantics(
+                                child: Column(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.brand.withValues(
+                                          alpha: 0.10,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          AppTheme.radiusSmall,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'SETUP REQUIRED',
+                                        style:
+                                            context.texts.labelSmall?.copyWith(
+                                          color: palette.brand,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.7,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 18),
+                                    Container(
+                                      width: 76,
+                                      height: 76,
+                                      decoration: BoxDecoration(
+                                        color: palette.brand.withValues(
+                                          alpha: 0.10,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          AppTheme.radiusLarge,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.cloud_off_outlined,
+                                        size: 36,
+                                        color: palette.brand,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 22),
+                                    Text(
+                                      'Connect WholesaleMate to Firebase',
+                                      textAlign: TextAlign.center,
+                                      style: context.texts.headlineSmall,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'WholesaleMate stopped before loading any '
+                                      'business data because its secure cloud '
+                                      'connection could not start.',
+                                      textAlign: TextAlign.center,
+                                      style: context.texts.bodyMedium?.copyWith(
+                                        color: palette.subtle,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: palette.canvas,
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusControl,
+                                ),
+                                border: Border.all(color: palette.hairline),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'For a new installation',
+                                    style: context.texts.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Run this command from the project folder, '
+                                    'then restart the app.',
+                                    style: context.texts.bodySmall?.copyWith(
+                                      color: palette.subtle,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      4,
+                                      4,
+                                      4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Theme.of(context).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(
+                                        AppTheme.radiusSmall,
+                                      ),
+                                      border:
+                                          Border.all(color: palette.hairline),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Expanded(
+                                          child: SelectableText(
+                                            'flutterfire configure',
+                                            style: TextStyle(
+                                              fontFamily: 'monospace',
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          onPressed: () => _copy(
+                                            context,
+                                            'flutterfire configure',
+                                            'Setup command copied.',
+                                          ),
+                                          tooltip: 'Copy setup command',
+                                          constraints:
+                                              const BoxConstraints.tightFor(
+                                            width: 48,
+                                            height: 48,
+                                          ),
+                                          icon: const Icon(
+                                            Icons.content_copy_outlined,
+                                            size: 19,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: palette.canvas.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusControl,
+                                ),
+                                border: Border.all(color: palette.hairline),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: ExpansionTile(
+                                leading: Icon(
+                                  Icons.terminal_outlined,
+                                  color: palette.subtle,
+                                ),
+                                title: const Text('Technical details'),
+                                subtitle: const Text(
+                                  'Useful when asking a developer for help',
+                                ),
+                                childrenPadding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  14,
+                                ),
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Theme.of(context).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(
+                                        AppTheme.radiusSmall,
+                                      ),
+                                      border:
+                                          Border.all(color: palette.hairline),
+                                    ),
+                                    child: SelectableText(
+                                      message,
+                                      style: TextStyle(
+                                        color: palette.subtle,
+                                        fontSize: 12,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () => _copy(
+                                        context,
+                                        message,
+                                        'Technical details copied.',
+                                      ),
+                                      icon: const Icon(
+                                        Icons.content_copy_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Copy details'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

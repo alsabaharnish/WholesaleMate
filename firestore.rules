@@ -1,13 +1,44 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed data model
+// ===============================================================
+// users/{uid}: email, displayName, role, active, status, businessId,
+//   createdAt, updatedAt. Role and businessId are immutable after creation.
+// businesses/{uid}: businessName, ownerName, email, phone, status, createdBy,
+//   createdAt, updatedAt. Email, creator and creation time are immutable.
+// wholesalerInvites/{email}: businessName, ownerName, email, phone, status,
+//   createdBy, claimedBy, createdAt, updatedAt, registeredAt.
+// customers/{id}: ownerId, shopName, ownerName, location, phone, nid,
+//   bkashNumber, whatsappNumber, openingBalance, notes, active, createdAt,
+//   updatedAt. Owner and creation time are immutable.
+// transactions/{id}: ownerId, customerId, type, description, amount, date,
+//   paymentMethod, createdAt, updatedAt. Owner and creation time are immutable.
+// admins/{uid}: legacy bootstrap marker; never writable from a client.
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
+    // Generic helpers retained here so every collection follows the same
+    // authentication, ownership and immutable-identity conventions.
+    function isAuthenticated() {
       return request.auth != null;
     }
 
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged(ownerId) {
+      return isOwner(ownerId);
+    }
+
+    function uidNotModified(previousOwnerId, nextOwnerId) {
+      return previousOwnerId == nextOwnerId;
+    }
+
     function hasUserProfile() {
-      return signedIn()
+      return isAuthenticated()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
@@ -30,11 +61,11 @@ service cloud.firestore {
     }
 
     function ownsBusiness(ownerId) {
-      return isActiveWholesaler() && ownerId == request.auth.uid;
+      return isActiveWholesaler() && isOwner(ownerId);
     }
 
     function hasMatchingInvite() {
-      return signedIn()
+      return isAuthenticated()
         && request.auth.token.email is string
         && exists(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email))
         && get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.status == 'invited'
@@ -45,138 +76,290 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data;
     }
 
-    function validCustomer() {
-      return request.resource.data.keys().hasOnly([
-          'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
-          'bkashNumber', 'whatsappNumber', 'openingBalance', 'notes',
-          'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.ownerId is string
-        && request.resource.data.ownerId.size() > 0
-        && request.resource.data.shopName is string
-        && request.resource.data.shopName.size() > 0
-        && request.resource.data.ownerName is string
-        && request.resource.data.ownerName.size() > 0
-        && request.resource.data.location is string
-        && request.resource.data.location.size() > 0
-        && request.resource.data.phone is string
-        && request.resource.data.phone.size() >= 10
-        && request.resource.data.nid is string
-        && request.resource.data.bkashNumber is string
-        && request.resource.data.whatsappNumber is string
-        && request.resource.data.openingBalance is number
-        && request.resource.data.openingBalance >= 0
-        && request.resource.data.notes is string
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
-    }
-
-    function validTransaction() {
-      return request.resource.data.keys().hasOnly([
-          'ownerId', 'customerId', 'type', 'description', 'amount', 'date',
-          'paymentMethod', 'createdAt'
-        ])
-        && request.resource.data.ownerId is string
-        && request.resource.data.ownerId.size() > 0
-        && request.resource.data.customerId is string
-        && request.resource.data.customerId.size() > 0
-        && request.resource.data.type in ['sell', 'payment']
-        && request.resource.data.description is string
-        && request.resource.data.description.size() > 0
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.date is timestamp
-        && request.resource.data.paymentMethod is string
-        && request.resource.data.createdAt is timestamp;
-    }
-
-    function validInviteCreate(inviteId) {
-      return request.resource.data.keys().hasOnly([
-          'businessName', 'ownerName', 'email', 'phone', 'status',
-          'createdBy', 'claimedBy', 'createdAt', 'updatedAt', 'registeredAt'
-        ])
-        && inviteId == request.resource.data.email
-        && request.resource.data.businessName is string
-        && request.resource.data.businessName.size() > 0
-        && request.resource.data.ownerName is string
-        && request.resource.data.ownerName.size() > 0
-        && request.resource.data.email is string
-        && request.resource.data.email.size() > 3
-        && request.resource.data.phone is string
-        && request.resource.data.phone.size() > 0
-        && request.resource.data.status == 'invited'
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.claimedBy == ''
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.registeredAt == null;
-    }
-
-    function validSelfUserRegistration(uid) {
-      return request.auth.uid == uid
-        && hasMatchingInvite()
-        && request.resource.data.keys().hasOnly([
+    // Domain validators are called on both create and update. They enforce a
+    // strict schema, bounded strings, data types and domain value ranges.
+    function isValidUser(data) {
+      return data.keys().hasAll([
           'email', 'displayName', 'role', 'active', 'status', 'businessId',
           'createdAt', 'updatedAt'
         ])
+        && data.keys().hasOnly([
+          'email', 'displayName', 'role', 'active', 'status', 'businessId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.role in ['controller', 'wholesaler']
+        && data.active is bool
+        && data.status in ['pending', 'active', 'suspended']
+        && data.businessId is string
+        && data.businessId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && ((data.status == 'active' && data.active == true)
+          || (data.status != 'active' && data.active == false));
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasAll([
+          'businessName', 'ownerName', 'email', 'phone', 'status', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'businessName', 'ownerName', 'email', 'phone', 'status', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.businessName is string
+        && data.businessName.size() >= 1
+        && data.businessName.size() <= 160
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 32
+        && data.status in ['pending', 'active', 'suspended']
+        && data.createdBy is string
+        && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'businessName', 'ownerName', 'email', 'phone', 'status', 'createdBy',
+          'claimedBy', 'createdAt', 'updatedAt', 'registeredAt'
+        ])
+        && data.keys().hasOnly([
+          'businessName', 'ownerName', 'email', 'phone', 'status', 'createdBy',
+          'claimedBy', 'createdAt', 'updatedAt', 'registeredAt'
+        ])
+        && inviteId == data.email
+        && data.businessName is string
+        && data.businessName.size() >= 1
+        && data.businessName.size() <= 160
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 32
+        && data.status in ['invited', 'registered', 'cancelled']
+        && data.createdBy is string
+        && data.createdBy.size() >= 1
+        && data.createdBy.size() <= 128
+        && data.claimedBy is string
+        && data.claimedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && ((data.status == 'registered'
+              && data.claimedBy.size() >= 1
+              && data.registeredAt is timestamp)
+          || (data.status != 'registered'
+              && data.claimedBy == ''
+              && data.registeredAt == null));
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
+          'bkashNumber', 'whatsappNumber', 'openingBalance', 'notes', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
+          'bkashNumber', 'whatsappNumber', 'openingBalance', 'notes', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.shopName is string
+        && data.shopName.size() >= 1
+        && data.shopName.size() <= 160
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.location is string
+        && data.location.size() >= 1
+        && data.location.size() <= 300
+        && data.phone is string
+        && data.phone.size() >= 10
+        && data.phone.size() <= 32
+        && data.nid is string
+        && data.nid.size() <= 80
+        && data.bkashNumber is string
+        && data.bkashNumber.size() <= 32
+        && data.whatsappNumber is string
+        && data.whatsappNumber.size() <= 32
+        && data.openingBalance is number
+        && data.openingBalance >= 0
+        && data.openingBalance <= 100000000
+        && data.notes is string
+        && data.notes.size() <= 2000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'customerId', 'type', 'description', 'amount', 'date',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'customerId', 'type', 'description', 'amount', 'date',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.customerId is string
+        && data.customerId.size() >= 1
+        && data.customerId.size() <= 128
+        && data.type in ['sell', 'payment']
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 200
+        && data.amount is number
+        && data.amount > 0
+        && data.amount <= 100000000
+        && data.date is timestamp
+        && data.date <= request.time
+        && data.paymentMethod is string
+        && data.paymentMethod.size() <= 50
+        && ((data.type == 'sell' && data.paymentMethod == '')
+          || (data.type == 'payment' && data.paymentMethod.size() >= 1))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validBusinessStatusTransition() {
+      return request.resource.data.status == resource.data.status
+        || (resource.data.status == 'pending'
+          && request.resource.data.status in ['active', 'suspended'])
+        || (resource.data.status == 'active'
+          && request.resource.data.status == 'suspended')
+        || (resource.data.status == 'suspended'
+          && request.resource.data.status == 'active');
+    }
+
+    function validInviteStatusTransition() {
+      return request.resource.data.status == resource.data.status
+        || (resource.data.status == 'invited'
+          && request.resource.data.status in ['registered', 'cancelled'])
+        || (resource.data.status == 'cancelled'
+          && request.resource.data.status == 'invited');
+    }
+
+    function validSelfUserRegistration(uid) {
+      return isOwner(uid)
+        && hasMatchingInvite()
+        && isValidUser(request.resource.data)
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName == matchingInvite().ownerName
         && request.resource.data.role == 'wholesaler'
         && request.resource.data.active == false
         && request.resource.data.status == 'pending'
         && request.resource.data.businessId == uid
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
     }
 
     function validSelfBusinessRegistration(businessId) {
-      return request.auth.uid == businessId
+      return isOwner(businessId)
         && hasMatchingInvite()
-        && request.resource.data.keys().hasOnly([
-          'businessName', 'ownerName', 'email', 'phone', 'status',
-          'createdBy', 'createdAt', 'updatedAt'
-        ])
+        && isValidBusiness(request.resource.data)
         && request.resource.data.businessName == matchingInvite().businessName
         && request.resource.data.ownerName == matchingInvite().ownerName
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.phone == matchingInvite().phone
         && request.resource.data.status == 'pending'
         && request.resource.data.createdBy == matchingInvite().createdBy
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
     }
 
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isController());
+      allow read: if isOwner(uid) || isController();
       allow create: if validSelfUserRegistration(uid);
-      allow update: if isController();
+      allow update: if isController()
+        && resource.data.role == 'wholesaler'
+        && isValidUser(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'active', 'status', 'updatedAt'
+        ])
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
     match /businesses/{businessId} {
       allow read: if isController()
-        || (isActiveWholesaler() && request.auth.uid == businessId);
+        || (isActiveWholesaler() && isOwner(businessId));
       allow create: if validSelfBusinessRegistration(businessId);
-      allow update: if isController();
+      allow update: if isController()
+        && isValidBusiness(request.resource.data)
+        && validBusinessStatusTransition()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'businessName', 'ownerName', 'phone', 'status', 'updatedAt'
+        ])
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
     match /wholesalerInvites/{inviteId} {
       allow read: if isController()
-        || (signedIn() && request.auth.token.email == inviteId);
-      allow create: if isController() && validInviteCreate(inviteId);
-      allow update: if isController()
-        || (
-          signedIn()
+        || (isAuthenticated() && request.auth.token.email == inviteId);
+      allow create: if isController()
+        && isValidInvite(request.resource.data, inviteId)
+        && request.resource.data.status == 'invited'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if (
+          isController()
+          && isValidInvite(request.resource.data, inviteId)
+          && validInviteStatusTransition()
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.email == resource.data.email
+          && (
+            (resource.data.status == 'cancelled'
+              && request.resource.data.status == 'invited'
+              && request.resource.data.createdAt == request.time)
+            || (
+              request.resource.data.createdBy == resource.data.createdBy
+              && request.resource.data.createdAt == resource.data.createdAt
+            )
+          )
+        ) || (
+          isAuthenticated()
           && request.auth.token.email == inviteId
           && resource.data.status == 'invited'
+          && isValidInvite(request.resource.data, inviteId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'claimedBy', 'registeredAt', 'updatedAt'
           ])
           && request.resource.data.status == 'registered'
           && request.resource.data.claimedBy == request.auth.uid
-          && request.resource.data.registeredAt is timestamp
-          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.registeredAt == request.time
+          && request.resource.data.updatedAt == request.time
         );
       allow delete: if isController();
     }
@@ -184,26 +367,53 @@ service cloud.firestore {
     match /customers/{customerId} {
       allow read: if isController() || ownsBusiness(resource.data.ownerId);
       allow create: if ownsBusiness(request.resource.data.ownerId)
-        && validCustomer();
+        && uidUnchanged(request.resource.data.ownerId)
+        && isValidCustomer(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
       allow update: if ownsBusiness(resource.data.ownerId)
-        && validCustomer()
-        && request.resource.data.ownerId == resource.data.ownerId
-        && request.resource.data.createdAt == resource.data.createdAt;
+        && isValidCustomer(request.resource.data)
+        && uidNotModified(
+          resource.data.ownerId,
+          request.resource.data.ownerId
+        )
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
     match /transactions/{transactionId} {
       allow read: if isController() || ownsBusiness(resource.data.ownerId);
       allow create: if ownsBusiness(request.resource.data.ownerId)
-        && validTransaction()
+        && uidUnchanged(request.resource.data.ownerId)
+        && isValidTransaction(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.ownerId
+          == request.resource.data.ownerId
+        && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.get('active', true)
+          == true;
+      allow update: if ownsBusiness(resource.data.ownerId)
+        && isValidTransaction(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'customerId', 'type', 'description', 'amount', 'date',
+          'paymentMethod', 'updatedAt'
+        ])
+        && uidNotModified(
+          resource.data.ownerId,
+          request.resource.data.ownerId
+        )
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
         && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
         && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.ownerId
           == request.resource.data.ownerId;
-      allow update, delete: if false;
+      allow delete: if false;
     }
 
     match /admins/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if isOwner(uid);
       allow write: if false;
     }
 

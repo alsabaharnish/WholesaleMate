@@ -154,7 +154,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       paymentContainer:
           Color.lerp(paymentContainer, other.paymentContainer, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
-      warningContainer: Color.lerp(warningContainer, other.warningContainer, t)!,
+      warningContainer:
+          Color.lerp(warningContainer, other.warningContainer, t)!,
       navSurface: Color.lerp(navSurface, other.navSurface, t)!,
       navSelected: Color.lerp(navSelected, other.navSelected, t)!,
       navText: Color.lerp(navText, other.navText, t)!,
@@ -188,7 +189,15 @@ extension AppThemeContext on BuildContext {
 class AppTheme {
   const AppTheme._();
 
-  static const double radius = 14;
+  /// Shared geometry and motion tokens. Keeping these here prevents the app
+  /// from slowly drifting into a mix of unrelated radii and animation speeds.
+  static const double radiusSmall = 10;
+  static const double radiusControl = 14;
+  static const double radius = 18;
+  static const double radiusLarge = 24;
+  static const double maxContentWidth = 1360;
+  static const Duration motionFast = Duration(milliseconds: 120);
+  static const Duration motion = Duration(milliseconds: 220);
 
   static ThemeData light() => _build(Brightness.light, AppPalette.light);
   static ThemeData dark() => _build(Brightness.dark, AppPalette.dark);
@@ -207,7 +216,8 @@ class AppTheme {
             onPrimary: Colors.white,
             primaryContainer: const Color(0xFFE7E4FF),
             onPrimaryContainer: const Color(0xFF221B6B),
-            error: palette.sell,
+            error: const Color(0xFFB42318),
+            errorContainer: const Color(0xFFFEE4E2),
             surface: Colors.white,
           )
         : seeded.copyWith(
@@ -215,7 +225,8 @@ class AppTheme {
             onPrimary: const Color(0xFF14103A),
             primaryContainer: const Color(0xFF352C86),
             onPrimaryContainer: const Color(0xFFE4E0FF),
-            error: palette.sell,
+            error: const Color(0xFFFFB4AB),
+            errorContainer: const Color(0xFF5B1A18),
             surface: const Color(0xFF171B26),
           );
     final base = ThemeData(
@@ -223,7 +234,7 @@ class AppTheme {
       brightness: brightness,
       colorScheme: scheme,
     );
-    final borderRadius = BorderRadius.circular(radius);
+    final borderRadius = BorderRadius.circular(radiusControl);
 
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
           borderRadius: borderRadius,
@@ -233,39 +244,49 @@ class AppTheme {
     return base.copyWith(
       extensions: <ThemeExtension<dynamic>>[palette],
       scaffoldBackgroundColor: palette.canvas,
+      splashFactory: InkSparkle.splashFactory,
+      visualDensity: VisualDensity.standard,
       dividerTheme: DividerThemeData(
         color: palette.hairline,
         space: 1,
         thickness: 1,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: palette.canvas,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0.5,
+        shadowColor: Colors.black.withValues(alpha: 0.08),
         centerTitle: false,
         titleTextStyle: base.textTheme.titleMedium?.copyWith(
           color: scheme.onSurface,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.25,
         ),
       ),
       cardTheme: CardThemeData(
-        elevation: 0,
+        elevation: brightness == Brightness.light ? 0.6 : 0,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0xFF111827).withValues(alpha: 0.12),
         shape: RoundedRectangleBorder(
-          borderRadius: borderRadius,
-          side: BorderSide(color: palette.hairline),
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(
+            color: palette.hairline.withValues(
+              alpha: brightness == Brightness.light ? 0.9 : 1,
+            ),
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surface,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: border(palette.hairline, 1),
         enabledBorder: border(palette.hairline, 1),
         focusedBorder: border(scheme.primary, 1.6),
@@ -279,23 +300,40 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radiusControl),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           side: BorderSide(color: palette.hairline),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radiusControl),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          minimumSize: const Size(44, 44),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radiusSmall),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(44),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radiusSmall),
+          ),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
@@ -309,8 +347,9 @@ class AppTheme {
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primaryContainer,
-        elevation: 3,
-        height: 68,
+        elevation: 8,
+        shadowColor: Colors.black.withValues(alpha: 0.12),
+        height: 72,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontSize: 12,
@@ -332,14 +371,46 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         insetPadding: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        elevation: 10,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusControl),
+        ),
       ),
       dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 18,
+        shadowColor: Colors.black.withValues(alpha: 0.2),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusLarge),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surface,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: scheme.surface,
+        modalElevation: 18,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(radiusLarge)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: scheme.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusControl),
+          side: BorderSide(color: palette.hairline),
+        ),
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        minVerticalPadding: 10,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusControl),
+        ),
         subtitleTextStyle: base.textTheme.bodySmall?.copyWith(
           color: palette.subtle,
         ),
@@ -351,17 +422,68 @@ class AppTheme {
         ),
         textStyle: const TextStyle(color: Colors.white, fontSize: 12),
       ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        elevation: 5,
+        focusElevation: 7,
+        hoverElevation: 7,
+        highlightElevation: 3,
+        backgroundColor: palette.brandSolid,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: palette.brand,
+        linearTrackColor: palette.hairline,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
       textTheme: base.textTheme.copyWith(
+        displaySmall: base.textTheme.displaySmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.2,
+          height: 1.08,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        headlineMedium: base.textTheme.headlineMedium?.copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.7,
+          height: 1.16,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
         headlineSmall: base.textTheme.headlineSmall?.copyWith(
           fontWeight: FontWeight.w800,
-          letterSpacing: -0.4,
+          letterSpacing: -0.55,
+          height: 1.2,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
         titleLarge: base.textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w800,
-          letterSpacing: -0.2,
+          letterSpacing: -0.35,
+          height: 1.25,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
         titleMedium: base.textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w700,
+          letterSpacing: -0.15,
+          height: 1.35,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.5),
+        bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.5),
+        bodySmall: base.textTheme.bodySmall?.copyWith(height: 1.4),
+        labelLarge: base.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.05,
         ),
       ),
     );

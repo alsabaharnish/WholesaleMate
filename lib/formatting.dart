@@ -12,8 +12,9 @@ const String taka = '৳';
 /// common whole-number case stays compact.
 String formatMoney(num value) {
   final rounded = (value * 100).round() / 100;
-  final formatted =
-      rounded == rounded.roundToDouble() ? _whole.format(rounded) : _fractional.format(rounded);
+  final formatted = rounded == rounded.roundToDouble()
+      ? _whole.format(rounded)
+      : _fractional.format(rounded);
   return '$taka$formatted';
 }
 
@@ -56,6 +57,20 @@ String normalizeBangladeshPhone(String value) {
   if (digits.startsWith('0')) return '88$digits';
   if (digits.startsWith('1')) return '880$digits';
   return digits;
+}
+
+/// Customer due reminder text shared by the app and tests so punctuation and
+/// the optional business signature cannot silently drift apart.
+String composeDueReminder({
+  required String ownerName,
+  required double due,
+  required String businessName,
+}) {
+  final signature = businessName.trim();
+  final closing = signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n$signature';
+  return 'Assalamualaikum ${ownerName.trim()} bhai,\n\n'
+      'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
+      'Doya kore payment korar bebostha korben.\n\n$closing';
 }
 
 /// The first letter used for avatars, safe for empty names.

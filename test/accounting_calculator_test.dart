@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/accounting_calculator.dart';
+import 'package:wholesalemate/theme.dart';
+
+void _enter(AccountingCalculator calculator, String value) {
+  for (final character in value.characters) {
+    if (character == '.') {
+      calculator.inputDecimal();
+    } else {
+      calculator.inputDigit(character);
+    }
+  }
+}
+
+void main() {
+  group('AccountingCalculator input', () {
+    test('accepts decimals and preserves accounting-friendly input formatting',
+        () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '12345.60');
+
+      expect(calculator.rawEntry, '12345.60');
+      expect(calculator.value, 12345.6);
+      expect(calculator.displayText, '৳12,345.60');
+
+      calculator.backspace();
+      expect(calculator.rawEntry, '12345.6');
+      expect(calculator.displayText, '৳12,345.6');
+    });
+
+    test('ignores a second decimal point and caps the number of input digits',
+        () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '1.2');
+      calculator.inputDecimal();
+      _enter(calculator, '34567890123456789');
+
+      expect('.'.allMatches(calculator.rawEntry), hasLength(1));
+      expect(
+        calculator.rawEntry.replaceAll(RegExp(r'\D'), ''),
+        hasLength(AccountingCalculator.maxInputDigits),
+      );
+    });
+
+    test('toggles sign and clears a one-character entry with backspace', () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '12');
+      calculator.toggleSign();
+      expect(calculator.value, -12);
+      expect(calculator.displayText, '৳−12');
+
+      calculator.clear();
+      calculator.inputDigit('7');
+      calculator.backspace();
+      expect(calculator.rawEntry, '0');
+    });
+
+    test('rejects non-digit input through the digit API', () {
+      final calculator = AccountingCalculator();
+
+      expect(() => calculator.inputDigit('12'), throwsArgumentError);
+      expect(() => calculator.inputDigit('x'), throwsArgumentError);
+    });
+  });
+
+  group('AccountingCalculator operations', () {
+    test('adds decimal amounts and records the result', () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '125.5');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '24.5');
+      calculator.calculate();
+
+      expect(calculator.value, 150);
+      expect(calculator.displayText, '৳150');
+      expect(calculator.history, hasLength(1));
+      expect(calculator.history.first.expression, '125.5 + 24.5');
+      expect(calculator.history.first.result, 150);
+    });
+
+    test('evaluates chained operations from left to right', () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '10');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '5');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      _enter(calculator, '2');
+      calculator.calculate();
+
+      expect(calculator.value, 30);
+      expect(calculator.history, hasLength(2));
+      expect(calculator.history.first.expression, '15 × 2');
+      expect(calculator.history.last.expression, '10 + 5');
+    });
+
+    test('allows the pending operator to be changed', () {
+      final calculator = AccountingCalculator();
+
+      calculator.inputDigit('8');
+      calculator.chooseOperation(CalculatorOperation.add);
+      calculator.chooseOperation(CalculatorOperation.divide);
+      calculator.inputDigit('2');
+      calculator.calculate();
+
+      expect(calculator.value, 4);
+      expect(calculator.history.single.expression, '8 ÷ 2');
+    });
+
+    test('uses contextual percentages for addition and multiplication', () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '200');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '10');
+      calculator.applyPercent();
+      calculator.calculate();
+      expect(calculator.value, 220, reason: '200 plus 10 percent');
+
+      calculator.clear();
+      _enter(calculator, '200');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      _enter(calculator, '10');
+      calculator.applyPercent();
+      calculator.calculate();
+      expect(calculator.value, 20, reason: '200 multiplied by 10 percent');
+    });
+
+    test('applies a negative operand', () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '20');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '12');
+      calculator.toggleSign();
+      calculator.calculate();
+
+      expect(calculator.value, 8);
+    });
+
+    test('handles divide by zero safely and recovers on the next digit', () {
+      final calculator = AccountingCalculator();
+
+      _enter(calculator, '10');
+      calculator.chooseOperation(CalculatorOperation.divide);
+      calculator.inputDigit('0');
+      calculator.calculate();
+
+      expect(calculator.hasError, isTrue);
+      expect(calculator.displayText, 'Cannot divide by zero');
+      expect(calculator.history, isEmpty);
+
+      calculator.inputDigit('7');
+      expect(calculator.hasError, isFalse);
+      expect(calculator.value, 7);
+      expect(calculator.displayText, '৳7');
+    });
+
+    test('starts a fresh amount when a digit follows a completed result', () {
+      final calculator = AccountingCalculator();
+
+      calculator.inputDigit('2');
+      calculator.chooseOperation(CalculatorOperation.add);
+      calculator.inputDigit('3');
+      calculator.calculate();
+      calculator.inputDigit('9');
+
+      expect(calculator.value, 9);
+      expect(calculator.pendingOperation, isNull);
+    });
+  });
+
+  group('AccountingCalculator history', () {
+    test('keeps a compact newest-first history and clears it independently',
+        () {
+      final calculator = AccountingCalculator(historyLimit: 3);
+
+      for (var value = 1; value <= 5; value++) {
+        calculator.clear();
+        _enter(calculator, '$value');
+        calculator.chooseOperation(CalculatorOperation.add);
+        calculator.inputDigit('1');
+        calculator.calculate();
+      }
+
+      expect(calculator.history, hasLength(3));
+      expect(calculator.history.first.expression, '5 + 1');
+      expect(calculator.history.last.expression, '3 + 1');
+
+      calculator.clear();
+      expect(calculator.history, hasLength(3));
+      calculator.clearHistory();
+      expect(calculator.history, isEmpty);
+    });
+
+    test('can reuse a previous result', () {
+      final calculator = AccountingCalculator();
+
+      calculator.inputDigit('4');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      calculator.inputDigit('5');
+      calculator.calculate();
+      final previous = calculator.history.first;
+
+      calculator.clear();
+      calculator.useHistoryResult(previous);
+      calculator.chooseOperation(CalculatorOperation.add);
+      calculator.inputDigit('2');
+      calculator.calculate();
+
+      expect(calculator.value, 22);
+    });
+  });
+
+  testWidgets('calculator page is usable on a compact screen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: AccountingCalculatorPage()),
+      ),
+    );
+
+    expect(find.text('Accounting calculator'), findsOneWidget);
+    expect(find.text('Recent calculations'), findsOneWidget);
+    expect(find.byKey(const ValueKey('calculator-display')), findsOneWidget);
+    expect(find.text('৳0'), findsOneWidget);
+
+    await tester.tap(find.text('2'));
+    await tester.tap(find.text('+'));
+    await tester.tap(find.text('3'));
+    await tester.tap(find.text('='));
+    await tester.pump();
+
+    expect(find.text('৳5'), findsWidgets);
+    expect(find.text('2 + 3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

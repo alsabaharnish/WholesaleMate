@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/dialogs.dart';
+import 'package:wholesalemate/home_screen.dart';
+import 'package:wholesalemate/models.dart';
+import 'package:wholesalemate/theme.dart';
+
+const _activeCustomer = Customer(
+  id: 'active',
+  ownerId: 'owner',
+  shopName: 'Rahman Enterprise and General Store',
+  ownerName: 'Md Rahman',
+  location: 'Old Dhaka',
+  phone: '01700000000',
+);
+
+const _inactiveCustomer = Customer(
+  id: 'inactive',
+  ownerId: 'owner',
+  shopName: 'A Very Long Archived Wholesale Customer Name',
+  ownerName: 'Archived Owner With Long Name',
+  location: 'Chattogram',
+  phone: '01800000000',
+  active: false,
+);
+
+final _transactions = <LedgerTransaction>[
+  LedgerTransaction(
+    id: 'sale-active',
+    ownerId: 'owner',
+    customerId: 'active',
+    type: TransactionType.sell,
+    description: 'Premium household products',
+    amount: 987654.75,
+    date: DateTime(2026, 8, 8),
+  ),
+  LedgerTransaction(
+    id: 'sale-inactive',
+    ownerId: 'owner',
+    customerId: 'inactive',
+    type: TransactionType.sell,
+    description: 'Archived balance',
+    amount: 456789.25,
+    date: DateTime(2026, 8, 7),
+  ),
+];
+
+Widget _host(
+  Widget child, {
+  ThemeMode mode = ThemeMode.light,
+  double textScale = 1,
+}) =>
+    MaterialApp(
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: mode,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+        ),
+        child: child!,
+      ),
+      home: Scaffold(body: child),
+    );
+
+void _setViewport(WidgetTester tester, Size size) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+}
+
+void main() {
+  testWidgets('premium dashboard remains usable at 320px', (tester) async {
+    _setViewport(tester, const Size(320, 760));
+    final balances =
+        LedgerBalances(const [_activeCustomer], [_transactions[0]]);
+
+    await tester.pumpWidget(
+      _host(
+        DashboardPage(
+          ownerName: 'Arnish',
+          businessName: 'WholesaleMate Trading',
+          customers: const [_activeCustomer],
+          transactions: [_transactions[0]],
+          balances: balances,
+          onAddCustomer: () {},
+          onAddTransaction: (_) {},
+          onOpenLedger: (_) {},
+          onOpenSection: (_) {},
+          onOpenCalculator: () {},
+        ),
+        textScale: 2,
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Good '), findsOneWidget);
+    expect(find.text('LIVE SNAPSHOT'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('inactive customer card does not overflow at 360px',
+      (tester) async {
+    _setViewport(tester, const Size(360, 760));
+    final search = TextEditingController();
+    addTearDown(search.dispose);
+    final balances = LedgerBalances(
+      const [_activeCustomer, _inactiveCustomer],
+      _transactions,
+    );
+
+    await tester.pumpWidget(
+      _host(
+        CustomersPage(
+          customers: const [_activeCustomer, _inactiveCustomer],
+          balances: balances,
+          searchController: search,
+          onOpenLedger: (_) {},
+          onEdit: (_) {},
+          onSetActive: (_, __) {},
+          onAdd: () {},
+        ),
+        textScale: 1.3,
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Inactive'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dues can include archived balances without narrow overflow',
+      (tester) async {
+    _setViewport(tester, const Size(360, 800));
+    final balances = LedgerBalances(
+      const [_activeCustomer, _inactiveCustomer],
+      _transactions,
+    );
+
+    await tester.pumpWidget(
+      _host(
+        DuesPage(
+          customers: const [_activeCustomer, _inactiveCustomer],
+          balances: balances,
+          onOpenLedger: (_) {},
+          onReminder: (_, __) {},
+          onCall: (_) {},
+          onCollect: (_) {},
+        ),
+        mode: ThemeMode.dark,
+        textScale: 1.3,
+      ),
+    );
+
+    await tester.tap(find.text('Include inactive (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inactive'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('transaction form remains usable at 320px and 2x text',
+      (tester) async {
+    _setViewport(tester, const Size(320, 700));
+
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => Center(
+            child: FilledButton(
+              onPressed: () => showDialog<LedgerTransaction>(
+                context: context,
+                builder: (_) => const TransactionFormDialog(
+                  customers: [_activeCustomer],
+                  initialType: TransactionType.sell,
+                  initialCustomer: _activeCustomer,
+                ),
+              ),
+              child: const Text('Open form'),
+            ),
+          ),
+        ),
+        textScale: 2,
+      ),
+    );
+
+    await tester.tap(find.text('Open form'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record a sale'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('customer ledger remains usable at 320px and 2x text',
+      (tester) async {
+    _setViewport(tester, const Size(320, 760));
+
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => Center(
+            child: FilledButton(
+              onPressed: () => showDialog<LedgerAction>(
+                context: context,
+                builder: (_) => LedgerDialog(
+                  customer: _activeCustomer,
+                  transactions: [_transactions.first],
+                  balance: _transactions.first.amount,
+                  onCall: () {},
+                  onWhatsApp: () {},
+                ),
+              ),
+              child: const Text('Open ledger'),
+            ),
+          ),
+        ),
+        mode: ThemeMode.dark,
+        textScale: 2,
+      ),
+    );
+
+    await tester.tap(find.text('Open ledger'));
+    await tester.pumpAndSettle();
+    expect(find.text(_activeCustomer.shopName), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+}
