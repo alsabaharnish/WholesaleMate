@@ -158,24 +158,22 @@ void main() {
   });
 
   group('WhatsApp reminder message', () {
-    // Mirrors the composition in _sendReminder so the wording and the shop
-    // sign-off stay locked down.
-    String compose(String ownerName, double due, String signature) {
-      final closing =
-          signature.isEmpty ? 'Dhonnobad.' : 'Dhonnobad,\n\n$signature';
-      return 'Assalamualaikum $ownerName bhai,\n\n'
-          'Apnar kache amar ${formatMoney(due)} taka pawna ache. '
-          'Doya kore payment korar bebostha korben.\n\n$closing';
-    }
-
     test('signs off with the business name after a blank line', () {
-      final message = compose('Ali Akbar Khan', 10940, 'Sobuj Store');
+      final message = composeDueReminder(
+        ownerName: 'Ali Akbar Khan',
+        due: 10940,
+        businessName: 'Sobuj Store',
+      );
       expect(message, endsWith('Dhonnobad,\n\nSobuj Store'));
       expect(message, contains('৳10,940 taka pawna ache'));
     });
 
     test('closes cleanly when the shop name is not loaded yet', () {
-      final message = compose('Ali Akbar Khan', 500, '');
+      final message = composeDueReminder(
+        ownerName: 'Ali Akbar Khan',
+        due: 500,
+        businessName: '',
+      );
       expect(message, endsWith('Dhonnobad.'));
       expect(message, isNot(contains('Dhonnobad,')));
     });

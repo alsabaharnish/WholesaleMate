@@ -18,7 +18,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
   bool _busy = false;
-  bool _obscure = true;
+  bool _obscurePassword = true;
+  bool _obscureConfirmation = true;
   String? _error;
 
   @override
@@ -101,230 +102,450 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 64,
+        title: const Text(
+          'Complete wholesaler invitation',
+          maxLines: 2,
+        ),
+      ),
+      body: _RegistrationBackdrop(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final roomy = constraints.maxWidth >= 600;
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: roomy ? 28 : 16,
+                  vertical: roomy ? 36 : 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: _buildRegistrationCard(context, roomy),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRegistrationCard(BuildContext context, bool roomy) {
     final palette = context.palette;
     final strength = _strength(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Complete wholesaler invitation'),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 470),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: palette.brand.withValues(alpha: 0.12),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.mark_email_read_outlined,
-                            size: 30,
-                            color: palette.brand,
-                          ),
-                        ),
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(roomy ? 36 : 24),
+        child: AutofillGroup(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: _InvitationGlyph()),
+                const SizedBox(height: 18),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.brand.withValues(alpha: 0.09),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: palette.brand.withValues(alpha: 0.15),
                       ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Create your wholesaler login',
-                        textAlign: TextAlign.center,
-                        style: context.texts.headlineSmall,
+                    ),
+                    child: Text(
+                      'INVITATION-ONLY ACCESS',
+                      textAlign: TextAlign.center,
+                      style: context.texts.labelSmall?.copyWith(
+                        color: palette.brand,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Use the exact email address the system controller '
-                        'invited. You choose your own password — nobody else '
-                        'can see it.',
-                        textAlign: TextAlign.center,
-                        style: context.texts.bodySmall
-                            ?.copyWith(color: palette.subtle, height: 1.5),
-                      ),
-                      const SizedBox(height: 26),
-                      TextFormField(
-                        controller: _email,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        enabled: !_busy,
-                        autofillHints: const [AutofillHints.username],
-                        decoration: const InputDecoration(
-                          labelText: 'Invited email',
-                          prefixIcon: Icon(Icons.mail_outline, size: 19),
-                        ),
-                        validator: (value) {
-                          final email = value?.trim() ?? '';
-                          if (email.isEmpty) return 'Enter your invited email.';
-                          if (!email.contains('@') || email.contains('/')) {
-                            return 'Enter a valid email address.';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _password,
-                        obscureText: _obscure,
-                        textInputAction: TextInputAction.next,
-                        enabled: !_busy,
-                        autofillHints: const [AutofillHints.newPassword],
-                        decoration: InputDecoration(
-                          labelText: 'Create password',
-                          prefixIcon: const Icon(Icons.key_outlined, size: 19),
-                          suffixIcon: IconButton(
-                            onPressed: () =>
-                                setState(() => _obscure = !_obscure),
-                            tooltip:
-                                _obscure ? 'Show password' : 'Hide password',
-                            icon: Icon(
-                              _obscure
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              size: 19,
-                            ),
-                          ),
-                        ),
-                        validator: (value) => value == null || value.length < 8
-                            ? 'Use at least 8 characters.'
-                            : null,
-                      ),
-                      if (_password.text.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(3),
-                                child: LinearProgressIndicator(
-                                  value: strength.value,
-                                  minHeight: 4,
-                                  backgroundColor: palette.hairline,
-                                  valueColor:
-                                      AlwaysStoppedAnimation(strength.color),
-                                ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Create your wholesaler login',
+                    textAlign: TextAlign.center,
+                    style: context.texts.headlineSmall,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Use the exact email address the system controller invited. '
+                  'You choose your own password — nobody else can see it.',
+                  textAlign: TextAlign.center,
+                  style: context.texts.bodySmall?.copyWith(
+                    color: palette.subtle,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                TextFormField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  enabled: !_busy,
+                  autofillHints: const [
+                    AutofillHints.username,
+                    AutofillHints.email,
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'Invited email',
+                    prefixIcon: Icon(Icons.mail_outline, size: 19),
+                  ),
+                  validator: (value) {
+                    final email = value?.trim() ?? '';
+                    if (email.isEmpty) return 'Enter your invited email.';
+                    if (!email.contains('@') || email.contains('/')) {
+                      return 'Enter a valid email address.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _password,
+                  obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.next,
+                  enabled: !_busy,
+                  autofillHints: const [AutofillHints.newPassword],
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                    labelText: 'Create password',
+                    prefixIcon: const Icon(Icons.key_outlined, size: 19),
+                    suffixIcon: IconButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(
+                                () => _obscurePassword = !_obscurePassword,
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              strength.label,
-                              style: TextStyle(
-                                color: strength.color,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _confirmPassword,
-                        obscureText: _obscure,
-                        enabled: !_busy,
-                        onFieldSubmitted: (_) => _submit(),
-                        decoration: const InputDecoration(
-                          labelText: 'Confirm password',
-                          prefixIcon: Icon(Icons.lock_outline, size: 19),
-                        ),
-                        validator: (value) => value != _password.text
-                            ? 'Passwords do not match.'
-                            : null,
+                      tooltip:
+                          _obscurePassword ? 'Show password' : 'Hide password',
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 19,
                       ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            color: palette.sellContainer,
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: palette.sell.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.error_outline,
-                                size: 18,
-                                color: palette.sell,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _error!,
-                                  style: TextStyle(
-                                    color: palette.sell,
-                                    fontSize: 13,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _submit,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(50),
-                        ),
-                        icon: _busy
-                            ? SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: context.colors.onPrimary,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.person_add_alt_1_outlined,
-                                size: 18,
-                              ),
-                        label: Text(
-                          _busy ? 'Creating account…' : 'Create account',
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                  ),
+                  validator: (value) => value == null || value.length < 8
+                      ? 'Use at least 8 characters.'
+                      : null,
+                ),
+                if (_password.text.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Semantics(
+                    liveRegion: true,
+                    label: 'Password strength: ${strength.label}',
+                    child: ExcludeSemantics(
+                      child: Row(
                         children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 15,
-                            color: palette.subtle,
-                          ),
-                          const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              'After registration the controller must activate '
-                              'your account before business data opens.',
-                              style: context.texts.bodySmall?.copyWith(
-                                color: palette.subtle,
-                                fontSize: 11.5,
-                                height: 1.5,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: strength.value,
+                                minHeight: 5,
+                                backgroundColor: palette.hairline,
+                                valueColor: AlwaysStoppedAnimation(
+                                  strength.color,
+                                ),
                               ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            strength.label,
+                            style: TextStyle(
+                              color: strength.color,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ],
                       ),
-                    ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _confirmPassword,
+                  obscureText: _obscureConfirmation,
+                  enabled: !_busy,
+                  autofillHints: const [AutofillHints.newPassword],
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    labelText: 'Confirm password',
+                    prefixIcon: const Icon(Icons.lock_outline, size: 19),
+                    suffixIcon: IconButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(
+                                () => _obscureConfirmation =
+                                    !_obscureConfirmation,
+                              ),
+                      tooltip: _obscureConfirmation
+                          ? 'Show confirmation password'
+                          : 'Hide confirmation password',
+                      icon: Icon(
+                        _obscureConfirmation
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 19,
+                      ),
+                    ),
+                  ),
+                  validator: (value) => value != _password.text
+                      ? 'Passwords do not match.'
+                      : null,
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  _RegistrationErrorBanner(message: _error!),
+                ],
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _submit,
+                  icon: _busy
+                      ? Semantics(
+                          liveRegion: true,
+                          label: 'Creating account. Please wait.',
+                          child: ExcludeSemantics(
+                            child: SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: context.colors.onPrimary,
+                              ),
+                            ),
+                          ),
+                        )
+                      : const Icon(
+                          Icons.person_add_alt_1_outlined,
+                          size: 18,
+                        ),
+                  label: Text(
+                    _busy ? 'Creating account…' : 'Create account',
                   ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                const _ActivationNote(),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _RegistrationBackdrop extends StatelessWidget {
+  const _RegistrationBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tintedCanvas = Color.alphaBlend(
+      palette.brand.withValues(alpha: dark ? 0.075 : 0.04),
+      palette.canvas,
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tintedCanvas, palette.canvas],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: ExcludeSemantics(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    top: -180,
+                    right: -120,
+                    child: _RegistrationOrb(
+                      size: 390,
+                      color: palette.brand,
+                      opacity: dark ? 0.13 : 0.085,
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -220,
+                    left: -150,
+                    child: _RegistrationOrb(
+                      size: 430,
+                      color: palette.payment,
+                      opacity: dark ? 0.08 : 0.05,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SafeArea(top: false, child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class _RegistrationOrb extends StatelessWidget {
+  const _RegistrationOrb({
+    required this.size,
+    required this.color,
+    required this.opacity,
+  });
+
+  final double size;
+  final Color color;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              color.withValues(alpha: opacity),
+              color.withValues(alpha: 0),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InvitationGlyph extends StatelessWidget {
+  const _InvitationGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: palette.brand.withValues(alpha: 0.11),
+        shape: BoxShape.circle,
+        border: Border.all(color: palette.brand.withValues(alpha: 0.16)),
+      ),
+      child: Icon(
+        Icons.mark_email_read_outlined,
+        size: 29,
+        color: palette.brand,
+      ),
+    );
+  }
+}
+
+class _RegistrationErrorBanner extends StatelessWidget {
+  const _RegistrationErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Registration error: $message',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: palette.sellContainer,
+            borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+            border: Border.all(color: palette.sell.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline, size: 19, color: palette.sell),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: TextStyle(
+                    color: palette.sell,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivationNote extends StatelessWidget {
+  const _ActivationNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.brand.withValues(alpha: 0.065),
+        borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+        border: Border.all(color: palette.brand.withValues(alpha: 0.12)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.info_outline,
+              size: 17,
+              color: palette.brand,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'After registration the controller must activate your account '
+              'before business data opens.',
+              style: context.texts.bodySmall?.copyWith(
+                color: palette.subtle,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

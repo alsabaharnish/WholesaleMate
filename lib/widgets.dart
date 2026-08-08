@@ -18,7 +18,7 @@ void showAppMessage(
   final palette = context.palette;
   final (Color background, IconData icon) = switch (tone) {
     MessageTone.success => (palette.payment, Icons.check_circle_outline),
-    MessageTone.danger => (palette.sell, Icons.error_outline),
+    MessageTone.danger => (context.colors.error, Icons.error_outline),
     MessageTone.neutral => (palette.navSurface, Icons.info_outline),
   };
   final foreground = onAccent(background);
@@ -63,27 +63,136 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 16,
-      runSpacing: 12,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final palette = context.palette;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 620;
+        final heading = Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(title, style: context.texts.headlineSmall),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              style: context.texts.bodyMedium
-                  ?.copyWith(color: context.palette.subtle),
+            Container(
+              width: 4,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [palette.brand, palette.brandSolid],
+                ),
+                borderRadius: BorderRadius.circular(99),
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.brand.withValues(alpha: 0.24),
+                    blurRadius: 10,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 13),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: compact
+                        ? context.texts.headlineSmall
+                        : context.texts.headlineMedium?.copyWith(fontSize: 27),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodyMedium?.copyWith(
+                      color: palette.subtle,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
+        );
+
+        if (actions.isEmpty) return heading;
+        final actionRow = Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: actions,
+        );
+        if (compact) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [heading, const SizedBox(height: 16), actionRow],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: heading),
+            const SizedBox(width: 20),
+            actionRow,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Consistent section heading for information cards and long lists.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.trailing,
+    super.key,
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: palette.brand.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, size: 18, color: palette.brand),
+          ),
+          const SizedBox(width: 11),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: context.texts.titleMedium),
+              if (subtitle != null) ...[
+                const SizedBox(height: 1),
+                Text(
+                  subtitle!,
+                  style: context.texts.bodySmall?.copyWith(
+                    color: palette.subtle,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-        if (actions.isNotEmpty)
-          Wrap(spacing: 10, runSpacing: 10, children: actions),
+        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
       ],
     );
   }
@@ -119,11 +228,18 @@ class _AppSearchFieldState extends State<AppSearchField> {
   void initState() {
     super.initState();
     _hasText = _controller.text.isNotEmpty;
+    _controller.addListener(_syncTextState);
+  }
+
+  void _syncTextState() {
+    final hasText = _controller.text.isNotEmpty;
+    if (mounted && hasText != _hasText) setState(() => _hasText = hasText);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _controller.removeListener(_syncTextState);
     if (widget.controller == null) _controller.dispose();
     super.dispose();
   }
@@ -187,17 +303,34 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              width: 76,
+              height: 76,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: palette.canvas,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    palette.brand.withValues(alpha: 0.14),
+                    palette.brand.withValues(alpha: 0.04),
+                  ],
+                ),
                 shape: BoxShape.circle,
-                border: Border.all(color: palette.hairline),
+                border: Border.all(
+                  color: palette.brand.withValues(alpha: 0.16),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.brand.withValues(alpha: 0.09),
+                    blurRadius: 24,
+                  ),
+                ],
               ),
-              child: Icon(icon, size: 32, color: palette.subtle),
+              child: Icon(icon, size: 32, color: palette.brand),
             ),
-            const SizedBox(height: 18),
-            Text(title, style: context.texts.titleMedium),
-            const SizedBox(height: 6),
+            const SizedBox(height: 20),
+            Text(title, style: context.texts.titleLarge),
+            const SizedBox(height: 7),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
               child: Text(
@@ -237,12 +370,13 @@ class ErrorStateView extends StatelessWidget {
             ? 'No connection to Firebase'
             : 'Could not load business data';
     final message = isPermission
-        ? 'Firestore rejected the request. Make sure the account is active and '
-            'that firestore.rules has been deployed for this project.'
+        ? 'Your account cannot open this information right now. Sign in again '
+            'or ask your controller to check the account access.'
         : isOffline
             ? 'Check the internet connection. The ledger reloads automatically '
                 'once the connection returns.'
-            : text;
+            : 'The business data could not be loaded. Please try again. If the '
+                'problem continues, contact support.';
 
     return Center(
       child: SingleChildScrollView(
@@ -255,13 +389,13 @@ class ErrorStateView extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: palette.sellContainer,
+                  color: context.colors.errorContainer,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   isOffline ? Icons.wifi_off_outlined : Icons.report_outlined,
                   size: 32,
-                  color: palette.sell,
+                  color: context.colors.error,
                 ),
               ),
               const SizedBox(height: 18),
@@ -296,7 +430,8 @@ class ErrorStateView extends StatelessWidget {
 /// Shimmer-free skeleton placeholder shown while the first snapshot loads.
 /// It keeps the page layout stable instead of flashing a bare spinner.
 class LoadingListSkeleton extends StatelessWidget {
-  const LoadingListSkeleton({this.itemCount = 5, this.showTiles = true, super.key});
+  const LoadingListSkeleton(
+      {this.itemCount = 5, this.showTiles = true, super.key});
 
   final int itemCount;
   final bool showTiles;
@@ -304,7 +439,8 @@ class LoadingListSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    Widget block(double height, {double? width, double radius = 10}) => Container(
+    Widget block(double height, {double? width, double radius = 10}) =>
+        Container(
           height: height,
           width: width,
           decoration: BoxDecoration(
@@ -358,7 +494,7 @@ class LoadingListSkeleton extends StatelessWidget {
 }
 
 /// Headline number card used on both dashboards.
-class StatCard extends StatelessWidget {
+class StatCard extends StatefulWidget {
   const StatCard({
     required this.label,
     required this.value,
@@ -377,65 +513,114 @@ class StatCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  State<StatCard> createState() => _StatCardState();
+}
+
+class _StatCardState extends State<StatCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Icon(icon, size: 19, color: color),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: context.texts.bodySmall
-                          ?.copyWith(color: palette.subtle),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (onTap != null)
-                    Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: palette.subtle,
-                    ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedScale(
+        scale: _hovered && widget.onTap != null ? 1.012 : 1,
+        duration: AppTheme.motionFast,
+        curve: Curves.easeOutCubic,
+        child: Card(
+          elevation: _hovered && widget.onTap != null ? 3 : null,
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  widget.color.withValues(alpha: 0.065),
+                  Colors.transparent,
+                  Colors.transparent,
                 ],
               ),
-              const SizedBox(height: 14),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style: context.texts.headlineSmall?.copyWith(fontSize: 24),
+            ),
+            child: InkWell(
+              onTap: widget.onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: widget.color.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: widget.color.withValues(alpha: 0.08),
+                            ),
+                          ),
+                          child: Icon(
+                            widget.icon,
+                            size: 19,
+                            color: widget.color,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            widget.label,
+                            style: context.texts.bodySmall?.copyWith(
+                              color: palette.subtle,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (widget.onTap != null)
+                          AnimatedSlide(
+                            offset:
+                                _hovered ? const Offset(0.12, 0) : Offset.zero,
+                            duration: AppTheme.motionFast,
+                            child: Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 17,
+                              color: palette.subtle,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        widget.value,
+                        style: context.texts.headlineSmall?.copyWith(
+                          fontSize: 25,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    if (widget.helper != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        widget.helper!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.bodySmall?.copyWith(
+                          color: palette.subtle,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (helper != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  helper!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.texts.bodySmall
-                      ?.copyWith(color: palette.subtle, fontSize: 11.5),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -465,6 +650,7 @@ class StatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.12)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -509,8 +695,7 @@ class AdaptiveCardGrid extends StatelessWidget {
         final maxWidth = constraints.maxWidth;
         final columns =
             (maxWidth / minItemWidth).floor().clamp(1, children.length);
-        final itemWidth =
-            (maxWidth - (columns - 1) * spacing) / columns;
+        final itemWidth = (maxWidth - (columns - 1) * spacing) / columns;
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
@@ -536,8 +721,31 @@ Future<bool> confirmAction(
   final result = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(title),
-      content: Text(message, style: const TextStyle(height: 1.5)),
+      icon: Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: destructive
+              ? dialogContext.colors.errorContainer
+              : dialogContext.colors.primaryContainer,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          destructive ? Icons.warning_amber_rounded : Icons.help_outline,
+          color: destructive
+              ? dialogContext.colors.error
+              : dialogContext.colors.primary,
+        ),
+      ),
+      title: Text(title, textAlign: TextAlign.center),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(height: 1.5),
+        ),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),

@@ -224,5 +224,28 @@ void main() {
       final items = [first, second]..sort(LedgerTransaction.byNewest);
       expect(items.first.id, 'second');
     });
+
+    test('puts legacy entries without a write timestamp last', () {
+      final timestamped = LedgerTransaction(
+        id: 'timestamped',
+        customerId: 'c1',
+        type: TransactionType.sell,
+        description: 'Timestamped',
+        amount: 100,
+        date: DateTime(2026, 8, 1),
+        createdAt: DateTime(2026, 8, 1, 9),
+      );
+      final legacy = LedgerTransaction(
+        id: 'legacy',
+        customerId: 'c1',
+        type: TransactionType.sell,
+        description: 'Legacy',
+        amount: 100,
+        date: DateTime(2026, 8, 1),
+      );
+
+      final items = [legacy, timestamped]..sort(LedgerTransaction.byNewest);
+      expect(items.map((item) => item.id), ['timestamped', 'legacy']);
+    });
   });
 }

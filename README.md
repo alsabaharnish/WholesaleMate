@@ -3,7 +3,9 @@
 WholesaleMate is a Flutter and Firebase wholesale ledger with two separated roles:
 
 - **System controller**: operates the software service, invites wholesalers, edits profiles, approves or suspends access, monitors usage and sends password-reset emails.
-- **Wholesaler**: manages only their own retailer customers, sales, payments, ledgers and dues.
+- **Wholesaler**: manages only their own retailer customers, editable sales and
+  payments, ledgers, dues, inactive customer records and an in-app accounting
+  calculator.
 
 This edition is designed for the Firebase **Spark plan** and does not use Cloud Functions.
 
@@ -48,6 +50,9 @@ customers
 transactions
 ```
 
-`customers.ownerId` and `transactions.ownerId` identify the owning wholesaler. Firestore rules enforce tenant isolation and controller-only administration.
+`customers.ownerId` and `transactions.ownerId` identify the owning wholesaler.
+Customer status defaults to active for older records. Transaction edits keep
+the original owner and creation time immutable. Firestore rules enforce tenant
+isolation and controller-only administration.
 
 Read `FREE_SPARK_SETUP.md` for the exact setup order.

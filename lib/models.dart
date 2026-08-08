@@ -175,6 +175,7 @@ class Customer {
     this.whatsappNumber = '',
     this.openingBalance = 0,
     this.notes = '',
+    this.active = true,
     this.createdAt,
     this.updatedAt,
   });
@@ -190,8 +191,11 @@ class Customer {
   final String whatsappNumber;
   final double openingBalance;
   final String notes;
+  final bool active;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  bool get isActive => active;
 
   /// Case-insensitive match used by the customer and due search fields.
   /// [query] is expected to be trimmed and lower-cased by the caller.
@@ -224,8 +228,20 @@ class Customer {
 
   factory Customer.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? <String, dynamic>{};
+    return Customer.fromMap(id: doc.id, data: data);
+  }
+
+  /// Creates a customer from stored data without requiring a document object.
+  ///
+  /// Customers created before account statuses were introduced have no
+  /// `active` field. Treating a missing value as active keeps those existing
+  /// stores visible and usable until the wholesaler explicitly deactivates one.
+  factory Customer.fromMap({
+    required String id,
+    required Map<String, dynamic> data,
+  }) {
     return Customer(
-      id: doc.id,
+      id: id,
       ownerId: data['ownerId'] as String? ?? '',
       shopName: data['shopName'] as String? ?? '',
       ownerName: data['ownerName'] as String? ?? '',
@@ -236,6 +252,7 @@ class Customer {
       whatsappNumber: data['whatsappNumber'] as String? ?? '',
       openingBalance: (data['openingBalance'] as num?)?.toDouble() ?? 0,
       notes: data['notes'] as String? ?? '',
+      active: data['active'] as bool? ?? true,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
     );
@@ -252,6 +269,7 @@ class Customer {
         'whatsappNumber': whatsappNumber.trim(),
         'openingBalance': openingBalance,
         'notes': notes.trim(),
+        'active': active,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
@@ -266,6 +284,7 @@ class Customer {
         'whatsappNumber': whatsappNumber.trim(),
         'openingBalance': openingBalance,
         'notes': notes.trim(),
+        'active': active,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -281,6 +300,7 @@ class Customer {
     String? whatsappNumber,
     double? openingBalance,
     String? notes,
+    bool? active,
   }) =>
       Customer(
         id: id ?? this.id,
@@ -294,6 +314,7 @@ class Customer {
         whatsappNumber: whatsappNumber ?? this.whatsappNumber,
         openingBalance: openingBalance ?? this.openingBalance,
         notes: notes ?? this.notes,
+        active: active ?? this.active,
         createdAt: createdAt,
         updatedAt: updatedAt,
       );
@@ -310,6 +331,7 @@ class LedgerTransaction {
     this.ownerId = '',
     this.paymentMethod = '',
     this.createdAt,
+    this.updatedAt,
   });
 
   final String id;
@@ -321,6 +343,7 @@ class LedgerTransaction {
   final DateTime date;
   final String paymentMethod;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   bool get isSell => type == TransactionType.sell;
 
@@ -334,18 +357,28 @@ class LedgerTransaction {
     if (byDate != 0) return byDate;
     final aCreated = a.createdAt;
     final bCreated = b.createdAt;
-    if (aCreated == null && bCreated == null) return 0;
-    if (aCreated == null) return -1;
-    if (bCreated == null) return 1;
-    return bCreated.compareTo(aCreated);
+    if (aCreated == null && bCreated == null) {
+      return b.id.compareTo(a.id);
+    }
+    if (aCreated == null) return 1;
+    if (bCreated == null) return -1;
+    final byCreated = bCreated.compareTo(aCreated);
+    return byCreated != 0 ? byCreated : b.id.compareTo(a.id);
   }
 
   factory LedgerTransaction.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
+    return LedgerTransaction.fromMap(id: doc.id, data: data);
+  }
+
+  factory LedgerTransaction.fromMap({
+    required String id,
+    required Map<String, dynamic> data,
+  }) {
     return LedgerTransaction(
-      id: doc.id,
+      id: id,
       ownerId: data['ownerId'] as String? ?? '',
       customerId: data['customerId'] as String? ?? '',
       type: data['type'] == 'payment'
@@ -356,6 +389,7 @@ class LedgerTransaction {
       date: (data['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
       paymentMethod: data['paymentMethod'] as String? ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -368,7 +402,44 @@ class LedgerTransaction {
         'date': Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
         'paymentMethod': paymentMethod.trim(),
         'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
       };
+
+  /// Fields that may be changed after an entry is created.
+  ///
+  /// The document id, owner and creation timestamp are deliberately omitted so
+  /// an edit cannot move an entry to another business or rewrite its origin.
+  Map<String, dynamic> toUpdateMap() => {
+        'customerId': customerId,
+        'type': type.name,
+        'description': description.trim(),
+        'amount': amount,
+        'date': Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
+        'paymentMethod': paymentMethod.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+  /// Copies editable entry data while preserving immutable document metadata.
+  LedgerTransaction copyWith({
+    String? customerId,
+    TransactionType? type,
+    String? description,
+    double? amount,
+    DateTime? date,
+    String? paymentMethod,
+  }) =>
+      LedgerTransaction(
+        id: id,
+        ownerId: ownerId,
+        customerId: customerId ?? this.customerId,
+        type: type ?? this.type,
+        description: description ?? this.description,
+        amount: amount ?? this.amount,
+        date: date ?? this.date,
+        paymentMethod: paymentMethod ?? this.paymentMethod,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
 }
 
 /// The signed ledger balance. Positive means the customer owes money,
@@ -385,7 +456,8 @@ double customerBalance(
 
 /// The outstanding due shown in the UI. Advance payments never render as a
 /// negative due; use [customerBalance] when the credit itself matters.
-double customerDue(Customer customer, Iterable<LedgerTransaction> transactions) {
+double customerDue(
+    Customer customer, Iterable<LedgerTransaction> transactions) {
   final balance = customerBalance(customer, transactions);
   return balance < 0 ? 0 : balance;
 }
@@ -458,4 +530,29 @@ class LedgerBalances {
   /// Highest due first.
   int compareByDueDescending(Customer a, Customer b) =>
       dueOf(b.id).compareTo(dueOf(a.id));
+}
+
+/// A consistent dashboard-only view that excludes inactive customers and all
+/// ledger entries linked to them. Keeping this filtering in one model helper
+/// prevents counts, recent activity and financial totals from drifting apart.
+class ActiveLedgerView {
+  factory ActiveLedgerView(
+    Iterable<Customer> customers,
+    Iterable<LedgerTransaction> transactions,
+  ) {
+    final activeCustomers =
+        customers.where((customer) => customer.isActive).toList();
+    final activeIds = {for (final customer in activeCustomers) customer.id};
+    final activeTransactions = transactions
+        .where((transaction) => activeIds.contains(transaction.customerId))
+        .toList();
+    return ActiveLedgerView._(activeCustomers, activeTransactions);
+  }
+
+  ActiveLedgerView._(this.customers, this.transactions)
+      : balances = LedgerBalances(customers, transactions);
+
+  final List<Customer> customers;
+  final List<LedgerTransaction> transactions;
+  final LedgerBalances balances;
 }

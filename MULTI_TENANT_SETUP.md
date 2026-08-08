@@ -144,5 +144,7 @@ Or commit and push the changes if your GitHub Firebase Hosting workflow is alrea
 - Only callable Cloud Functions using the Firebase Admin SDK can create and manage wholesaler accounts.
 - A wholesaler can query only documents owned by their UID.
 - `ownerId` cannot be changed through a normal customer edit.
-- Transactions remain immutable from the Flutter client.
+- A wholesaler can edit only their own transactions. The transaction owner and
+  original creation timestamp remain immutable, and the linked customer must
+  belong to the same wholesaler.
 - Suspending a wholesaler immediately blocks Firestore data access even if their Firebase login session still exists.

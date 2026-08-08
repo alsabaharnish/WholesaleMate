@@ -112,7 +112,8 @@ class InvitationRegistrationService {
         case 'invalid-email':
           throw const RegistrationFailure('Enter a valid email address.');
         default:
-          throw RegistrationFailure(error.message ?? 'Could not create account.');
+          throw RegistrationFailure(
+              error.message ?? 'Could not create account.');
       }
     }
 
@@ -122,7 +123,8 @@ class InvitationRegistrationService {
     }
 
     try {
-      final inviteRef = _firestore.collection('wholesalerInvites').doc(normalizedEmail);
+      final inviteRef =
+          _firestore.collection('wholesalerInvites').doc(normalizedEmail);
       final inviteSnapshot = await inviteRef.get();
       if (!inviteSnapshot.exists) {
         throw const RegistrationFailure(
@@ -215,10 +217,10 @@ class FirestoreService {
       .map((snapshot) => snapshot.docs.map(Customer.fromDocument).toList());
 
   Stream<List<LedgerTransaction>> watchTransactions() => _transactions
-      .where('ownerId', isEqualTo: ownerId)
-      .orderBy('createdAt', descending: true)
-      .snapshots()
-      .map((snapshot) {
+          .where('ownerId', isEqualTo: ownerId)
+          .orderBy('createdAt', descending: true)
+          .snapshots()
+          .map((snapshot) {
         final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
           ..sort(LedgerTransaction.byNewest);
         return items;
@@ -232,8 +234,33 @@ class FirestoreService {
     await _customers.doc(customer.id).update(customer.toUpdateMap());
   }
 
+  Future<void> setCustomerActive(Customer customer, bool active) async {
+    if (customer.id.trim().isEmpty) {
+      throw ArgumentError.value(
+        customer.id,
+        'customer.id',
+        'Customer id must not be empty.',
+      );
+    }
+    await _customers.doc(customer.id).update({
+      'active': active,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Future<void> createTransaction(LedgerTransaction transaction) async {
     await _transactions.add(transaction.toCreateMap(ownerId: ownerId));
+  }
+
+  Future<void> updateTransaction(LedgerTransaction transaction) async {
+    if (transaction.id.trim().isEmpty) {
+      throw ArgumentError.value(
+        transaction.id,
+        'transaction.id',
+        'Transaction id must not be empty.',
+      );
+    }
+    await _transactions.doc(transaction.id).update(transaction.toUpdateMap());
   }
 }
 
@@ -254,8 +281,7 @@ class SystemControllerService {
       .orderBy('createdAt', descending: true)
       .snapshots()
       .map(
-        (snapshot) =>
-            snapshot.docs.map(BusinessAccount.fromDocument).toList(),
+        (snapshot) => snapshot.docs.map(BusinessAccount.fromDocument).toList(),
       );
 
   Stream<List<WholesalerInvite>> watchInvites() => _firestore
@@ -263,8 +289,7 @@ class SystemControllerService {
       .orderBy('createdAt', descending: true)
       .snapshots()
       .map(
-        (snapshot) =>
-            snapshot.docs.map(WholesalerInvite.fromDocument).toList(),
+        (snapshot) => snapshot.docs.map(WholesalerInvite.fromDocument).toList(),
       );
 
   Stream<List<Customer>> watchAllCustomers() => _firestore
@@ -274,10 +299,10 @@ class SystemControllerService {
       .map((snapshot) => snapshot.docs.map(Customer.fromDocument).toList());
 
   Stream<List<LedgerTransaction>> watchAllTransactions() => _firestore
-      .collection('transactions')
-      .orderBy('createdAt', descending: true)
-      .snapshots()
-      .map((snapshot) {
+          .collection('transactions')
+          .orderBy('createdAt', descending: true)
+          .snapshots()
+          .map((snapshot) {
         final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
           ..sort(LedgerTransaction.byNewest);
         return items;
@@ -290,53 +315,83 @@ class SystemControllerService {
     required String phone,
   }) async {
     final normalizedEmail = _normalizeEmail(email);
+    final normalizedBusiness = businessName.trim();
+    final normalizedOwner = ownerName.trim();
+    final normalizedPhone = phone.trim();
     if (!normalizedEmail.contains('@') || normalizedEmail.contains('/')) {
       throw const ControllerFailure('Enter a valid email without a slash.');
+    }
+    if (normalizedEmail.length > 254) {
+      throw const ControllerFailure('The email address is too long.');
+    }
+    if (normalizedBusiness.isEmpty || normalizedBusiness.length > 160) {
+      throw const ControllerFailure(
+        'Business name must be between 1 and 160 characters.',
+      );
+    }
+    if (normalizedOwner.isEmpty || normalizedOwner.length > 120) {
+      throw const ControllerFailure(
+        'Owner name must be between 1 and 120 characters.',
+      );
+    }
+    if (normalizedPhone.length < 7 || normalizedPhone.length > 32) {
+      throw const ControllerFailure(
+        'Phone number must be between 7 and 32 characters.',
+      );
     }
     final controllerUid = _auth.currentUser?.uid;
     if (controllerUid == null) {
       throw const ControllerFailure('Controller login is required.');
     }
 
-    final inviteRef =
-        _firestore.collection('wholesalerInvites').doc(normalizedEmail);
-    final existingInvite = await inviteRef.get();
-    if (existingInvite.exists &&
-        (existingInvite.data()?['status'] as String? ?? '') != 'cancelled') {
-      throw const ControllerFailure(
-        'An invitation already exists for this email.',
+    try {
+      final inviteRef =
+          _firestore.collection('wholesalerInvites').doc(normalizedEmail);
+      final existingInvite = await inviteRef.get();
+      if (existingInvite.exists &&
+          (existingInvite.data()?['status'] as String? ?? '') != 'cancelled') {
+        throw const ControllerFailure(
+          'An invitation already exists for this email.',
+        );
+      }
+
+      final existingBusiness = await _firestore
+          .collection('businesses')
+          .where('email', isEqualTo: normalizedEmail)
+          .limit(1)
+          .get();
+      if (existingBusiness.docs.isNotEmpty) {
+        throw const ControllerFailure(
+          'A wholesaler account already exists for this email.',
+        );
+      }
+
+      await inviteRef.set({
+        'businessName': normalizedBusiness,
+        'ownerName': normalizedOwner,
+        'email': normalizedEmail,
+        'phone': normalizedPhone,
+        'status': 'invited',
+        'createdBy': controllerUid,
+        'claimedBy': '',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'registeredAt': null,
+      });
+    } on FirebaseException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not create the wholesaler invitation.',
       );
     }
-
-    final existingBusiness = await _firestore
-        .collection('businesses')
-        .where('email', isEqualTo: normalizedEmail)
-        .limit(1)
-        .get();
-    if (existingBusiness.docs.isNotEmpty) {
-      throw const ControllerFailure(
-        'A wholesaler account already exists for this email.',
-      );
-    }
-
-    await inviteRef.set({
-      'businessName': businessName.trim(),
-      'ownerName': ownerName.trim(),
-      'email': normalizedEmail,
-      'phone': phone.trim(),
-      'status': 'invited',
-      'createdBy': controllerUid,
-      'claimedBy': '',
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-      'registeredAt': null,
-    });
   }
 
   Future<void> cancelInvite(String email) async {
     final normalizedEmail = _normalizeEmail(email);
     try {
-      await _firestore.collection('wholesalerInvites').doc(normalizedEmail).update({
+      await _firestore
+          .collection('wholesalerInvites')
+          .doc(normalizedEmail)
+          .update({
         'status': 'cancelled',
         'updatedAt': FieldValue.serverTimestamp(),
       });
