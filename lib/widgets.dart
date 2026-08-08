@@ -14,6 +14,7 @@ void showAppMessage(
   MessageTone tone = MessageTone.neutral,
   String? actionLabel,
   VoidCallback? onAction,
+  Duration? duration,
 }) {
   final palette = context.palette;
   final (Color background, IconData icon) = switch (tone) {
@@ -27,7 +28,11 @@ void showAppMessage(
     ..showSnackBar(
       SnackBar(
         backgroundColor: background,
-        duration: Duration(seconds: tone == MessageTone.danger ? 6 : 3),
+        // Material 3 makes snack bars with actions persistent by default.
+        // Keep the action available while still respecting our duration.
+        persist: false,
+        duration:
+            duration ?? Duration(seconds: tone == MessageTone.danger ? 6 : 3),
         action: actionLabel == null || onAction == null
             ? null
             : SnackBarAction(
