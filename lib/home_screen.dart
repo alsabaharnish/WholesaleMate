@@ -135,6 +135,34 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  /// Message to show when a write fails.
+  ///
+  /// A [FirebaseException] carries text worth surfacing, such as a security
+  /// rules refusal. Anything else is a defect in the app rather than a refusal
+  /// by the backend, and those used to escape the `on FirebaseException`
+  /// handlers here and fail without a trace, so the detail is appended instead
+  /// of being dropped.
+  String _writeFailureMessage(Object error, String fallback) {
+    if (error is FirebaseException) {
+      final message = error.message?.trim();
+      if (message != null && message.isNotEmpty) return message;
+      return '$fallback (${error.code})';
+    }
+    return '$fallback ($error)';
+  }
+
+  /// Confirms a write, keeping a server commit distinct from one that is still
+  /// queued on this device. Callers must check `mounted` first.
+  void _reportWrite(WriteOutcome outcome, String synced, String pending) {
+    showAppMessage(
+      context,
+      outcome == WriteOutcome.synced ? synced : pending,
+      tone: outcome == WriteOutcome.synced
+          ? MessageTone.success
+          : MessageTone.pending,
+    );
+  }
+
   Future<void> _saveCustomer([Customer? existing]) async {
     final result = await showDialog<Customer>(
       context: context,
@@ -143,27 +171,29 @@ class _HomeScreenState extends State<HomeScreen> {
     if (result == null || !mounted) return;
     try {
       if (existing == null) {
-        await widget.firestoreService.createCustomer(result);
+        final outcome = await widget.firestoreService.createCustomer(result);
         if (!mounted) return;
-        showAppMessage(
-          context,
+        _reportWrite(
+          outcome,
           '${result.shopName} added.',
-          tone: MessageTone.success,
+          '${result.shopName} is saved on this device and will sync when the '
+              'connection is back.',
         );
       } else {
-        await widget.firestoreService.updateCustomer(result);
+        final outcome = await widget.firestoreService.updateCustomer(result);
         if (!mounted) return;
-        showAppMessage(
-          context,
+        _reportWrite(
+          outcome,
           '${result.shopName} updated.',
-          tone: MessageTone.success,
+          '${result.shopName} is updated on this device only and will sync '
+              'when the connection is back.',
         );
       }
-    } on FirebaseException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        error.message ?? 'Could not save the customer.',
+        _writeFailureMessage(error, 'Could not save the customer.'),
         tone: MessageTone.danger,
       );
     }
@@ -197,8 +227,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     _customerStatusWrites.add(customer.id);
     try {
-      await widget.firestoreService.setCustomerActive(customer, active);
+      final outcome =
+          await widget.firestoreService.setCustomerActive(customer, active);
       if (!mounted) return;
+      // Undo is withheld while the first change is unconfirmed, so a second
+      // queued write cannot be stacked on top of it.
+      if (outcome == WriteOutcome.pending) {
+        showAppMessage(
+          context,
+          '${customer.shopName} is changed on this device only and will sync '
+          'when the connection is back.',
+          tone: MessageTone.pending,
+        );
+        return;
+      }
       showAppMessage(
         context,
         active
@@ -209,11 +251,11 @@ class _HomeScreenState extends State<HomeScreen> {
         actionLabel: 'Undo',
         onAction: () => _restoreCustomerStatus(customer, !active),
       );
-    } on FirebaseException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        error.message ?? 'Could not update the customer status.',
+        _writeFailureMessage(error, 'Could not update the customer status.'),
         tone: MessageTone.danger,
       );
     } finally {
@@ -225,19 +267,25 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_customerStatusWrites.contains(customer.id)) return;
     _customerStatusWrites.add(customer.id);
     try {
-      await widget.firestoreService.setCustomerActive(customer, active);
+      final outcome =
+          await widget.firestoreService.setCustomerActive(customer, active);
       if (!mounted) return;
-      showAppMessage(
-        context,
+      _reportWrite(
+        outcome,
         '${customer.shopName} status restored.',
         tone: MessageTone.success,
         duration: const Duration(seconds: 2),
+        '${customer.shopName} status is restored on this device only and will '
+            'sync when the connection is back.',
       );
-    } on FirebaseException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        error.message ?? 'Could not undo the customer status change.',
+        _writeFailureMessage(
+          error,
+          'Could not undo the customer status change.',
+        ),
         tone: MessageTone.danger,
       );
     } finally {
@@ -374,29 +422,33 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     try {
-      if (existing == null) {
-        await widget.firestoreService.createTransaction(result);
-      } else {
-        await widget.firestoreService.updateTransaction(result);
-      }
+      final outcome = existing == null
+          ? await widget.firestoreService.createTransaction(result)
+          : await widget.firestoreService.updateTransaction(result);
       if (!mounted) return;
-      showAppMessage(
-        context,
+      _reportWrite(
+        outcome,
         existing != null
             ? 'Entry updated. All balances have been recalculated.'
             : result.isSell
                 ? 'Sale of ${formatMoney(result.amount)} recorded.'
                 : 'Payment of ${formatMoney(result.amount)} recorded.',
-        tone: MessageTone.success,
+        existing != null
+            ? 'Entry updated on this device only. It will sync to the server '
+                'when the connection is back.'
+            : 'Entry saved on this device only. It will sync to the server '
+                'when the connection is back.',
       );
-    } on FirebaseException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        error.message ??
-            (existing == null
-                ? 'Could not record the transaction.'
-                : 'Could not update the entry.'),
+        _writeFailureMessage(
+          error,
+          existing == null
+              ? 'Could not record the transaction.'
+              : 'Could not update the entry.',
+        ),
         tone: MessageTone.danger,
       );
     }

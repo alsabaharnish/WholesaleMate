@@ -1,7 +1,56 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'models.dart';
+
+/// Whether a write reached the server or is still queued on this device.
+///
+/// Firestore applies every write to its local cache first and only completes
+/// the returned future once the server has committed it. That cache is enabled
+/// by default on Android and iOS (but not on web), so a write made without a
+/// usable connection leaves the future pending indefinitely while listeners
+/// already report the new value. Without this distinction the UI claims a save
+/// that the server never received — or, worse, says nothing at all because the
+/// await never returns.
+enum WriteOutcome {
+  /// The server committed the write. It is visible to every other device.
+  synced,
+
+  /// The write is stored on this device and still queued. Firestore retries it
+  /// on its own, including after a restart, once the connection is back.
+  pending,
+}
+
+/// Waits up to [timeout] for the server to acknowledge [write].
+///
+/// The write is never cancelled: a [WriteOutcome.pending] result means it is
+/// still in Firestore's retry queue and will sync by itself. The error handler
+/// stays attached whether or not the timeout fired, so a late rejection is
+/// always observed rather than surfacing as an unhandled async error.
+Future<WriteOutcome> acknowledgeWrite(
+  Future<void> write, {
+  required Duration timeout,
+}) {
+  final completer = Completer<WriteOutcome>();
+  final timer = Timer(timeout, () {
+    if (!completer.isCompleted) completer.complete(WriteOutcome.pending);
+  });
+  write.then(
+    (_) {
+      timer.cancel();
+      if (!completer.isCompleted) completer.complete(WriteOutcome.synced);
+    },
+    onError: (Object error, StackTrace stackTrace) {
+      timer.cancel();
+      // Already reported as pending? The caller has moved on, but the error
+      // still has to be consumed here so it is not left unhandled.
+      if (!completer.isCompleted) completer.completeError(error, stackTrace);
+    },
+  );
+  return completer.future;
+}
 
 class AuthService {
   AuthService({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
@@ -192,10 +241,19 @@ class FirestoreService {
   FirestoreService({
     required this.ownerId,
     FirebaseFirestore? firestore,
+    this.ackTimeout = const Duration(seconds: 8),
   }) : _firestore = firestore ?? FirebaseFirestore.instance;
 
   final String ownerId;
   final FirebaseFirestore _firestore;
+
+  /// How long to wait for the server to confirm a write before reporting it as
+  /// [WriteOutcome.pending]. Long enough for a slow mobile connection, short
+  /// enough that the user is not left without any feedback.
+  final Duration ackTimeout;
+
+  Future<WriteOutcome> _acknowledge(Future<void> write) =>
+      acknowledgeWrite(write, timeout: ackTimeout);
 
   CollectionReference<Map<String, dynamic>> get _customers =>
       _firestore.collection('customers');
@@ -226,15 +284,10 @@ class FirestoreService {
         return items;
       });
 
-  Future<void> createCustomer(Customer customer) async {
-    await _customers.add(customer.toCreateMap(ownerId: ownerId));
-  }
+  Future<WriteOutcome> createCustomer(Customer customer) =>
+      _acknowledge(_customers.add(customer.toCreateMap(ownerId: ownerId)));
 
-  Future<void> updateCustomer(Customer customer) async {
-    await _customers.doc(customer.id).update(customer.toUpdateMap());
-  }
-
-  Future<void> setCustomerActive(Customer customer, bool active) async {
+  Future<WriteOutcome> updateCustomer(Customer customer) async {
     if (customer.id.trim().isEmpty) {
       throw ArgumentError.value(
         customer.id,
@@ -242,17 +295,31 @@ class FirestoreService {
         'Customer id must not be empty.',
       );
     }
-    await _customers.doc(customer.id).update({
-      'active': active,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    return _acknowledge(
+      _customers.doc(customer.id).update(customer.toUpdateMap()),
+    );
   }
 
-  Future<void> createTransaction(LedgerTransaction transaction) async {
-    await _transactions.add(transaction.toCreateMap(ownerId: ownerId));
+  Future<WriteOutcome> setCustomerActive(Customer customer, bool active) async {
+    if (customer.id.trim().isEmpty) {
+      throw ArgumentError.value(
+        customer.id,
+        'customer.id',
+        'Customer id must not be empty.',
+      );
+    }
+    return _acknowledge(
+      _customers.doc(customer.id).update({
+        'active': active,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }),
+    );
   }
 
-  Future<void> updateTransaction(LedgerTransaction transaction) async {
+  Future<WriteOutcome> createTransaction(LedgerTransaction transaction) =>
+      _acknowledge(_transactions.add(transaction.toCreateMap(ownerId: ownerId)));
+
+  Future<WriteOutcome> updateTransaction(LedgerTransaction transaction) async {
     if (transaction.id.trim().isEmpty) {
       throw ArgumentError.value(
         transaction.id,
@@ -260,7 +327,9 @@ class FirestoreService {
         'Transaction id must not be empty.',
       );
     }
-    await _transactions.doc(transaction.id).update(transaction.toUpdateMap());
+    return _acknowledge(
+      _transactions.doc(transaction.id).update(transaction.toUpdateMap()),
+    );
   }
 }
 

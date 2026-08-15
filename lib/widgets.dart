@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-enum MessageTone { neutral, success, danger }
+/// [pending] means the change is safely on the device but the server has not
+/// confirmed it yet, so it must not be reported as a completed save.
+enum MessageTone { neutral, success, pending, danger }
 
 /// Single entry point for user feedback so every screen gets the same
 /// floating snack bar treatment.
@@ -19,6 +21,7 @@ void showAppMessage(
   final palette = context.palette;
   final (Color background, IconData icon) = switch (tone) {
     MessageTone.success => (palette.payment, Icons.check_circle_outline),
+    MessageTone.pending => (palette.warning, Icons.cloud_upload_outlined),
     MessageTone.danger => (context.colors.error, Icons.error_outline),
     MessageTone.neutral => (palette.navSurface, Icons.info_outline),
   };
@@ -33,6 +36,13 @@ void showAppMessage(
         persist: false,
         duration:
             duration ?? Duration(seconds: tone == MessageTone.danger ? 6 : 3),
+        duration: Duration(
+          seconds: switch (tone) {
+            // Failures and unsynced writes both need reading time.
+            MessageTone.danger || MessageTone.pending => 6,
+            MessageTone.success || MessageTone.neutral => 3,
+          },
+        ),
         action: actionLabel == null || onAction == null
             ? null
             : SnackBarAction(
