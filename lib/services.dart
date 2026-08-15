@@ -300,7 +300,7 @@ class FirestoreService {
           .snapshots()
           .map((snapshot) {
         final items = snapshot.docs.map(Store.fromDocument).toList()
-          ..sort(_byNewestStore);
+          ..sort((a, b) => _byNewestCreated(a.createdAt, b.createdAt));
         return items;
       });
 
@@ -309,7 +309,7 @@ class FirestoreService {
           .snapshots()
           .map((snapshot) {
         final items = snapshot.docs.map(StoreRequest.fromDocument).toList()
-          ..sort((a, b) => _compareCreated(b.createdAt, a.createdAt));
+          ..sort((a, b) => _byNewestCreated(a.createdAt, b.createdAt));
         return items;
       });
 
@@ -323,14 +323,18 @@ class FirestoreService {
       .snapshots()
       .map((snapshot) => snapshot.docs.map(StoreCustomer.fromDocument).toList());
 
-  static int _byNewestStore(Store a, Store b) =>
-      _compareCreated(b.createdAt, a.createdAt);
-
-  static int _compareCreated(DateTime? a, DateTime? b) {
+  /// Newest first, treating a missing timestamp as the newest.
+  ///
+  /// A document written moments ago still has an unresolved server timestamp,
+  /// so `createdAt` reads as null until the write lands. That document is the
+  /// most recent one, not the oldest — sorting it to the bottom would drop a
+  /// just-filed store request out of sight at exactly the moment the
+  /// wholesaler looks for it.
+  static int _byNewestCreated(DateTime? a, DateTime? b) {
     if (a == null && b == null) return 0;
-    if (a == null) return 1;
-    if (b == null) return -1;
-    return a.compareTo(b);
+    if (a == null) return -1;
+    if (b == null) return 1;
+    return b.compareTo(a);
   }
 
   /// Files a request to open a new store. The store itself does not exist yet
@@ -447,13 +451,11 @@ class FirestoreService {
         'Customer id must not be empty.',
       );
     }
-    if (desired.isEmpty) {
-      throw ArgumentError.value(
-        desired,
-        'desired',
-        'A customer must belong to at least one store.',
-      );
-    }
+    // [desired] may legitimately be empty: the caller only passes accounts at
+    // stores it can actually write to, so a customer left with nothing but an
+    // account at a suspended store arrives here with an empty set and the
+    // remaining active links simply being switched off. The form is what
+    // guarantees a customer never ends up belonging to no store at all.
 
     final existingById = {for (final account in existing) account.id: account};
     final desiredById = {for (final account in desired) account.id: account};

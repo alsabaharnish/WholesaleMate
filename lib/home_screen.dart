@@ -89,14 +89,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
-  /// The most recent rejection the wholesaler has not yet superseded with a
-  /// new application, so the reason stays visible until they act on it.
+  /// A rejection worth reporting: only the most recent application counts.
+  ///
+  /// Requests arrive newest first. Scanning for any rejection would leave the
+  /// banner up forever once a wholesaler had ever been turned down, even after
+  /// a later request was approved and the store opened.
   StoreRequest? get _latestRejection {
-    if (_pendingRequest != null) return null;
-    for (final request in _storeRequests) {
-      if (request.isRejected) return request;
-    }
-    return null;
+    if (_storeRequests.isEmpty) return null;
+    final newest = _storeRequests.first;
+    return newest.isRejected ? newest : null;
   }
 
   /// Which store the workspace is showing. Null means the combined view across
@@ -262,6 +263,38 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
+  /// Works out which store a new entry for [customer] should land in.
+  ///
+  /// In the combined view the switcher cannot answer this, but the customer
+  /// usually can: if they hold one writable account in scope, that is the
+  /// store. With several, the wholesaler picks one — which beats refusing the
+  /// action and telling them to go and change the switcher first.
+  ///
+  /// Returns null when the customer has no usable account, leaving the caller
+  /// to fall back to the switcher's own target.
+  Future<Store?> _storeForCustomer(LedgerView view, Customer customer) async {
+    final options = <({Store store, double due})>[];
+    for (final account in view.accountsFor(customer.id)) {
+      if (!account.isActive) continue;
+      final store = _storeById(account.storeId);
+      if (store == null || !store.acceptsWrites) continue;
+      options.add((
+        store: store,
+        due: view.balances.dueOfAccount(store.id, customer.id),
+      ));
+    }
+    if (options.isEmpty) return null;
+    if (options.length == 1) return options.first.store;
+
+    final storeId = await pickStoreForLedger(
+      context,
+      customerName: customer.shopName,
+      options: options,
+    );
+    if (storeId == null || !mounted) return null;
+    return _storeById(storeId);
+  }
+
   /// The customer's account at one store, if they have one.
   StoreCustomer? _accountFor(String storeId, String customerId) {
     final wanted = StoreCustomer.idFor(storeId, customerId);
@@ -290,7 +323,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (target == null) {
       showAppMessage(
         context,
-        'Choose which store this belongs to first.',
+        _activeStores.isEmpty
+            ? 'Every one of your stores is suspended. Contact your controller '
+                'to reactivate one before recording anything.'
+            : 'Choose which store this belongs to first.',
         tone: MessageTone.danger,
       );
       return null;
@@ -707,8 +743,19 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         store = inStore;
       } else {
-        store = _requireWriteTarget();
-        if (store == null) return;
+        // Collecting from the combined dues list names a customer but no
+        // store. Ask the customer's own accounts before falling back to the
+        // switcher, which cannot answer it in a combined view.
+        final byCustomer = customer == null || _writeTargetStore != null
+            ? null
+            : await _storeForCustomer(view, customer);
+        if (!mounted) return;
+        if (byCustomer != null) {
+          store = byCustomer;
+        } else {
+          store = _requireWriteTarget();
+          if (store == null) return;
+        }
       }
     } else {
       store = _storeById(existing.storeId);
@@ -766,8 +813,14 @@ class _HomeScreenState extends State<HomeScreen> {
           break;
         }
       }
-      if (existingCustomer != null && !existingCustomer.isActive) {
-        activeCustomers.add(existingCustomer);
+      // An entry's own customer must always be selectable, whether they were
+      // since deactivated or simply removed from this store. Leaving them out
+      // opens the picker blank on a perfectly valid entry, inviting the
+      // wholesaler to reassign it to somebody else by accident.
+      final current = existingCustomer;
+      if (current != null &&
+          !activeCustomers.any((item) => item.id == current.id)) {
+        activeCustomers.add(current);
       }
     }
 
@@ -1160,6 +1213,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // On wide layouts the page header already carries these actions, so the
     // floating button would just duplicate them.
     if (!compact) return null;
+    // Nothing can be recorded without a writable store, and a button that only
+    // ever produces an error message is worse than no button.
+    if (_activeStores.isEmpty && _selectedStore?.acceptsWrites != true) {
+      return null;
+    }
     switch (_section) {
       case AppSection.customers:
         return FloatingActionButton.extended(
@@ -1178,6 +1236,60 @@ class _HomeScreenState extends State<HomeScreen> {
       case AppSection.calculator:
         return null;
     }
+  }
+
+  /// A stand-in for the ledger sections when there is no store to show them
+  /// for, so the workspace explains itself instead of rendering empty lists.
+  ///
+  /// This is the normal state for a newly approved wholesaler: the account
+  /// exists but no store has been granted yet, and requesting one is the only
+  /// way forward. Returns null when there is something real to display.
+  Widget? _noStoreState(AppSection section) {
+    final stores = _stores ?? const <Store>[];
+    if (stores.isEmpty) {
+      final pending = _pendingRequest;
+      return _Page(
+        title: section.label,
+        subtitle: 'Your account is ready — it just needs a store',
+        child: EmptyState(
+          icon: pending == null
+              ? Icons.add_business_outlined
+              : Icons.hourglass_top_outlined,
+          title: pending == null
+              ? 'No store yet'
+              : '${pending.storeName} is awaiting approval',
+          message: pending == null
+              ? 'Customers, sales and dues all belong to a store. Request one '
+                  'and your controller will review it.'
+              : 'Your controller is reviewing this request. The workspace '
+                  'opens as soon as the store is approved.',
+          action: pending == null
+              ? FilledButton.icon(
+                  onPressed: _requestStore,
+                  icon: const Icon(Icons.add_business_outlined, size: 18),
+                  label: const Text('Request a store'),
+                )
+              : null,
+        ),
+      );
+    }
+
+    // Stores exist but every one is suspended, so the combined view is empty
+    // through no fault of the data.
+    if (_activeStores.isEmpty && _selectedStore == null) {
+      return _Page(
+        title: section.label,
+        subtitle: 'Every store is currently suspended',
+        child: EmptyState(
+          icon: Icons.pause_circle_outline,
+          title: 'All stores are suspended',
+          message: 'Contact your controller to reactivate a store. You can '
+              'still open a suspended store from the switcher to review its '
+              'ledger and dues.',
+        ),
+      );
+    }
+    return null;
   }
 
   Widget _buildSection(AppSection section, LedgerView view) {
@@ -1208,6 +1320,12 @@ class _HomeScreenState extends State<HomeScreen> {
             'dues, but new entries and edits are paused until your controller '
             'reactivates it.'
         : null;
+
+    // The calculator is entirely local, so it stays useful even with no store.
+    if (section != AppSection.calculator) {
+      final blocked = _noStoreState(section);
+      if (blocked != null) return blocked;
+    }
 
     switch (section) {
       case AppSection.dashboard:

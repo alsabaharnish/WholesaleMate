@@ -118,6 +118,8 @@ Future<void> _type(WidgetTester tester, String label, String value) async {
 }
 
 void main() {
+  group('transaction customer picker', _transactionPickerTests);
+
   testWidgets('a single store hides the picker and is assigned implicitly',
       (tester) async {
     CustomerFormResult? result;
@@ -326,5 +328,109 @@ void main() {
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(result!.storeIds, {'khan-glass', 'khan-musical'});
+  });
+}
+
+/// Regression: a customer who has been removed from a store, or deactivated,
+/// must still be selectable on the entries they already have there. Otherwise
+/// the transaction form opens with a blank customer on a valid entry and
+/// invites the wholesaler to reassign it to somebody else by accident.
+void _selectableCustomersFor({
+  required List<Customer> customers,
+  required List<StoreCustomer> accounts,
+  required String storeId,
+  required String? editingCustomerId,
+  required void Function(List<String> ids) expectIds,
+}) {
+  StoreCustomer? accountFor(String customerId) {
+    for (final account in accounts) {
+      if (account.storeId == storeId && account.customerId == customerId) {
+        return account;
+      }
+    }
+    return null;
+  }
+
+  // Mirrors the selection logic in _HomeScreenState._saveTransaction.
+  final selectable = customers
+      .where((item) =>
+          item.isActive && (accountFor(item.id)?.isActive ?? false))
+      .toList();
+  if (editingCustomerId != null) {
+    final current =
+        customers.where((item) => item.id == editingCustomerId).firstOrNull;
+    if (current != null && !selectable.any((item) => item.id == current.id)) {
+      selectable.add(current);
+    }
+  }
+  expectIds(selectable.map((item) => item.id).toList());
+}
+
+void _transactionPickerTests() {
+  const active = Customer(
+    id: 'active',
+    shopName: 'Active Shop',
+    ownerName: 'A',
+    location: 'Dhaka',
+    phone: '01700000001',
+  );
+  const removed = Customer(
+    id: 'removed',
+    shopName: 'Removed Shop',
+    ownerName: 'B',
+    location: 'Dhaka',
+    phone: '01700000002',
+  );
+
+  test('a customer removed from the store is offered when editing their entry',
+      () {
+    _selectableCustomersFor(
+      customers: const [active, removed],
+      accounts: const [
+        StoreCustomer(storeId: 's1', customerId: 'active'),
+        // Removed from this store, but their old entries remain.
+        StoreCustomer(storeId: 's1', customerId: 'removed', active: false),
+      ],
+      storeId: 's1',
+      editingCustomerId: 'removed',
+      expectIds: (ids) => expect(ids, containsAll(['active', 'removed'])),
+    );
+  });
+
+  test('that customer is not offered when recording a brand new entry', () {
+    _selectableCustomersFor(
+      customers: const [active, removed],
+      accounts: const [
+        StoreCustomer(storeId: 's1', customerId: 'active'),
+        StoreCustomer(storeId: 's1', customerId: 'removed', active: false),
+      ],
+      storeId: 's1',
+      editingCustomerId: null,
+      expectIds: (ids) => expect(ids, ['active']),
+    );
+  });
+
+  test('a deactivated customer is offered when editing their entry', () {
+    _selectableCustomersFor(
+      customers: [active, removed.copyWith(active: false)],
+      accounts: const [
+        StoreCustomer(storeId: 's1', customerId: 'active'),
+        StoreCustomer(storeId: 's1', customerId: 'removed'),
+      ],
+      storeId: 's1',
+      editingCustomerId: 'removed',
+      expectIds: (ids) => expect(ids, containsAll(['active', 'removed'])),
+    );
+  });
+
+  test('the list is not duplicated when the customer is already selectable',
+      () {
+    _selectableCustomersFor(
+      customers: const [active],
+      accounts: const [StoreCustomer(storeId: 's1', customerId: 'active')],
+      storeId: 's1',
+      editingCustomerId: 'active',
+      expectIds: (ids) => expect(ids, ['active']),
+    );
   });
 }

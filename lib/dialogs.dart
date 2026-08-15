@@ -279,6 +279,20 @@ class _FormSection extends StatelessWidget {
   }
 }
 
+/// Suppresses the character counter on fields that carry a `maxLength` purely
+/// to match a Firestore rule limit.
+///
+/// The cap exists so an over-long value is stopped at the keyboard instead of
+/// bouncing back from the server as an opaque permission error. On a short
+/// field like a phone number, showing "11/32" underneath is noise.
+Widget? _hiddenCounter(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+  required bool isFocused,
+}) =>
+    null;
+
 /// Lays fields out in one or two columns depending on the available width.
 class _FieldGrid extends StatelessWidget {
   const _FieldGrid({required this.children});
@@ -855,6 +869,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                   _FieldGrid(
                     children: [
                       TextFormField(
+                        maxLength: 160,
+                        buildCounter: _hiddenCounter,
                         controller: _shop,
                         autofocus: !_editing,
                         textCapitalization: TextCapitalization.words,
@@ -866,6 +882,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         validator: (value) => _required(value, 'Shop name'),
                       ),
                       TextFormField(
+                        maxLength: 120,
+                        buildCounter: _hiddenCounter,
                         controller: _owner,
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
@@ -877,6 +895,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         validator: (value) => _required(value, 'Owner name'),
                       ),
                       TextFormField(
+                        maxLength: 300,
+                        buildCounter: _hiddenCounter,
                         controller: _location,
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
@@ -889,6 +909,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                             _required(value, 'Business location'),
                       ),
                       TextFormField(
+                        maxLength: 32,
+                        buildCounter: _hiddenCounter,
                         controller: _phone,
                         keyboardType: TextInputType.phone,
                         textInputAction: TextInputAction.next,
@@ -959,6 +981,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                     children: [
                       if (!_multiStore) _openingField(widget.stores.first),
                       TextFormField(
+                        maxLength: 80,
+                        buildCounter: _hiddenCounter,
                         controller: _nid,
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
@@ -974,6 +998,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                   ],
                   const SizedBox(height: 14),
                   TextFormField(
+                    maxLength: 2000,
                     controller: _notes,
                     maxLines: 3,
                     textCapitalization: TextCapitalization.sentences,
@@ -1073,6 +1098,10 @@ class _NumberShortcut extends StatelessWidget {
                         keyboardType: TextInputType.phone,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.telephoneNumber],
+                        // Matches the 32-character cap the Firestore rules put
+                        // on bkashNumber and whatsappNumber.
+                        maxLength: 32,
+                        buildCounter: _hiddenCounter,
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
                             RegExp(r'[\d+\-\s]'),
