@@ -36,14 +36,23 @@ async function main() {
   const unstamped = txs.filter((t) => !t.storeId).length;
   console.log(`transactions with an amount: ${txs.length}   missing storeId: ${unstamped}`);
 
-  // Every store must belong to a real business and be self-consistent.
+  // Every store must belong to a real wholesaler.
+  //
+  // The migration created one store per business at `stores/{ownerId}`, but an
+  // approved store request creates `stores/{autoId}`. The id therefore says
+  // nothing about ownership — only `ownerId` does — and a suspended store is a
+  // legitimate state rather than a fault.
   let structureProblems = 0;
   for (const doc of stores.docs) {
     const s = doc.data();
     const issues = [];
-    if (s.ownerId !== doc.id) issues.push(`ownerId ${s.ownerId} != id`);
-    if (!businessName.has(doc.id)) issues.push('no matching business');
-    if (s.status !== 'active') issues.push(`status=${s.status}`);
+    if (!s.ownerId) issues.push('missing ownerId');
+    else if (!businessName.has(s.ownerId)) {
+      issues.push(`ownerId ${s.ownerId} has no business document`);
+    }
+    if (!['active', 'suspended', 'pending'].includes(s.status)) {
+      issues.push(`unknown status "${s.status}"`);
+    }
     if (!s.storeName) issues.push('empty storeName');
     if (issues.length) {
       structureProblems += 1;
@@ -51,18 +60,48 @@ async function main() {
     }
   }
 
-  // Every link id must equal storeId_customerId and point at real documents.
+  // Every link must be internally consistent and stay inside one tenant.
   const customerById = new Map(customers.docs.map((d) => [d.id, d.data()]));
   for (const doc of links.docs) {
     const l = doc.data();
+    const store = storeById.get(l.storeId);
+    const customer = customerById.get(l.customerId);
     const issues = [];
     if (doc.id !== `${l.storeId}_${l.customerId}`) issues.push('id mismatch');
-    if (!storeById.has(l.storeId)) issues.push('store missing');
-    if (!customerById.has(l.customerId)) issues.push('customer missing');
-    if (l.ownerId !== l.storeId) issues.push('ownerId != storeId');
+    if (!store) issues.push('store missing');
+    if (!customer) issues.push('customer missing');
+    // The link, its store and its customer must all belong to the same
+    // wholesaler. Anything else would be a cross-tenant leak.
+    if (store && store.ownerId !== l.ownerId) {
+      issues.push(`ownerId ${l.ownerId} != store owner ${store.ownerId}`);
+    }
+    if (customer && customer.ownerId !== l.ownerId) {
+      issues.push(`ownerId ${l.ownerId} != customer owner ${customer.ownerId}`);
+    }
     if (issues.length) {
       structureProblems += 1;
       console.log(`  LINK PROBLEM ${doc.id}: ${issues.join(', ')}`);
+    }
+  }
+
+  // Every entry must sit in a store owned by the same wholesaler, and against
+  // a customer who actually holds an account there.
+  const linkIds = new Set(links.docs.map((d) => d.id));
+  for (const doc of transactions.docs) {
+    const t = doc.data();
+    if (typeof t.amount !== 'number') continue;
+    const store = storeById.get(t.storeId);
+    const issues = [];
+    if (!store) issues.push(`store ${t.storeId} missing`);
+    else if (store.ownerId !== t.ownerId) {
+      issues.push(`ownerId ${t.ownerId} != store owner ${store.ownerId}`);
+    }
+    if (!linkIds.has(`${t.storeId}_${t.customerId}`)) {
+      issues.push('no store account for this customer');
+    }
+    if (issues.length) {
+      structureProblems += 1;
+      console.log(`  ENTRY PROBLEM ${doc.id}: ${issues.join(', ')}`);
     }
   }
   console.log(`structure problems: ${structureProblems}`);
@@ -114,17 +153,24 @@ async function main() {
 
     const ok = !canCompare || Math.abs(oldBalance - newBalance) < 0.005;
     if (!ok) mismatches += 1;
-    const store = myLinks.length === 1 ? storeById.get(myLinks[0].storeId) : null;
+    // A customer trading with several stores has several balances; name them
+    // all rather than printing "?" for the interesting case.
+    const storeLabel = myLinks
+        .map((l) => {
+          const s = storeById.get(l.storeId);
+          return s ? s.storeName : `(missing ${l.storeId})`;
+        })
+        .join(' + ') || '(none)';
     const opening = myLinks.reduce((s, l) => s + (l.openingBalance || 0), 0);
     console.log(
       canCompare
         ? `${ok ? 'OK  ' : 'DIFF'} ${(c.shopName || doc.id).padEnd(24)} ` +
             `old=${oldBalance.toFixed(2).padStart(12)}  new=${newBalance.toFixed(2).padStart(12)}  ` +
-            `accounts=${myLinks.length}  store="${store ? store.storeName : '?'}"`
+            `accounts=${myLinks.length}  store="${storeLabel}"`
         : `     ${(c.shopName || doc.id).padEnd(24)} ` +
             `opening=${opening.toFixed(2).padStart(11)}  ` +
             `balance=${newBalance.toFixed(2).padStart(12)}  ` +
-            `accounts=${myLinks.length}  store="${store ? store.storeName : '?'}"`
+            `accounts=${myLinks.length}  store="${storeLabel}"`
     );
   }
 
