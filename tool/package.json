@@ -1,0 +1,16 @@
+{
+  "name": "wholesalemate-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One-off maintenance scripts for the WholesaleMate Firestore data.",
+  "scripts": {
+    "login": "gcloud auth application-default login && gcloud auth application-default set-quota-project wholesalemate-24327",
+    "migrate:dry-run": "node migrate_multistore.js --project wholesalemate-24327",
+    "migrate:commit": "node migrate_multistore.js --project wholesalemate-24327 --commit",
+    "migrate:strip-legacy": "node migrate_multistore.js --project wholesalemate-24327 --commit --strip-legacy-balances",
+    "verify": "node verify_migration.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

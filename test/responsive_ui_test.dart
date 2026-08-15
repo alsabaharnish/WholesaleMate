@@ -24,10 +24,16 @@ const _inactiveCustomer = Customer(
   active: false,
 );
 
+const _accounts = <StoreCustomer>[
+  StoreCustomer(storeId: 'store-1', customerId: 'active', ownerId: 'owner'),
+  StoreCustomer(storeId: 'store-1', customerId: 'inactive', ownerId: 'owner'),
+];
+
 final _transactions = <LedgerTransaction>[
   LedgerTransaction(
     id: 'sale-active',
     ownerId: 'owner',
+    storeId: 'store-1',
     customerId: 'active',
     type: TransactionType.sell,
     description: 'Premium household products',
@@ -37,6 +43,7 @@ final _transactions = <LedgerTransaction>[
   LedgerTransaction(
     id: 'sale-inactive',
     ownerId: 'owner',
+    storeId: 'store-1',
     customerId: 'inactive',
     type: TransactionType.sell,
     description: 'Archived balance',
@@ -74,7 +81,7 @@ void main() {
   testWidgets('premium dashboard remains usable at 320px', (tester) async {
     _setViewport(tester, const Size(320, 760));
     final balances =
-        LedgerBalances(const [_activeCustomer], [_transactions[0]]);
+        LedgerBalances([_accounts[0]], [_transactions[0]]);
 
     await tester.pumpWidget(
       _host(
@@ -84,6 +91,9 @@ void main() {
           customers: const [_activeCustomer],
           transactions: [_transactions[0]],
           balances: balances,
+          storePerformance: const [],
+          storeNames: const {'store-1': 'Khan Glass'},
+          scopeLabel: 'Khan Glass',
           onAddCustomer: () {},
           onAddTransaction: (_) {},
           onOpenLedger: (_) {},
@@ -105,10 +115,7 @@ void main() {
     _setViewport(tester, const Size(360, 760));
     final search = TextEditingController();
     addTearDown(search.dispose);
-    final balances = LedgerBalances(
-      const [_activeCustomer, _inactiveCustomer],
-      _transactions,
-    );
+    final balances = LedgerBalances(_accounts, _transactions);
 
     await tester.pumpWidget(
       _host(
@@ -133,10 +140,7 @@ void main() {
   testWidgets('dues can include archived balances without narrow overflow',
       (tester) async {
     _setViewport(tester, const Size(360, 800));
-    final balances = LedgerBalances(
-      const [_activeCustomer, _inactiveCustomer],
-      _transactions,
-    );
+    final balances = LedgerBalances(_accounts, _transactions);
 
     await tester.pumpWidget(
       _host(
@@ -173,6 +177,8 @@ void main() {
                 builder: (_) => const TransactionFormDialog(
                   customers: [_activeCustomer],
                   initialType: TransactionType.sell,
+                  storeId: 'store-1',
+                  storeName: 'Khan Glass',
                   initialCustomer: _activeCustomer,
                 ),
               ),
@@ -203,6 +209,8 @@ void main() {
                 context: context,
                 builder: (_) => LedgerDialog(
                   customer: _activeCustomer,
+                  storeName: 'Khan Glass',
+                  openingBalance: 0,
                   transactions: [_transactions.first],
                   balance: _transactions.first.amount,
                   onCall: () {},

@@ -6,6 +6,15 @@ enum AccountRole { controller, wholesaler }
 
 enum BusinessStatus { pending, active, suspended }
 
+/// Lifecycle of one wholesale store under a wholesaler's umbrella account.
+///
+/// A store is never created directly by the wholesaler: it exists only once the
+/// controller approves a [StoreRequest]. [suspended] keeps the store readable so
+/// outstanding dues stay visible, but blocks every write.
+enum StoreStatus { pending, active, suspended }
+
+enum StoreRequestStatus { pending, approved, rejected }
+
 class AppUserProfile {
   const AppUserProfile({
     required this.uid,
@@ -162,6 +171,342 @@ class WholesalerInvite {
   }
 }
 
+/// One wholesale store operating under a wholesaler's umbrella account.
+///
+/// `Khan Trade` is the umbrella (`businesses/{uid}`); `Khan Glass` and
+/// `Khan Musical` are stores. Every customer account, transaction and ledger
+/// belongs to exactly one store, which is what keeps their money separate.
+class Store {
+  const Store({
+    required this.id,
+    required this.storeName,
+    required this.ownerName,
+    required this.location,
+    required this.phone,
+    required this.status,
+    this.ownerId = '',
+    this.notes = '',
+    this.createdBy = '',
+    this.approvedBy = '',
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String ownerId;
+  final String storeName;
+  final String ownerName;
+  final String location;
+  final String phone;
+  final String notes;
+  final StoreStatus status;
+  final String createdBy;
+  final String approvedBy;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  bool get isActive => status == StoreStatus.active;
+  bool get isPending => status == StoreStatus.pending;
+  bool get isSuspended => status == StoreStatus.suspended;
+
+  /// Whether new entries may be recorded against this store.
+  ///
+  /// A suspended store stays fully readable — the wholesaler still needs to see
+  /// who owes what — but accepts no writes. Firestore rules enforce the same
+  /// rule server-side; this getter only keeps the UI honest.
+  bool get acceptsWrites => isActive;
+
+  /// [query] is expected to be trimmed and lower-cased by the caller.
+  bool matches(String query) {
+    if (query.isEmpty) return true;
+    return [storeName, ownerName, location, phone]
+        .any((value) => value.toLowerCase().contains(query));
+  }
+
+  static StoreStatus statusFrom(String? raw) => switch (raw) {
+        'active' => StoreStatus.active,
+        'suspended' => StoreStatus.suspended,
+        _ => StoreStatus.pending,
+      };
+
+  factory Store.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) =>
+      Store.fromMap(id: doc.id, data: doc.data() ?? <String, dynamic>{});
+
+  factory Store.fromMap({
+    required String id,
+    required Map<String, dynamic> data,
+  }) {
+    return Store(
+      id: id,
+      ownerId: data['ownerId'] as String? ?? '',
+      storeName: data['storeName'] as String? ?? '',
+      ownerName: data['ownerName'] as String? ?? '',
+      location: data['location'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      notes: data['notes'] as String? ?? '',
+      status: statusFrom(data['status'] as String?),
+      createdBy: data['createdBy'] as String? ?? '',
+      approvedBy: data['approvedBy'] as String? ?? '',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+
+  Map<String, dynamic> toCreateMap({
+    required String ownerId,
+    required String createdBy,
+    required String approvedBy,
+  }) =>
+      {
+        'ownerId': ownerId,
+        'storeName': storeName.trim(),
+        'ownerName': ownerName.trim(),
+        'location': location.trim(),
+        'phone': phone.trim(),
+        'notes': notes.trim(),
+        'status': status.name,
+        'createdBy': createdBy,
+        'approvedBy': approvedBy,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+  /// Fields a wholesaler may change on their own store.
+  ///
+  /// The name and the status are deliberately absent: the controller approved
+  /// this store under this name, and only the controller may suspend or
+  /// reactivate it.
+  Map<String, dynamic> toUpdateMap() => {
+        'ownerName': ownerName.trim(),
+        'location': location.trim(),
+        'phone': phone.trim(),
+        'notes': notes.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+  Store copyWith({
+    String? storeName,
+    String? ownerName,
+    String? location,
+    String? phone,
+    String? notes,
+    StoreStatus? status,
+  }) =>
+      Store(
+        id: id,
+        ownerId: ownerId,
+        storeName: storeName ?? this.storeName,
+        ownerName: ownerName ?? this.ownerName,
+        location: location ?? this.location,
+        phone: phone ?? this.phone,
+        notes: notes ?? this.notes,
+        status: status ?? this.status,
+        createdBy: createdBy,
+        approvedBy: approvedBy,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
+}
+
+/// A wholesaler's application to open a new store, awaiting controller review.
+///
+/// The request itself carries no authority: approving it is what creates the
+/// [Store] document, and only the controller may do that.
+class StoreRequest {
+  const StoreRequest({
+    required this.id,
+    required this.storeName,
+    required this.ownerName,
+    required this.location,
+    required this.phone,
+    required this.status,
+    this.ownerId = '',
+    this.notes = '',
+    this.rejectionReason = '',
+    this.reviewedBy = '',
+    this.storeId = '',
+    this.reviewedAt,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String ownerId;
+  final String storeName;
+  final String ownerName;
+  final String location;
+  final String phone;
+  final String notes;
+  final StoreRequestStatus status;
+  final String rejectionReason;
+  final String reviewedBy;
+
+  /// Set when the request is approved, pointing at the store it created.
+  final String storeId;
+  final DateTime? reviewedAt;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  bool get isPending => status == StoreRequestStatus.pending;
+  bool get isApproved => status == StoreRequestStatus.approved;
+  bool get isRejected => status == StoreRequestStatus.rejected;
+
+  factory StoreRequest.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) =>
+      StoreRequest.fromMap(id: doc.id, data: doc.data() ?? <String, dynamic>{});
+
+  factory StoreRequest.fromMap({
+    required String id,
+    required Map<String, dynamic> data,
+  }) {
+    return StoreRequest(
+      id: id,
+      ownerId: data['ownerId'] as String? ?? '',
+      storeName: data['storeName'] as String? ?? '',
+      ownerName: data['ownerName'] as String? ?? '',
+      location: data['location'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      notes: data['notes'] as String? ?? '',
+      status: switch (data['status'] as String?) {
+        'approved' => StoreRequestStatus.approved,
+        'rejected' => StoreRequestStatus.rejected,
+        _ => StoreRequestStatus.pending,
+      },
+      rejectionReason: data['rejectionReason'] as String? ?? '',
+      reviewedBy: data['reviewedBy'] as String? ?? '',
+      storeId: data['storeId'] as String? ?? '',
+      reviewedAt: (data['reviewedAt'] as Timestamp?)?.toDate(),
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+
+  Map<String, dynamic> toCreateMap({required String ownerId}) => {
+        'ownerId': ownerId,
+        'storeName': storeName.trim(),
+        'ownerName': ownerName.trim(),
+        'location': location.trim(),
+        'phone': phone.trim(),
+        'notes': notes.trim(),
+        'status': StoreRequestStatus.pending.name,
+        'rejectionReason': '',
+        'reviewedBy': '',
+        'storeId': '',
+        'reviewedAt': null,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+  /// The store this request becomes once the controller approves it.
+  Store toStore() => Store(
+        id: '',
+        ownerId: ownerId,
+        storeName: storeName,
+        ownerName: ownerName,
+        location: location,
+        phone: phone,
+        notes: notes,
+        status: StoreStatus.active,
+      );
+}
+
+/// A customer's account within one store.
+///
+/// The customer's identity is shared across the whole wholesaler account, but
+/// everything financial lives here: Bondon Store can owe Khan Glass ৳20,000 and
+/// Khan Musical ৳8,000 without the two ever touching. One of these documents is
+/// what makes a customer a customer *of a given store*.
+class StoreCustomer {
+  const StoreCustomer({
+    required this.storeId,
+    required this.customerId,
+    this.ownerId = '',
+    this.openingBalance = 0,
+    this.notes = '',
+    this.active = true,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  final String ownerId;
+  final String storeId;
+  final String customerId;
+
+  /// What the customer already owed this store when it started tracking them.
+  final double openingBalance;
+
+  /// Notes that apply only to this store's relationship with the customer.
+  final String notes;
+  final bool active;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  /// The document id is derived, not random, so a customer cannot be linked to
+  /// the same store twice and the rules can check membership with one
+  /// `exists()` call.
+  String get id => idFor(storeId, customerId);
+
+  static String idFor(String storeId, String customerId) =>
+      '${storeId}_$customerId';
+
+  bool get isActive => active;
+
+  factory StoreCustomer.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) =>
+      StoreCustomer.fromMap(doc.data() ?? <String, dynamic>{});
+
+  factory StoreCustomer.fromMap(Map<String, dynamic> data) {
+    return StoreCustomer(
+      ownerId: data['ownerId'] as String? ?? '',
+      storeId: data['storeId'] as String? ?? '',
+      customerId: data['customerId'] as String? ?? '',
+      openingBalance: (data['openingBalance'] as num?)?.toDouble() ?? 0,
+      notes: data['notes'] as String? ?? '',
+      active: data['active'] as bool? ?? true,
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+
+  Map<String, dynamic> toCreateMap({required String ownerId}) => {
+        'ownerId': ownerId,
+        'storeId': storeId,
+        'customerId': customerId,
+        'openingBalance': openingBalance,
+        'notes': notes.trim(),
+        'active': active,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+  /// The store link is the document's identity, so neither end of it — nor the
+  /// owning wholesaler — can be rewritten by an edit.
+  Map<String, dynamic> toUpdateMap() => {
+        'openingBalance': openingBalance,
+        'notes': notes.trim(),
+        'active': active,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+  StoreCustomer copyWith({
+    double? openingBalance,
+    String? notes,
+    bool? active,
+  }) =>
+      StoreCustomer(
+        ownerId: ownerId,
+        storeId: storeId,
+        customerId: customerId,
+        openingBalance: openingBalance ?? this.openingBalance,
+        notes: notes ?? this.notes,
+        active: active ?? this.active,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
+}
+
 class Customer {
   const Customer({
     required this.id,
@@ -173,7 +518,6 @@ class Customer {
     this.nid = '',
     this.bkashNumber = '',
     this.whatsappNumber = '',
-    this.openingBalance = 0,
     this.notes = '',
     this.active = true,
     this.createdAt,
@@ -189,7 +533,9 @@ class Customer {
   final String nid;
   final String bkashNumber;
   final String whatsappNumber;
-  final double openingBalance;
+
+  /// General notes about the customer. Anything that applies to only one store
+  /// belongs on that store's [StoreCustomer] instead.
   final String notes;
   final bool active;
   final DateTime? createdAt;
@@ -250,7 +596,6 @@ class Customer {
       nid: data['nid'] as String? ?? '',
       bkashNumber: data['bkashNumber'] as String? ?? '',
       whatsappNumber: data['whatsappNumber'] as String? ?? '',
-      openingBalance: (data['openingBalance'] as num?)?.toDouble() ?? 0,
       notes: data['notes'] as String? ?? '',
       active: data['active'] as bool? ?? true,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
@@ -267,7 +612,6 @@ class Customer {
         'nid': nid.trim(),
         'bkashNumber': bkashNumber.trim(),
         'whatsappNumber': whatsappNumber.trim(),
-        'openingBalance': openingBalance,
         'notes': notes.trim(),
         'active': active,
         'createdAt': FieldValue.serverTimestamp(),
@@ -282,7 +626,6 @@ class Customer {
         'nid': nid.trim(),
         'bkashNumber': bkashNumber.trim(),
         'whatsappNumber': whatsappNumber.trim(),
-        'openingBalance': openingBalance,
         'notes': notes.trim(),
         'active': active,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -298,7 +641,6 @@ class Customer {
     String? nid,
     String? bkashNumber,
     String? whatsappNumber,
-    double? openingBalance,
     String? notes,
     bool? active,
   }) =>
@@ -312,7 +654,6 @@ class Customer {
         nid: nid ?? this.nid,
         bkashNumber: bkashNumber ?? this.bkashNumber,
         whatsappNumber: whatsappNumber ?? this.whatsappNumber,
-        openingBalance: openingBalance ?? this.openingBalance,
         notes: notes ?? this.notes,
         active: active ?? this.active,
         createdAt: createdAt,
@@ -323,6 +664,7 @@ class Customer {
 class LedgerTransaction {
   const LedgerTransaction({
     required this.id,
+    required this.storeId,
     required this.customerId,
     required this.type,
     required this.description,
@@ -336,6 +678,10 @@ class LedgerTransaction {
 
   final String id;
   final String ownerId;
+
+  /// The store whose ledger this entry belongs to. Immutable once written: an
+  /// entry can be corrected, but never moved to another store's books.
+  final String storeId;
   final String customerId;
   final TransactionType type;
   final String description;
@@ -380,6 +726,7 @@ class LedgerTransaction {
     return LedgerTransaction(
       id: id,
       ownerId: data['ownerId'] as String? ?? '',
+      storeId: data['storeId'] as String? ?? '',
       customerId: data['customerId'] as String? ?? '',
       type: data['type'] == 'payment'
           ? TransactionType.payment
@@ -395,6 +742,7 @@ class LedgerTransaction {
 
   Map<String, dynamic> toCreateMap({required String ownerId}) => {
         'ownerId': ownerId,
+        'storeId': storeId,
         'customerId': customerId,
         'type': type.name,
         'description': description.trim(),
@@ -407,8 +755,10 @@ class LedgerTransaction {
 
   /// Fields that may be changed after an entry is created.
   ///
-  /// The document id, owner and creation timestamp are deliberately omitted so
-  /// an edit cannot move an entry to another business or rewrite its origin.
+  /// The document id, owner, store and creation timestamp are deliberately
+  /// omitted so an edit cannot move an entry to another business or store, or
+  /// rewrite its origin. Correcting which store an entry belongs to means
+  /// reversing it and re-recording it, which is what an audit would expect.
   Map<String, dynamic> toUpdateMap() => {
         'customerId': customerId,
         'type': type.name,
@@ -431,6 +781,7 @@ class LedgerTransaction {
       LedgerTransaction(
         id: id,
         ownerId: ownerId,
+        storeId: storeId,
         customerId: customerId ?? this.customerId,
         type: type ?? this.type,
         description: description ?? this.description,
@@ -442,89 +793,136 @@ class LedgerTransaction {
       );
 }
 
-/// The signed ledger balance. Positive means the customer owes money,
-/// negative means the customer has paid in advance.
-double customerBalance(
-  Customer customer,
+/// The signed balance of one customer's account at one store. Positive means
+/// the customer owes that store money, negative means they are in credit there.
+double storeAccountBalance(
+  StoreCustomer account,
   Iterable<LedgerTransaction> transactions,
 ) {
   final movement = transactions
-      .where((item) => item.customerId == customer.id)
+      .where((item) =>
+          item.storeId == account.storeId &&
+          item.customerId == account.customerId)
       .fold<double>(0, (total, item) => total + item.signedAmount);
-  return customer.openingBalance + movement;
+  return account.openingBalance + movement;
 }
 
 /// The outstanding due shown in the UI. Advance payments never render as a
-/// negative due; use [customerBalance] when the credit itself matters.
-double customerDue(
-    Customer customer, Iterable<LedgerTransaction> transactions) {
-  final balance = customerBalance(customer, transactions);
+/// negative due; use [storeAccountBalance] when the credit itself matters.
+double storeAccountDue(
+  StoreCustomer account,
+  Iterable<LedgerTransaction> transactions,
+) {
+  final balance = storeAccountBalance(account, transactions);
   return balance < 0 ? 0 : balance;
 }
 
-/// Credit a customer holds after paying more than they owe.
-double customerAdvance(
-  Customer customer,
+/// Credit a customer holds at one store after paying more than they owe.
+double storeAccountAdvance(
+  StoreCustomer account,
   Iterable<LedgerTransaction> transactions,
 ) {
-  final balance = customerBalance(customer, transactions);
+  final balance = storeAccountBalance(account, transactions);
   return balance < 0 ? -balance : 0;
 }
 
-/// Sum of the outstanding dues of every customer.
+/// Sum of the outstanding dues across every account in scope.
 double totalOutstandingDue(
-  Iterable<Customer> customers,
+  Iterable<StoreCustomer> accounts,
   Iterable<LedgerTransaction> transactions,
 ) =>
-    LedgerBalances(customers, transactions).totalDue;
+    LedgerBalances(accounts, transactions).totalDue;
 
-/// Every customer's balance, computed in a single pass over the ledger.
+/// Every store account's balance, computed in a single pass over the ledger.
 ///
-/// [customerBalance] rescans the whole transaction list per customer, so using
-/// it inside a sort comparator or a list builder costs
-/// O(customers x transactions) on every rebuild. Build this once per frame and
+/// The unit of a balance is the *store account*, not the customer: Bondon Store
+/// owes Khan Glass and Khan Musical separately, and those two numbers must
+/// never be netted against each other. Customer-level accessors are provided
+/// for the UI, and they clamp each store's balance before summing so one
+/// store's advance can never hide another store's debt.
+///
+/// [storeAccountBalance] rescans the whole transaction list per account, so
+/// using it inside a sort comparator or a list builder costs
+/// O(accounts x transactions) on every rebuild. Build this once per frame and
 /// look balances up instead.
 class LedgerBalances {
   LedgerBalances(
-    Iterable<Customer> customers,
+    Iterable<StoreCustomer> accounts,
     Iterable<LedgerTransaction> transactions,
-  ) : _balances = {
-          for (final customer in customers)
-            customer.id: customer.openingBalance,
-        } {
+  ) {
+    for (final account in accounts) {
+      _balances[account.id] = account.openingBalance;
+      _accountIdsByCustomer
+          .putIfAbsent(account.customerId, () => <String>[])
+          .add(account.id);
+      _storeIdByAccount[account.id] = account.storeId;
+    }
     for (final item in transactions) {
-      final current = _balances[item.customerId];
-      // Entries whose customer no longer exists are ignored, matching
-      // customerDue's per-customer filter.
-      if (current != null) {
-        _balances[item.customerId] = current + item.signedAmount;
-      }
+      final key = StoreCustomer.idFor(item.storeId, item.customerId);
+      final current = _balances[key];
+      // Entries with no matching account — a customer removed from the store,
+      // or a store outside this scope — are ignored, so the totals always match
+      // the accounts actually on screen.
+      if (current != null) _balances[key] = current + item.signedAmount;
     }
   }
 
-  final Map<String, double> _balances;
+  final Map<String, double> _balances = {};
+  final Map<String, List<String>> _accountIdsByCustomer = {};
+  final Map<String, String> _storeIdByAccount = {};
 
-  /// Signed balance: positive is a due, negative is an advance.
-  double balanceOf(String customerId) => _balances[customerId] ?? 0;
+  static double _clamp(double balance) => balance < 0 ? 0 : balance;
 
-  /// Outstanding due, never negative.
-  double dueOf(String customerId) {
-    final balance = balanceOf(customerId);
-    return balance < 0 ? 0 : balance;
-  }
+  /// Signed balance of one customer at one store.
+  double balanceOfAccount(String storeId, String customerId) =>
+      _balances[StoreCustomer.idFor(storeId, customerId)] ?? 0;
 
-  /// Sum of the outstanding dues, clamped per customer so one shop's advance
-  /// cannot mask another shop's debt.
-  double get totalDue => _balances.values
-      .fold<double>(0, (total, balance) => total + (balance < 0 ? 0 : balance));
+  /// Outstanding due of one customer at one store, never negative.
+  double dueOfAccount(String storeId, String customerId) =>
+      _clamp(balanceOfAccount(storeId, customerId));
 
-  int get accountsWithDue =>
-      _balances.values.where((balance) => balance > 0).length;
+  /// Signed balance of a customer across every store in scope.
+  ///
+  /// This one *does* net advances against dues, because it answers "what is our
+  /// overall position with this customer". Use [dueOf] for money owed.
+  double balanceOf(String customerId) =>
+      (_accountIdsByCustomer[customerId] ?? const <String>[])
+          .fold<double>(0, (total, id) => total + (_balances[id] ?? 0));
+
+  /// What a customer owes across every store in scope, clamped per store first.
+  double dueOf(String customerId) =>
+      (_accountIdsByCustomer[customerId] ?? const <String>[])
+          .fold<double>(0, (total, id) => total + _clamp(_balances[id] ?? 0));
+
+  /// Credit a customer holds across every store in scope.
+  double advanceOf(String customerId) =>
+      (_accountIdsByCustomer[customerId] ?? const <String>[]).fold<double>(
+          0, (total, id) => total + _clamp(-(_balances[id] ?? 0)));
+
+  /// What one store is owed in total.
+  double dueOfStore(String storeId) =>
+      _balances.entries.fold<double>(0, (total, entry) {
+        if (_storeIdByAccount[entry.key] != storeId) return total;
+        return total + _clamp(entry.value);
+      });
+
+  /// Sum of the outstanding dues, clamped per store account so neither one
+  /// shop's advance nor one store's credit can mask another's debt.
+  double get totalDue =>
+      _balances.values.fold<double>(0, (total, b) => total + _clamp(b));
+
+  /// Store accounts currently owing money. A customer buying from two stores
+  /// and owing both counts twice — this counts accounts, not people.
+  int get accountsWithDue => _balances.values.where((b) => b > 0).length;
+
+  /// Distinct customers owing money anywhere in scope.
+  int get customersWithDue =>
+      _accountIdsByCustomer.keys.where((id) => dueOf(id) > 0).length;
 
   /// Dues keyed by customer id, for widgets that take a plain map.
   Map<String, double> get duesById => {
-        for (final entry in _balances.entries)
-          entry.key: entry.value < 0 ? 0 : entry.value,
+        for (final customerId in _accountIdsByCustomer.keys)
+          customerId: dueOf(customerId),
       };
 
   /// Highest due first.
@@ -532,27 +930,170 @@ class LedgerBalances {
       dueOf(b.id).compareTo(dueOf(a.id));
 }
 
-/// A consistent dashboard-only view that excludes inactive customers and all
-/// ledger entries linked to them. Keeping this filtering in one model helper
-/// prevents counts, recent activity and financial totals from drifting apart.
-class ActiveLedgerView {
-  factory ActiveLedgerView(
-    Iterable<Customer> customers,
-    Iterable<LedgerTransaction> transactions,
-  ) {
-    final activeCustomers =
-        customers.where((customer) => customer.isActive).toList();
-    final activeIds = {for (final customer in activeCustomers) customer.id};
-    final activeTransactions = transactions
-        .where((transaction) => activeIds.contains(transaction.customerId))
+/// What one store contributed, for the combined dashboard's store-wise cards.
+class StorePerformance {
+  const StorePerformance({
+    required this.store,
+    required this.customerCount,
+    required this.sales,
+    required this.payments,
+    required this.due,
+  });
+
+  final Store store;
+  final int customerCount;
+  final double sales;
+  final double payments;
+  final double due;
+}
+
+/// The ledger narrowed to a scope: one store, or every active store combined.
+///
+/// This is the single place that decides what "in scope" means, so customer
+/// counts, recent activity and financial totals can never drift apart. It
+/// replaces the old dashboard-only view and adds the store dimension.
+class LedgerView {
+  /// [storeId] selects a single store — including a suspended one, which stays
+  /// readable. Passing null combines every *active* store, which is what the
+  /// combined dashboard shows.
+  ///
+  /// [activeOnly] additionally drops deactivated customers and deactivated
+  /// store accounts, along with every entry belonging to them.
+  factory LedgerView({
+    required Iterable<Store> stores,
+    required Iterable<Customer> customers,
+    required Iterable<StoreCustomer> accounts,
+    required Iterable<LedgerTransaction> transactions,
+    String? storeId,
+    bool activeOnly = false,
+  }) {
+    final scopedStores = (storeId == null
+            ? stores.where((store) => store.isActive)
+            : stores.where((store) => store.id == storeId))
         .toList();
-    return ActiveLedgerView._(activeCustomers, activeTransactions);
+    return LedgerView._filter(
+      scopedStores,
+      customers,
+      accounts,
+      transactions,
+      activeOnly,
+    );
   }
 
-  ActiveLedgerView._(this.customers, this.transactions)
-      : balances = LedgerBalances(customers, transactions);
+  factory LedgerView._filter(
+    List<Store> scopedStores,
+    Iterable<Customer> customers,
+    Iterable<StoreCustomer> accounts,
+    Iterable<LedgerTransaction> transactions,
+    bool activeOnly,
+  ) {
+    final storeIds = {for (final store in scopedStores) store.id};
 
+    final customersById = {
+      for (final customer in customers) customer.id: customer,
+    };
+
+    final scopedAccounts = accounts.where((account) {
+      if (!storeIds.contains(account.storeId)) return false;
+      if (activeOnly && !account.isActive) return false;
+      final customer = customersById[account.customerId];
+      if (customer == null) return false;
+      return !activeOnly || customer.isActive;
+    }).toList();
+
+    final accountKeys = {for (final account in scopedAccounts) account.id};
+    final scopedCustomerIds = {
+      for (final account in scopedAccounts) account.customerId,
+    };
+    final scopedCustomers = [
+      for (final id in scopedCustomerIds)
+        if (customersById[id] != null) customersById[id]!,
+    ];
+    final scopedTransactions = transactions
+        .where((item) =>
+            accountKeys.contains(
+              StoreCustomer.idFor(item.storeId, item.customerId),
+            ))
+        .toList();
+
+    return LedgerView._(
+      scopedStores,
+      scopedCustomers,
+      scopedAccounts,
+      scopedTransactions,
+      activeOnly,
+    );
+  }
+
+  LedgerView._(
+    this.stores,
+    this.customers,
+    this.accounts,
+    this.transactions,
+    this.excludesInactive,
+  ) : balances = LedgerBalances(accounts, transactions);
+
+  /// Whether deactivated customers and store accounts are already filtered out.
+  final bool excludesInactive;
+
+  /// The same scope with deactivated customers and store accounts removed,
+  /// along with every entry belonging to them.
+  ///
+  /// This is what the dashboard counts, so its totals, its customer count and
+  /// its recent activity can never disagree with one another.
+  LedgerView get activeOnly => excludesInactive
+      ? this
+      : LedgerView._filter(stores, customers, accounts, transactions, true);
+
+  /// Stores in scope: one, or every active store.
+  final List<Store> stores;
+
+  /// Distinct customer identities with at least one account in scope.
   final List<Customer> customers;
+  final List<StoreCustomer> accounts;
   final List<LedgerTransaction> transactions;
   final LedgerBalances balances;
+
+  bool get isCombined => stores.length != 1;
+
+  double get totalSales => transactions
+      .where((item) => item.isSell)
+      .fold<double>(0, (total, item) => total + item.amount);
+
+  double get totalPayments => transactions
+      .where((item) => !item.isSell)
+      .fold<double>(0, (total, item) => total + item.amount);
+
+  /// Per-store rollups, computed in one pass, ordered by highest due first.
+  List<StorePerformance> get storePerformance {
+    final sales = <String, double>{};
+    final payments = <String, double>{};
+    for (final item in transactions) {
+      if (item.isSell) {
+        sales[item.storeId] = (sales[item.storeId] ?? 0) + item.amount;
+      } else {
+        payments[item.storeId] = (payments[item.storeId] ?? 0) + item.amount;
+      }
+    }
+    final customerCounts = <String, int>{};
+    for (final account in accounts) {
+      customerCounts[account.storeId] =
+          (customerCounts[account.storeId] ?? 0) + 1;
+    }
+    final rows = [
+      for (final store in stores)
+        StorePerformance(
+          store: store,
+          customerCount: customerCounts[store.id] ?? 0,
+          sales: sales[store.id] ?? 0,
+          payments: payments[store.id] ?? 0,
+          due: balances.dueOfStore(store.id),
+        ),
+    ]..sort((a, b) => b.due.compareTo(a.due));
+    return rows;
+  }
+
+  /// The accounts belonging to one customer within this scope.
+  List<StoreCustomer> accountsFor(String customerId) =>
+      accounts.where((account) => account.customerId == customerId).toList();
 }

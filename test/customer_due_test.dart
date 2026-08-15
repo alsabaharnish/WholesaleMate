@@ -10,9 +10,27 @@ const _customer = Customer(
   phone: '01700000000',
 );
 
-LedgerTransaction _sale(double amount, {String customerId = 'customer-1'}) =>
+const _storeId = 'khan-glass';
+
+StoreCustomer _account(
+  double opening, {
+  String customerId = 'customer-1',
+  String storeId = _storeId,
+}) =>
+    StoreCustomer(
+      storeId: storeId,
+      customerId: customerId,
+      openingBalance: opening,
+    );
+
+LedgerTransaction _sale(
+  double amount, {
+  String customerId = 'customer-1',
+  String storeId = _storeId,
+}) =>
     LedgerTransaction(
-      id: 'sale-$amount-$customerId',
+      id: 'sale-$amount-$customerId-$storeId',
+      storeId: storeId,
       customerId: customerId,
       type: TransactionType.sell,
       description: 'RFL Mug 100ml x 4',
@@ -20,9 +38,14 @@ LedgerTransaction _sale(double amount, {String customerId = 'customer-1'}) =>
       date: DateTime(2026, 8, 1),
     );
 
-LedgerTransaction _payment(double amount, {String customerId = 'customer-1'}) =>
+LedgerTransaction _payment(
+  double amount, {
+  String customerId = 'customer-1',
+  String storeId = _storeId,
+}) =>
     LedgerTransaction(
-      id: 'payment-$amount-$customerId',
+      id: 'payment-$amount-$customerId-$storeId',
+      storeId: storeId,
       customerId: customerId,
       type: TransactionType.payment,
       description: 'Payment received',
@@ -32,17 +55,16 @@ LedgerTransaction _payment(double amount, {String customerId = 'customer-1'}) =>
     );
 
 void main() {
-  group('customerDue', () {
+  group('storeAccountDue', () {
     test('sales increase due and payments reduce due', () {
-      final customer = _customer.copyWith(openingBalance: 5000);
       expect(
-        customerDue(customer, [_sale(2000), _payment(1000)]),
+        storeAccountDue(_account(5000), [_sale(2000), _payment(1000)]),
         6000,
       );
     });
 
     test('does not display a negative value', () {
-      expect(customerDue(_customer, [_payment(1000)]), 0);
+      expect(storeAccountDue(_account(0), [_payment(1000)]), 0);
     });
 
     test('ignores transactions belonging to another customer', () {
@@ -50,44 +72,42 @@ void main() {
         _sale(2000),
         _sale(9999, customerId: 'someone-else'),
       ];
-      expect(customerDue(_customer, transactions), 2000);
+      expect(storeAccountDue(_account(0), transactions), 2000);
+    });
+
+    test('ignores the same customer at another store', () {
+      final transactions = [
+        _sale(2000),
+        _sale(9999, storeId: 'khan-musical'),
+      ];
+      expect(storeAccountDue(_account(0), transactions), 2000);
     });
   });
 
-  group('customerBalance', () {
+  group('storeAccountBalance', () {
     test('keeps the sign so an advance is not lost', () {
-      expect(customerBalance(_customer, [_payment(1000)]), -1000);
+      expect(storeAccountBalance(_account(0), [_payment(1000)]), -1000);
     });
 
     test('reports the advance as a positive credit', () {
-      expect(customerAdvance(_customer, [_payment(1000)]), 1000);
-      expect(customerAdvance(_customer, [_sale(1000)]), 0);
+      expect(storeAccountAdvance(_account(0), [_payment(1000)]), 1000);
+      expect(storeAccountAdvance(_account(0), [_sale(1000)]), 0);
     });
   });
 
   group('totalOutstandingDue', () {
-    test('clamps each customer before summing, not after', () {
-      const owing = Customer(
-        id: 'owing',
-        shopName: 'Owing Store',
-        ownerName: 'A',
-        location: 'Dhaka',
-        phone: '01700000001',
-      );
-      const advance = Customer(
-        id: 'advance',
-        shopName: 'Advance Store',
-        ownerName: 'B',
-        location: 'Dhaka',
-        phone: '01700000002',
-      );
+    test('clamps each account before summing, not after', () {
+      final accounts = [
+        _account(0, customerId: 'owing'),
+        _account(0, customerId: 'advance'),
+      ];
       final transactions = [
         _sale(1000, customerId: 'owing'),
         _payment(500, customerId: 'advance'),
       ];
 
       // The advance must not cancel out the other customer's due.
-      expect(totalOutstandingDue([owing, advance], transactions), 1000);
+      expect(totalOutstandingDue(accounts, transactions), 1000);
     });
   });
 
@@ -98,7 +118,6 @@ void main() {
       ownerName: 'A',
       location: 'Dhaka',
       phone: '01700000001',
-      openingBalance: 500,
     );
     const advance = Customer(
       id: 'advance',
@@ -108,6 +127,11 @@ void main() {
       phone: '01700000002',
     );
 
+    final accounts = [
+      _account(500, customerId: 'owing'),
+      _account(0, customerId: 'advance'),
+    ];
+
     final transactions = [
       _sale(1000, customerId: 'owing'),
       _payment(200, customerId: 'owing'),
@@ -116,44 +140,169 @@ void main() {
       _sale(9999, customerId: 'ghost'),
     ];
 
-    test('matches customerDue for every customer', () {
-      final balances = LedgerBalances([owing, advance], transactions);
-      for (final customer in [owing, advance]) {
+    test('matches storeAccountDue for every account', () {
+      final balances = LedgerBalances(accounts, transactions);
+      for (final account in accounts) {
         expect(
-          balances.dueOf(customer.id),
-          customerDue(customer, transactions),
-          reason: customer.shopName,
+          balances.dueOfAccount(account.storeId, account.customerId),
+          storeAccountDue(account, transactions),
+          reason: account.customerId,
         );
         expect(
-          balances.balanceOf(customer.id),
-          customerBalance(customer, transactions),
-          reason: customer.shopName,
+          balances.balanceOfAccount(account.storeId, account.customerId),
+          storeAccountBalance(account, transactions),
+          reason: account.customerId,
         );
       }
     });
 
-    test('ignores transactions whose customer was removed', () {
-      final balances = LedgerBalances([owing, advance], transactions);
+    test('ignores transactions whose account does not exist', () {
+      final balances = LedgerBalances(accounts, transactions);
       expect(balances.balanceOf('ghost'), 0);
       expect(balances.totalDue, 1300);
     });
 
     test('counts only accounts that actually owe money', () {
-      final balances = LedgerBalances([owing, advance], transactions);
+      final balances = LedgerBalances(accounts, transactions);
       expect(balances.accountsWithDue, 1);
     });
 
     test('sorts highest due first', () {
-      final balances = LedgerBalances([advance, owing], transactions);
+      final balances = LedgerBalances(accounts.reversed, transactions);
       final sorted = [advance, owing]..sort(balances.compareByDueDescending);
       expect(sorted.first.id, 'owing');
     });
 
     test('unknown customers read as zero rather than throwing', () {
-      final balances = LedgerBalances(const <Customer>[], const []);
+      final balances = LedgerBalances(const <StoreCustomer>[], const []);
       expect(balances.dueOf('nobody'), 0);
       expect(balances.balanceOf('nobody'), 0);
       expect(balances.totalDue, 0);
+    });
+  });
+
+  group('a customer buying from two stores', () {
+    const bondon = Customer(
+      id: 'bondon',
+      shopName: 'Bondon Store',
+      ownerName: 'Bondon',
+      location: 'Dhaka',
+      phone: '01700000009',
+    );
+    const glass = Store(
+      id: 'khan-glass',
+      storeName: 'Khan Glass',
+      ownerName: 'Khan',
+      location: 'Dhaka',
+      phone: '01700000000',
+      status: StoreStatus.active,
+    );
+    const musical = Store(
+      id: 'khan-musical',
+      storeName: 'Khan Musical',
+      ownerName: 'Khan',
+      location: 'Dhaka',
+      phone: '01700000000',
+      status: StoreStatus.active,
+    );
+
+    final accounts = [
+      _account(5000, customerId: 'bondon'),
+      _account(0, customerId: 'bondon', storeId: 'khan-musical'),
+    ];
+    final transactions = [
+      _sale(15000, customerId: 'bondon'),
+      _sale(8000, customerId: 'bondon', storeId: 'khan-musical'),
+    ];
+
+    test('keeps each store ledger separate', () {
+      final balances = LedgerBalances(accounts, transactions);
+      expect(balances.dueOfAccount('khan-glass', 'bondon'), 20000);
+      expect(balances.dueOfAccount('khan-musical', 'bondon'), 8000);
+    });
+
+    test('a store view shows only that store money', () {
+      final view = LedgerView(
+        stores: const [glass, musical],
+        customers: const [bondon],
+        accounts: accounts,
+        transactions: transactions,
+        storeId: 'khan-glass',
+      );
+      expect(view.transactions.length, 1);
+      expect(view.balances.totalDue, 20000);
+      expect(view.totalSales, 15000);
+    });
+
+    test('the combined view sums the stores without merging them', () {
+      final view = LedgerView(
+        stores: const [glass, musical],
+        customers: const [bondon],
+        accounts: accounts,
+        transactions: transactions,
+      );
+      expect(view.balances.totalDue, 28000);
+      expect(view.balances.dueOf('bondon'), 28000);
+      // One shared identity, two store accounts.
+      expect(view.customers.length, 1);
+      expect(view.balances.accountsWithDue, 2);
+      expect(view.balances.customersWithDue, 1);
+    });
+
+    test('an advance at one store never hides a due at another', () {
+      final view = LedgerView(
+        stores: const [glass, musical],
+        customers: const [bondon],
+        accounts: accounts,
+        transactions: [
+          _sale(15000, customerId: 'bondon'),
+          _payment(3000, customerId: 'bondon', storeId: 'khan-musical'),
+        ],
+      );
+      // Khan Glass is owed 20,000 while Khan Musical holds 3,000 of credit.
+      expect(view.balances.dueOf('bondon'), 20000);
+      expect(view.balances.balanceOf('bondon'), 17000);
+      expect(view.balances.advanceOf('bondon'), 3000);
+    });
+
+    test('a suspended store is excluded from the combined view', () {
+      final view = LedgerView(
+        stores: [glass, musical.copyWith(status: StoreStatus.suspended)],
+        customers: const [bondon],
+        accounts: accounts,
+        transactions: transactions,
+      );
+      expect(view.balances.totalDue, 20000);
+      expect(view.stores.length, 1);
+    });
+
+    test('a suspended store is still readable on its own', () {
+      final view = LedgerView(
+        stores: [glass, musical.copyWith(status: StoreStatus.suspended)],
+        customers: const [bondon],
+        accounts: accounts,
+        transactions: transactions,
+        storeId: 'khan-musical',
+      );
+      expect(view.balances.totalDue, 8000);
+    });
+
+    test('store performance splits the totals per store', () {
+      final view = LedgerView(
+        stores: const [glass, musical],
+        customers: const [bondon],
+        accounts: accounts,
+        transactions: transactions,
+      );
+      final rows = view.storePerformance;
+      expect(rows.first.store.id, 'khan-glass');
+      expect(rows.first.due, 20000);
+      expect(rows.last.store.id, 'khan-musical');
+      expect(rows.last.due, 8000);
+      expect(
+        rows.fold<double>(0, (total, row) => total + row.due),
+        view.balances.totalDue,
+      );
     });
   });
 

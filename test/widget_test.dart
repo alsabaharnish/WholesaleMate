@@ -216,6 +216,7 @@ void main() {
     test('sorts by business date, not by write time', () {
       final backdated = LedgerTransaction(
         id: 'backdated',
+        storeId: 's1',
         customerId: 'c1',
         type: TransactionType.sell,
         description: 'Sale entered late',
@@ -225,6 +226,7 @@ void main() {
       );
       final recent = LedgerTransaction(
         id: 'recent',
+        storeId: 's1',
         customerId: 'c1',
         type: TransactionType.sell,
         description: 'Sale entered on time',
@@ -240,6 +242,7 @@ void main() {
     test('breaks ties on the same day with the newest write first', () {
       final first = LedgerTransaction(
         id: 'first',
+        storeId: 's1',
         customerId: 'c1',
         type: TransactionType.sell,
         description: 'First',
@@ -249,6 +252,7 @@ void main() {
       );
       final second = LedgerTransaction(
         id: 'second',
+        storeId: 's1',
         customerId: 'c1',
         type: TransactionType.payment,
         description: 'Second',
@@ -264,6 +268,7 @@ void main() {
     test('puts legacy entries without a write timestamp last', () {
       final timestamped = LedgerTransaction(
         id: 'timestamped',
+        storeId: 's1',
         customerId: 'c1',
         type: TransactionType.sell,
         description: 'Timestamped',
@@ -273,6 +278,7 @@ void main() {
       );
       final legacy = LedgerTransaction(
         id: 'legacy',
+        storeId: 's1',
         customerId: 'c1',
         type: TransactionType.sell,
         description: 'Legacy',

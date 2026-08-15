@@ -304,10 +304,256 @@ class _FieldGrid extends StatelessWidget {
   }
 }
 
+/// Collects the details for a new store, which the controller then approves.
+///
+/// A wholesaler cannot open a store themselves — the Firestore rules only let a
+/// controller create one — so this form produces an application, not a store.
+/// The limits here mirror those rules exactly, so a request that passes
+/// validation here is one the server will also accept.
+class StoreRequestDialog extends StatefulWidget {
+  const StoreRequestDialog({
+    required this.umbrellaName,
+    this.ownerName = '',
+    super.key,
+  });
+
+  /// The wholesaler's own business, shown so it is clear the new store sits
+  /// underneath it rather than replacing it.
+  final String umbrellaName;
+  final String ownerName;
+
+  @override
+  State<StoreRequestDialog> createState() => _StoreRequestDialogState();
+}
+
+class _StoreRequestDialogState extends State<StoreRequestDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _owner;
+  late final TextEditingController _location;
+  late final TextEditingController _phone;
+  late final TextEditingController _notes;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController();
+    _owner = TextEditingController(text: widget.ownerName);
+    _location = TextEditingController();
+    _phone = TextEditingController();
+    _notes = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [_name, _owner, _location, _phone, _notes]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _required(String? value, String label, {int max = 160, int min = 1}) {
+    final text = value?.trim() ?? '';
+    if (text.length < min) return '$label is required.';
+    if (text.length > max) return '$label must be under $max characters.';
+    return null;
+  }
+
+  void _submit() {
+    if (_saving) return;
+    if (!_formKey.currentState!.validate()) {
+      showAppMessage(
+        context,
+        'Please fix the highlighted fields.',
+        tone: MessageTone.danger,
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    Navigator.of(context).pop(
+      StoreRequest(
+        id: '',
+        storeName: _name.text,
+        ownerName: _owner.text,
+        location: _location.text,
+        phone: _phone.text,
+        notes: _notes.text,
+        status: StoreRequestStatus.pending,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return _DialogShell(
+      title: 'Request a new store',
+      subtitle: 'Your controller reviews this before the store opens.',
+      icon: Icons.add_business_outlined,
+      accent: palette.brand,
+      maxWidth: 640,
+      secondaryAction: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      primaryAction: FilledButton.icon(
+        onPressed: _saving ? null : _submit,
+        icon: const Icon(Icons.send_outlined, size: 18),
+        label: const Text('Send request'),
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: palette.brand.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 18, color: palette.brand),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'This store will sit under ${widget.umbrellaName} and '
+                      'keep its own customers, ledger and dues.',
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.brand,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _FormSection(
+              title: 'Store details',
+              icon: Icons.storefront_outlined,
+              subtitle: 'What the controller needs to approve the store.',
+              children: [
+                _FieldGrid(
+                  children: [
+                    TextFormField(
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Store name *',
+                        hintText: 'Khan Glass',
+                        prefixIcon: Icon(Icons.storefront_outlined, size: 19),
+                      ),
+                      validator: (value) => _required(value, 'Store name'),
+                    ),
+                    TextFormField(
+                      controller: _owner,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Person in charge *',
+                        prefixIcon: Icon(Icons.person_outline, size: 19),
+                      ),
+                      validator: (value) =>
+                          _required(value, 'Person in charge', max: 120),
+                    ),
+                    TextFormField(
+                      controller: _location,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Store location *',
+                        prefixIcon: Icon(Icons.place_outlined, size: 19),
+                      ),
+                      validator: (value) =>
+                          _required(value, 'Store location', max: 300),
+                    ),
+                    TextFormField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'Store mobile number *',
+                        prefixIcon: Icon(Icons.call_outlined, size: 19),
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.length < 7) {
+                          return 'Enter a valid mobile number.';
+                        }
+                        if (text.length > 32) return 'This number is too long.';
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _notes,
+                  maxLines: 3,
+                  maxLength: 2000,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'Anything the controller should know (optional)',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the customer form produces: one shared identity, plus the stores it
+/// belongs to and the opening balance at each.
+///
+/// The identity is a single document shared across every store; the opening
+/// balances are one document per store. Keeping them apart here is what lets
+/// Bondon Store owe Khan Glass and Khan Musical different amounts.
+class CustomerFormResult {
+  const CustomerFormResult({
+    required this.customer,
+    required this.openingBalanceByStore,
+  });
+
+  final Customer customer;
+
+  /// Store id to opening balance. The keys are exactly the stores the customer
+  /// was assigned to — a store absent from this map is one they do not belong
+  /// to (or were just removed from).
+  final Map<String, double> openingBalanceByStore;
+
+  Set<String> get storeIds => openingBalanceByStore.keys.toSet();
+}
+
 class CustomerFormDialog extends StatefulWidget {
-  const CustomerFormDialog({this.customer, super.key});
+  const CustomerFormDialog({
+    required this.stores,
+    this.customer,
+    this.accounts = const <String, StoreCustomer>{},
+    this.initialStoreIds = const <String>{},
+    super.key,
+  });
 
   final Customer? customer;
+
+  /// Stores this customer may be assigned to. With a single store the picker
+  /// is hidden entirely and the form behaves exactly as it always has.
+  final List<Store> stores;
+
+  /// Existing store accounts by store id, supplying the current opening
+  /// balances when editing.
+  final Map<String, StoreCustomer> accounts;
+
+  /// Stores pre-ticked when adding a customer, normally the one in view.
+  final Set<String> initialStoreIds;
 
   @override
   State<CustomerFormDialog> createState() => _CustomerFormDialogState();
@@ -322,13 +568,22 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   late final TextEditingController _nid;
   late final TextEditingController _bkash;
   late final TextEditingController _whatsapp;
-  late final TextEditingController _opening;
   late final TextEditingController _notes;
+
+  /// One opening-balance field per store, created up front so a box keeps its
+  /// text when a store is unticked and ticked again.
+  final Map<String, TextEditingController> _openingByStore = {};
+  final Set<String> _selectedStoreIds = <String>{};
   late bool _primaryIsBkash;
   late bool _primaryIsWhatsapp;
   bool _saving = false;
+  bool _storeMissing = false;
 
   bool get _editing => widget.customer != null;
+
+  /// True when the wholesaler runs several stores and the picker is worth
+  /// showing. With one store the form stays exactly as it was.
+  bool get _multiStore => widget.stores.length > 1;
 
   @override
   void initState() {
@@ -341,10 +596,27 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
     _nid = TextEditingController(text: customer?.nid ?? '');
     _bkash = TextEditingController(text: customer?.bkashNumber ?? '');
     _whatsapp = TextEditingController(text: customer?.whatsappNumber ?? '');
-    _opening = TextEditingController(
-      text:
-          customer == null ? '' : formatAmountForInput(customer.openingBalance),
-    );
+    for (final store in widget.stores) {
+      final account = widget.accounts[store.id];
+      _openingByStore[store.id] = TextEditingController(
+        text:
+            account == null ? '' : formatAmountForInput(account.openingBalance),
+      );
+      // When editing, the customer belongs to a store if it has an active
+      // account there. A deactivated account is an intentional removal, so it
+      // starts unticked and its opening balance is kept in case it returns.
+      final belongs = account != null
+          ? account.isActive
+          : widget.initialStoreIds.contains(store.id);
+      if (belongs) _selectedStoreIds.add(store.id);
+    }
+    // With a single store the picker is hidden, so there is no way to tick it
+    // and no choice to make: the customer necessarily belongs to that store.
+    // Without this, submitting would fail a selection check the form never
+    // gave the user a way to satisfy.
+    if (widget.stores.length == 1) {
+      _selectedStoreIds.add(widget.stores.first.id);
+    }
     _notes = TextEditingController(text: customer?.notes ?? '');
     // A new customer usually uses one number for everything, so default the
     // shortcuts on. When editing, mirror whatever was saved.
@@ -374,8 +646,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       _nid,
       _bkash,
       _whatsapp,
-      _opening,
       _notes,
+      ..._openingByStore.values,
     ]) {
       controller.dispose();
     }
@@ -385,35 +657,163 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   String? _required(String? value, String label) =>
       value == null || value.trim().isEmpty ? '$label is required.' : null;
 
+  double _openingFor(String storeId) =>
+      double.tryParse(_openingByStore[storeId]?.text.trim() ?? '') ?? 0;
+
   void _submit() {
     if (_saving) return;
-    if (!_formKey.currentState!.validate()) {
+    final validForm = _formKey.currentState!.validate();
+    // A customer who belongs to no store would be invisible everywhere, so the
+    // form refuses rather than creating an unreachable record.
+    final hasStore = _selectedStoreIds.isNotEmpty;
+    if (!hasStore) setState(() => _storeMissing = true);
+    if (!validForm || !hasStore) {
       showAppMessage(
         context,
-        'Please fix the highlighted fields.',
+        hasStore
+            ? 'Please fix the highlighted fields.'
+            : 'Choose at least one store for this customer.',
         tone: MessageTone.danger,
       );
       return;
     }
     setState(() => _saving = true);
     Navigator.of(context).pop(
-      Customer(
-        id: widget.customer?.id ?? '',
-        ownerId: widget.customer?.ownerId ?? '',
-        shopName: _shop.text,
-        ownerName: _owner.text,
-        location: _location.text,
-        phone: _phone.text,
-        nid: _nid.text,
-        bkashNumber: _primaryIsBkash ? _phone.text : _bkash.text,
-        whatsappNumber: _primaryIsWhatsapp ? _phone.text : _whatsapp.text,
-        openingBalance: double.tryParse(_opening.text.trim()) ?? 0,
-        notes: _notes.text,
-        active: widget.customer?.active ?? true,
-        createdAt: widget.customer?.createdAt,
-        updatedAt: widget.customer?.updatedAt,
+      CustomerFormResult(
+        openingBalanceByStore: {
+          for (final storeId in _selectedStoreIds)
+            storeId: _openingFor(storeId),
+        },
+        customer: Customer(
+          id: widget.customer?.id ?? '',
+          ownerId: widget.customer?.ownerId ?? '',
+          shopName: _shop.text,
+          ownerName: _owner.text,
+          location: _location.text,
+          phone: _phone.text,
+          nid: _nid.text,
+          bkashNumber: _primaryIsBkash ? _phone.text : _bkash.text,
+          whatsappNumber: _primaryIsWhatsapp ? _phone.text : _whatsapp.text,
+          notes: _notes.text,
+          active: widget.customer?.active ?? true,
+          createdAt: widget.customer?.createdAt,
+          updatedAt: widget.customer?.updatedAt,
+        ),
       ),
     );
+  }
+
+  /// Opening balance box for one store.
+  ///
+  /// Labelled with the store name so the figure can never be mistaken for a
+  /// balance that spans the whole account.
+  Widget _openingField(Store store) {
+    return TextFormField(
+      controller: _openingByStore[store.id],
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.next,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+      ],
+      decoration: InputDecoration(
+        labelText: 'Opening due at ${store.storeName}',
+        prefixText: '$taka ',
+        helperText: _editing
+            ? store.acceptsWrites
+                ? 'Changing this shifts the balance at ${store.storeName} only.'
+                : '${store.storeName} is suspended, so this balance is read-only.'
+            : 'Balance carried over from before WholesaleMate. Applies to '
+                '${store.storeName} only.',
+        helperMaxLines: 2,
+      ),
+      enabled: store.acceptsWrites,
+      validator: (value) {
+        if (value == null || value.trim().isEmpty) return null;
+        final amount = double.tryParse(value.trim());
+        if (amount == null || amount < 0) return 'Enter a valid amount.';
+        return null;
+      },
+    );
+  }
+
+  /// The store picker: which stores this customer buys from, and what they
+  /// already owed each one.
+  ///
+  /// Only rendered when the wholesaler runs several stores. Each ticked store
+  /// reveals its own opening balance, because that is the one number that is
+  /// genuinely per-store.
+  Widget _storeSection() {
+    final palette = context.palette;
+    return _FormSection(
+      title: 'Stores',
+      icon: Icons.storefront_outlined,
+      subtitle: 'Which of your stores does this customer buy from? Each store '
+          'keeps its own ledger, dues and history.',
+      children: [
+        if (_storeMissing)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Choose at least one store.',
+              style: context.texts.bodySmall?.copyWith(
+                color: context.colors.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        for (final store in widget.stores)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CheckboxListTile(
+                  value: _selectedStoreIds.contains(store.id),
+                  onChanged: store.acceptsWrites
+                      ? (checked) => setState(() {
+                            _storeMissing = false;
+                            if (checked == true) {
+                              _selectedStoreIds.add(store.id);
+                            } else {
+                              _selectedStoreIds.remove(store.id);
+                            }
+                          })
+                      : null,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(
+                    store.storeName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    store.acceptsWrites
+                        ? _subtitleForStore(store)
+                        : 'Suspended — assignments are paused',
+                    style: context.texts.bodySmall?.copyWith(
+                      color: store.acceptsWrites
+                          ? palette.subtle
+                          : palette.warning,
+                    ),
+                  ),
+                ),
+                if (_selectedStoreIds.contains(store.id))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 2, 0, 8),
+                    child: _openingField(store),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _subtitleForStore(Store store) {
+    final account = widget.accounts[store.id];
+    if (account == null) return 'Not linked yet';
+    if (!account.isActive) return 'Removed earlier — tick to restore';
+    return 'Already a customer here';
   }
 
   @override
@@ -557,33 +957,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                 children: [
                   _FieldGrid(
                     children: [
-                      TextFormField(
-                        controller: _opening,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        textInputAction: TextInputAction.next,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: 'Opening due (optional)',
-                          prefixText: '$taka ',
-                          helperText: _editing
-                              ? 'Changing this shifts the current balance.'
-                              : 'Balance carried over from before WholesaleMate.',
-                          helperMaxLines: 2,
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return null;
-                          }
-                          final amount = double.tryParse(value.trim());
-                          if (amount == null || amount < 0) {
-                            return 'Enter a valid amount.';
-                          }
-                          return null;
-                        },
-                      ),
+                      if (!_multiStore) _openingField(widget.stores.first),
                       TextFormField(
                         controller: _nid,
                         textInputAction: TextInputAction.next,
@@ -594,6 +968,10 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                       ),
                     ],
                   ),
+                  if (_multiStore) ...[
+                    const SizedBox(height: 14),
+                    _storeSection(),
+                  ],
                   const SizedBox(height: 14),
                   TextFormField(
                     controller: _notes,
@@ -715,6 +1093,8 @@ class TransactionFormDialog extends StatefulWidget {
   const TransactionFormDialog({
     required this.customers,
     required this.initialType,
+    required this.storeId,
+    required this.storeName,
     this.initialCustomer,
     this.transaction,
     this.dues = const {},
@@ -723,10 +1103,17 @@ class TransactionFormDialog extends StatefulWidget {
 
   final List<Customer> customers;
   final TransactionType initialType;
+
+  /// The store whose ledger this entry lands in. Fixed for the life of the
+  /// entry — an edit can correct the amount or the customer, but never move
+  /// money into another store's books.
+  final String storeId;
+  final String storeName;
   final Customer? initialCustomer;
   final LedgerTransaction? transaction;
 
-  /// Current due per customer id, used for the "pay full due" shortcut.
+  /// Current due per customer id *at this store*, used for the "pay full due"
+  /// shortcut.
   final Map<String, double> dues;
 
   @override
@@ -825,6 +1212,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       LedgerTransaction(
         id: widget.transaction?.id ?? '',
         ownerId: widget.transaction?.ownerId ?? '',
+        storeId: widget.transaction?.storeId ?? widget.storeId,
         customerId: _customerId!,
         type: _type,
         description: _description.text,
@@ -849,10 +1237,11 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
           ? (isSell ? 'Edit sale' : 'Edit payment')
           : (isSell ? 'Record a sale' : 'Record a payment'),
       subtitle: _editing
-          ? 'Correct this entry. Totals and customer balances update automatically.'
+          ? 'Correct this entry in ${widget.storeName}. Totals and balances '
+              'update automatically.'
           : isSell
-              ? 'Adds the amount to the customer balance.'
-              : 'Reduces the customer balance.',
+              ? 'Adds the amount to the balance at ${widget.storeName}.'
+              : 'Reduces the balance at ${widget.storeName}.',
       icon: _editing
           ? Icons.edit_outlined
           : isSell
@@ -1231,9 +1620,74 @@ class _CustomerPicker extends StatelessWidget {
   }
 }
 
+/// Asks which store's ledger to open for a customer who buys from several.
+///
+/// A running balance only means anything inside one store's books, so rather
+/// than blending them the wholesaler picks a store and sees that store's real
+/// figures. Each option shows what is outstanding there.
+Future<String?> pickStoreForLedger(
+  BuildContext context, {
+  required String customerName,
+  required List<({Store store, double due})> options,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final palette = sheetContext.palette;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(customerName, style: sheetContext.texts.titleLarge),
+              const SizedBox(height: 6),
+              Text(
+                'This customer buys from ${options.length} of your stores. '
+                'Each store keeps its own ledger.',
+                style: sheetContext.texts.bodySmall?.copyWith(
+                  color: palette.subtle,
+                ),
+              ),
+              const SizedBox(height: 14),
+              for (final option in options)
+                ListTile(
+                  leading: Icon(
+                    option.store.isActive
+                        ? Icons.storefront_outlined
+                        : Icons.pause_circle_outline,
+                    color:
+                        option.store.isActive ? palette.brand : palette.warning,
+                  ),
+                  title: Text(
+                    option.store.storeName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    option.store.isActive
+                        ? (option.due > 0
+                            ? 'Due ${formatMoney(option.due)}'
+                            : 'Settled')
+                        : 'Suspended • read only',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(sheetContext, option.store.id),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class LedgerDialog extends StatelessWidget {
   const LedgerDialog({
     required this.customer,
+    required this.storeName,
+    required this.openingBalance,
     required this.transactions,
     required this.balance,
     required this.onCall,
@@ -1242,6 +1696,13 @@ class LedgerDialog extends StatelessWidget {
   });
 
   final Customer customer;
+
+  /// The store whose ledger this is. A customer buying from several stores has
+  /// one of these dialogs per store, and the figures never overlap.
+  final String storeName;
+
+  /// The opening balance at this store, which the running total starts from.
+  final double openingBalance;
   final List<LedgerTransaction> transactions;
 
   /// Signed balance: positive is a due, negative is an advance.
@@ -1266,7 +1727,7 @@ class LedgerDialog extends StatelessWidget {
 
     // Running balance is computed oldest-first, then displayed newest-first.
     final running = <String, double>{};
-    var cursor = customer.openingBalance;
+    var cursor = openingBalance;
     for (final item in items.reversed) {
       cursor += item.signedAmount;
       running[item.id] = cursor;
@@ -1451,7 +1912,7 @@ class LedgerDialog extends StatelessWidget {
                         ),
                         _LedgerInfo(
                           label: 'Opening due',
-                          value: formatMoney(customer.openingBalance),
+                          value: formatMoney(openingBalance),
                           icon: Icons.history,
                           color: palette.brand,
                         ),

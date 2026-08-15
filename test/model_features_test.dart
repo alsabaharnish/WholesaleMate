@@ -33,6 +33,7 @@ LedgerTransaction _sale({
     LedgerTransaction(
       id: id,
       ownerId: 'wholesaler-1',
+      storeId: 'store-1',
       customerId: customerId,
       type: TransactionType.sell,
       description: 'Rice x 5',
@@ -179,7 +180,13 @@ void main() {
         for (final item in [original])
           if (item.id == edited.id) edited else item,
       ];
-      final balances = LedgerBalances([_customer, secondCustomer], entries);
+      final balances = LedgerBalances(
+        [
+          const StoreCustomer(storeId: 'store-1', customerId: 'customer-1'),
+          StoreCustomer(storeId: 'store-1', customerId: secondCustomer.id),
+        ],
+        entries,
+      );
 
       expect(entries, hasLength(1));
       expect(balances.balanceOf(_customer.id), 0);
@@ -201,9 +208,24 @@ void main() {
       amount: 9000,
     );
 
-    final view = ActiveLedgerView(
-      [_customer, inactive],
-      [inactiveSale, activeSale],
+    final view = LedgerView(
+      stores: const [
+        Store(
+          id: 'store-1',
+          storeName: 'Khan Glass',
+          ownerName: 'Khan',
+          location: 'Dhaka',
+          phone: '01700000000',
+          status: StoreStatus.active,
+        ),
+      ],
+      customers: [_customer, inactive],
+      accounts: [
+        const StoreCustomer(storeId: 'store-1', customerId: 'customer-1'),
+        StoreCustomer(storeId: 'store-1', customerId: inactive.id),
+      ],
+      transactions: [inactiveSale, activeSale],
+      activeOnly: true,
     );
 
     expect(view.customers.map((item) => item.id), [_customer.id]);

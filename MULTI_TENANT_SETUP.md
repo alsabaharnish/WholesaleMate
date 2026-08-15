@@ -11,12 +11,25 @@ A wholesaler can never read another wholesaler's customers or transactions. The 
 
 ```text
 users/{uid}
-businesses/{wholesalerUid}
-customers/{customerId}       ownerId = wholesalerUid
-transactions/{transactionId} ownerId = wholesalerUid
+businesses/{wholesalerUid}                    the umbrella account
+stores/{storeId}                              ownerId = wholesalerUid
+storeRequests/{requestId}                     ownerId = wholesalerUid
+customers/{customerId}                        ownerId = wholesalerUid
+storeCustomers/{storeId}_{customerId}         the per-store account
+transactions/{transactionId}                  ownerId + storeId
 ```
 
 The wholesaler's Firebase Authentication UID is also used as the business document ID and businessId.
+
+A wholesaler owns one or more stores. `customers` holds only the shared
+identity; every figure — opening balance, due, sales, payments, ledger — lives
+on `storeCustomers` and `transactions`, scoped by `storeId`. The same customer
+can be assigned to several stores without their money ever mixing.
+
+Only a controller can create a `stores` document. Wholesalers file a
+`storeRequests` entry and wait for approval, which is what makes the workflow
+enforceable rather than advisory. A controller can suspend an individual store:
+it stays readable so outstanding dues remain visible, but rejects every write.
 
 ## 1. Install packages
 

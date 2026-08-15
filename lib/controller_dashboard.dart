@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'formatting.dart';
@@ -36,6 +38,50 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
       widget.controllerService.watchAllCustomers();
   late final Stream<List<LedgerTransaction>> _transactions =
       widget.controllerService.watchAllTransactions();
+
+  /// Stores and customer-to-store links, held in state rather than adding two
+  /// more levels of `StreamBuilder` nesting. Both feed the money figures, so
+  /// they take part in the loading gate below.
+  StreamSubscription<List<Store>>? _storeSubscription;
+  StreamSubscription<List<StoreCustomer>>? _accountSubscription;
+  StreamSubscription<List<StoreRequest>>? _requestSubscription;
+  List<Store>? _stores;
+  List<StoreCustomer>? _storeAccounts;
+  List<StoreRequest> _storeRequests = const [];
+  Object? _storeError;
+
+  @override
+  void initState() {
+    super.initState();
+    _storeSubscription = widget.controllerService.watchAllStores().listen(
+          (stores) => mounted ? setState(() => _stores = stores) : null,
+          onError: (Object error) =>
+              mounted ? setState(() => _storeError = error) : null,
+        );
+    _accountSubscription =
+        widget.controllerService.watchAllStoreCustomers().listen(
+              (accounts) =>
+                  mounted ? setState(() => _storeAccounts = accounts) : null,
+              onError: (Object error) =>
+                  mounted ? setState(() => _storeError = error) : null,
+            );
+    // Losing this only hides the approval queue, never the account list, so it
+    // must not take the whole dashboard down.
+    _requestSubscription =
+        widget.controllerService.watchAllStoreRequests().listen(
+              (requests) =>
+                  mounted ? setState(() => _storeRequests = requests) : null,
+              onError: (_) {},
+            );
+  }
+
+  @override
+  void dispose() {
+    _storeSubscription?.cancel();
+    _accountSubscription?.cancel();
+    _requestSubscription?.cancel();
+    super.dispose();
+  }
 
   Future<void> _addWholesaler() async {
     final input = await showDialog<_InviteInput>(
@@ -110,6 +156,83 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
       showAppMessage(
         context,
         '${business.businessName} is now ${next.name}.',
+        tone: MessageTone.success,
+      );
+    } on ControllerFailure catch (error) {
+      if (!mounted) return;
+      showAppMessage(context, error.message, tone: MessageTone.danger);
+    }
+  }
+
+  /// Approves a store application, which is the only way a store comes into
+  /// existence — the rules let nobody but a controller create one.
+  Future<void> _approveStoreRequest(StoreRequest request) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Approve ${request.storeName}?',
+      message: 'The store opens immediately and the wholesaler can start '
+          'recording sales, payments and customers against its own ledger.',
+      confirmLabel: 'Approve store',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await widget.controllerService.approveStoreRequest(request);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        '${request.storeName} is now open.',
+        tone: MessageTone.success,
+      );
+    } on ControllerFailure catch (error) {
+      if (!mounted) return;
+      showAppMessage(context, error.message, tone: MessageTone.danger);
+    }
+  }
+
+  /// Rejects an application, optionally saying why so the wholesaler can fix
+  /// the details and apply again rather than guessing.
+  Future<void> _rejectStoreRequest(StoreRequest request) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => _RejectStoreDialog(storeName: request.storeName),
+    );
+    if (reason == null || !mounted) return;
+    try {
+      await widget.controllerService
+          .rejectStoreRequest(request, reason: reason);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        '${request.storeName} was rejected.',
+        tone: MessageTone.success,
+      );
+    } on ControllerFailure catch (error) {
+      if (!mounted) return;
+      showAppMessage(context, error.message, tone: MessageTone.danger);
+    }
+  }
+
+  Future<void> _changeStoreStatus(Store store) async {
+    final next = store.isActive ? StoreStatus.suspended : StoreStatus.active;
+    final activating = next == StoreStatus.active;
+    final confirmed = await confirmAction(
+      context,
+      title: activating ? 'Reactivate store?' : 'Suspend store?',
+      message: activating
+          ? '${store.storeName} can record sales and payments again.'
+          : '${store.storeName} becomes read only. Its ledger and dues stay '
+              'visible to the wholesaler, but nothing new can be recorded. '
+              'Their other stores are unaffected.',
+      confirmLabel: activating ? 'Reactivate' : 'Suspend store',
+      destructive: !activating,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await widget.controllerService.setStoreStatus(store.id, next);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        '${store.storeName} is now ${next.name}.',
         tone: MessageTone.success,
       );
     } on ControllerFailure catch (error) {
@@ -194,13 +317,16 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                     final error = businessSnapshot.error ??
                         inviteSnapshot.error ??
                         customerSnapshot.error ??
-                        transactionSnapshot.error;
+                        transactionSnapshot.error ??
+                        _storeError;
                     final loading = error == null &&
                         [
                           businessSnapshot.data,
                           inviteSnapshot.data,
                           customerSnapshot.data,
                           transactionSnapshot.data,
+                          _stores,
+                          _storeAccounts,
                         ].any((data) => data == null);
                     final compact =
                         MediaQuery.sizeOf(context).width < Breakpoints.compact;
@@ -280,6 +406,12 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                                   invites: inviteSnapshot.data!,
                                   customers: customerSnapshot.data!,
                                   transactions: transactionSnapshot.data!,
+                                  stores: _stores!,
+                                  accounts: _storeAccounts!,
+                                  storeRequests: _storeRequests,
+                                  onApproveStore: _approveStoreRequest,
+                                  onRejectStore: _rejectStoreRequest,
+                                  onToggleStore: _changeStoreStatus,
                                   query: _query,
                                   statusFilter: _statusFilter,
                                   onQueryChanged: (value) =>
@@ -318,6 +450,12 @@ class _ControllerBody extends StatelessWidget {
     required this.invites,
     required this.customers,
     required this.transactions,
+    required this.stores,
+    required this.accounts,
+    required this.storeRequests,
+    required this.onApproveStore,
+    required this.onRejectStore,
+    required this.onToggleStore,
     required this.query,
     required this.statusFilter,
     required this.onQueryChanged,
@@ -333,6 +471,12 @@ class _ControllerBody extends StatelessWidget {
   final List<WholesalerInvite> invites;
   final List<Customer> customers;
   final List<LedgerTransaction> transactions;
+  final List<Store> stores;
+  final List<StoreCustomer> accounts;
+  final List<StoreRequest> storeRequests;
+  final ValueChanged<StoreRequest> onApproveStore;
+  final ValueChanged<StoreRequest> onRejectStore;
+  final ValueChanged<Store> onToggleStore;
   final String query;
   final BusinessStatus? statusFilter;
   final ValueChanged<String> onQueryChanged;
@@ -349,8 +493,19 @@ class _ControllerBody extends StatelessWidget {
     final active = businesses.where((item) => item.isActive).length;
     final pending = businesses.where((item) => item.isPending).length;
     final waitingInvites = invites.where((item) => item.isWaiting).toList();
-    final activeLedger = ActiveLedgerView(customers, transactions);
-    final totalDue = activeLedger.balances.totalDue;
+    final pendingRequests =
+        storeRequests.where((item) => item.isPending).toList();
+    final businessNameById = {
+      for (final business in businesses) business.id: business.businessName,
+    };
+    final serviceLedger = LedgerView(
+      stores: stores,
+      customers: customers,
+      accounts: accounts,
+      transactions: transactions,
+      activeOnly: true,
+    );
+    final totalDue = serviceLedger.balances.totalDue;
 
     final normalized = query.trim().toLowerCase();
     final filtered = businesses
@@ -362,12 +517,20 @@ class _ControllerBody extends StatelessWidget {
 
     // Index the per-tenant data once instead of scanning the full collections
     // for every business card.
+    final storesByOwner = <String, List<Store>>{};
+    for (final store in stores) {
+      storesByOwner.putIfAbsent(store.ownerId, () => []).add(store);
+    }
     final customersByOwner = <String, List<Customer>>{};
-    for (final customer in activeLedger.customers) {
+    for (final customer in serviceLedger.customers) {
       customersByOwner.putIfAbsent(customer.ownerId, () => []).add(customer);
     }
+    final accountsByOwner = <String, List<StoreCustomer>>{};
+    for (final account in serviceLedger.accounts) {
+      accountsByOwner.putIfAbsent(account.ownerId, () => []).add(account);
+    }
     final transactionsByOwner = <String, List<LedgerTransaction>>{};
-    for (final item in activeLedger.transactions) {
+    for (final item in serviceLedger.transactions) {
       transactionsByOwner.putIfAbsent(item.ownerId, () => []).add(item);
     }
 
@@ -432,12 +595,40 @@ class _ControllerBody extends StatelessWidget {
                           label: 'Combined outstanding due',
                           value: formatCompactMoney(totalDue),
                           helper:
-                              '${activeLedger.customers.length} active retail customers',
+                              '${serviceLedger.customers.length} active retail '
+                              'customers across ${serviceLedger.stores.length} '
+                              'stores',
                           icon: Icons.account_balance_wallet_outlined,
                           color: palette.sell,
                         ),
                       ],
                     ),
+                    if (pendingRequests.isNotEmpty) ...[
+                      const SizedBox(height: 30),
+                      SectionHeader(
+                        title: 'Store approval requests',
+                        subtitle:
+                            'Wholesalers waiting to open another store.',
+                        icon: Icons.add_business_outlined,
+                        trailing: StatusPill(
+                          label: '${pendingRequests.length}',
+                          color: palette.warning,
+                          background: palette.warningContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      for (final request in pendingRequests)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _StoreRequestCard(
+                            request: request,
+                            businessName: businessNameById[request.ownerId] ??
+                                'Unknown wholesaler',
+                            onApprove: () => onApproveStore(request),
+                            onReject: () => onRejectStore(request),
+                          ),
+                        ),
+                    ],
                     if (waitingInvites.isNotEmpty) ...[
                       const SizedBox(height: 30),
                       SectionHeader(
@@ -532,28 +723,34 @@ class _ControllerBody extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Builder(
                             builder: (context) {
-                              final businessCustomers =
-                                  customersByOwner[business.id] ??
-                                      const <Customer>[];
-                              final businessTransactions =
-                                  transactionsByOwner[business.id] ??
-                                      const <LedgerTransaction>[];
-                              final due = totalOutstandingDue(
-                                businessCustomers,
-                                businessTransactions,
+                              final businessStores =
+                                  storesByOwner[business.id] ??
+                                      const <Store>[];
+                              // One ledger per wholesaler, combining every
+                              // active store they run.
+                              final ledger = LedgerView(
+                                stores: businessStores,
+                                customers: customersByOwner[business.id] ??
+                                    const <Customer>[],
+                                accounts: accountsByOwner[business.id] ??
+                                    const <StoreCustomer>[],
+                                transactions:
+                                    transactionsByOwner[business.id] ??
+                                        const <LedgerTransaction>[],
+                                activeOnly: true,
                               );
-                              final sales = businessTransactions
-                                  .where((item) => item.isSell)
-                                  .fold<double>(
-                                    0,
-                                    (total, item) => total + item.amount,
-                                  );
                               return _BusinessCard(
                                 business: business,
-                                customerCount: businessCustomers.length,
-                                transactionCount: businessTransactions.length,
-                                totalDue: due,
-                                totalSales: sales,
+                                stores: businessStores,
+                                onToggleStore: onToggleStore,
+                                storeCount: businessStores.length,
+                                activeStoreCount: businessStores
+                                    .where((store) => store.isActive)
+                                    .length,
+                                customerCount: ledger.customers.length,
+                                transactionCount: ledger.transactions.length,
+                                totalDue: ledger.balances.totalDue,
+                                totalSales: ledger.totalSales,
                                 onEdit: () => onEdit(business),
                                 onStatus: () => onStatus(business),
                                 onPasswordReset: () =>
@@ -848,6 +1045,10 @@ class _PopupActionLabel extends StatelessWidget {
 class _BusinessCard extends StatelessWidget {
   const _BusinessCard({
     required this.business,
+    required this.stores,
+    required this.onToggleStore,
+    required this.storeCount,
+    required this.activeStoreCount,
     required this.customerCount,
     required this.transactionCount,
     required this.totalDue,
@@ -858,6 +1059,16 @@ class _BusinessCard extends StatelessWidget {
   });
 
   final BusinessAccount business;
+
+  /// Every store under this umbrella, listed so the controller can suspend one
+  /// without touching the wholesaler's other stores.
+  final List<Store> stores;
+  final ValueChanged<Store> onToggleStore;
+
+  /// Stores under this wholesaler's umbrella, and how many are active. The
+  /// figures below cover the active ones only.
+  final int storeCount;
+  final int activeStoreCount;
   final int customerCount;
   final int transactionCount;
   final double totalDue;
@@ -1029,12 +1240,33 @@ class _BusinessCard extends StatelessWidget {
                 border: Border.all(color: palette.hairline),
               ),
               child: _BusinessMetrics(
+                storeCount: storeCount,
+                activeStoreCount: activeStoreCount,
                 customerCount: customerCount,
                 transactionCount: transactionCount,
                 totalSales: totalSales,
                 totalDue: totalDue,
               ),
             ),
+            // Listed only once a wholesaler runs more than one store. With a
+            // single store, suspending it is the same as suspending the
+            // account, which the header action above already offers.
+            if (stores.length > 1) ...[
+              const SizedBox(height: 14),
+              Divider(color: palette.hairline),
+              const SizedBox(height: 6),
+              Text(
+                'STORES',
+                style: TextStyle(
+                  color: palette.subtle,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _StoreList(stores: stores, onToggleStatus: onToggleStore),
+            ],
             if (business.isPending) ...[
               const SizedBox(height: 14),
               _PendingActivationBanner(
@@ -1051,12 +1283,16 @@ class _BusinessCard extends StatelessWidget {
 
 class _BusinessMetrics extends StatelessWidget {
   const _BusinessMetrics({
+    required this.storeCount,
+    required this.activeStoreCount,
     required this.customerCount,
     required this.transactionCount,
     required this.totalSales,
     required this.totalDue,
   });
 
+  final int storeCount;
+  final int activeStoreCount;
   final int customerCount;
   final int transactionCount;
   final double totalSales;
@@ -1066,6 +1302,12 @@ class _BusinessMetrics extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final metrics = [
+      _InlineMetric(
+        label: 'Stores',
+        value: activeStoreCount == storeCount
+            ? '$storeCount'
+            : '$activeStoreCount of $storeCount active',
+      ),
       _InlineMetric(label: 'Retail customers', value: '$customerCount'),
       _InlineMetric(label: 'Transactions', value: '$transactionCount'),
       _InlineMetric(
@@ -1528,6 +1770,280 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(onPressed: _submit, child: const Text('Save changes')),
+      ],
+    );
+  }
+}
+
+/// Asks the controller why a store request is being turned down.
+///
+/// The reason is optional but strongly encouraged: it is the only thing the
+/// wholesaler sees explaining why their application failed, and without it they
+/// can only guess at what to change.
+class _RejectStoreDialog extends StatefulWidget {
+  const _RejectStoreDialog({required this.storeName});
+
+  final String storeName;
+
+  @override
+  State<_RejectStoreDialog> createState() => _RejectStoreDialogState();
+}
+
+class _RejectStoreDialogState extends State<_RejectStoreDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Reject ${widget.storeName}?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'The wholesaler keeps their existing stores. They can correct the '
+            'details and apply again.',
+            style: context.texts.bodySmall
+                ?.copyWith(color: context.palette.subtle),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _reason,
+            maxLines: 3,
+            maxLength: 500,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Reason (optional)',
+              hintText: 'Duplicate of an existing store',
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Keep pending'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _reason.text),
+          style: FilledButton.styleFrom(
+            backgroundColor: context.colors.error,
+            foregroundColor: context.colors.onError,
+          ),
+          child: const Text('Reject request'),
+        ),
+      ],
+    );
+  }
+}
+
+/// A store application awaiting the controller's decision.
+class _StoreRequestCard extends StatelessWidget {
+  const _StoreRequestCard({
+    required this.request,
+    required this.businessName,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final StoreRequest request;
+
+  /// The umbrella the store would sit under, so the controller can see whose
+  /// account is growing without cross-referencing ids.
+  final String businessName;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final details = [
+      request.location,
+      request.phone,
+    ].where((value) => value.trim().isNotEmpty).join(' • ');
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: palette.warningContainer,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+                  ),
+                  child: Icon(
+                    Icons.add_business_outlined,
+                    color: palette.warning,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        request.storeName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Requested by $businessName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: palette.subtle),
+                      ),
+                      if (details.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          details,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.bodySmall
+                              ?.copyWith(color: palette.subtle),
+                        ),
+                      ],
+                      Text(
+                        'Person in charge: ${request.ownerName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: palette.subtle),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (request.notes.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: palette.canvas,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                ),
+                child: Text(
+                  request.notes.trim(),
+                  style: context.texts.bodySmall,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: onReject,
+                  icon: const Icon(Icons.close, size: 17),
+                  label: const Text('Reject'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: context.colors.error,
+                    minimumSize: const Size(0, 48),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: onApprove,
+                  icon: const Icon(Icons.check, size: 17),
+                  label: const Text('Approve store'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The stores under one wholesaler, with a per-store suspend control.
+class _StoreList extends StatelessWidget {
+  const _StoreList({required this.stores, required this.onToggleStatus});
+
+  final List<Store> stores;
+  final ValueChanged<Store> onToggleStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    if (stores.isEmpty) {
+      return Text(
+        'No store yet.',
+        style: context.texts.bodySmall?.copyWith(color: palette.subtle),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final store in stores)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Icon(
+                  store.isActive
+                      ? Icons.storefront_outlined
+                      : Icons.pause_circle_outline,
+                  size: 17,
+                  color: store.isActive ? palette.payment : palette.warning,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    store.storeName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusPill(
+                  label: store.isActive ? 'Active' : 'Suspended',
+                  color: store.isActive ? palette.payment : palette.warning,
+                  background: store.isActive
+                      ? palette.paymentContainer
+                      : palette.warningContainer,
+                ),
+                TextButton(
+                  onPressed: () => onToggleStatus(store),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    foregroundColor:
+                        store.isActive ? palette.warning : palette.payment,
+                  ),
+                  child: Text(store.isActive ? 'Suspend' : 'Reactivate'),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

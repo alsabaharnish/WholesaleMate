@@ -49,6 +49,7 @@ void main() {
     final original = LedgerTransaction(
       id: 'entry-42',
       ownerId: 'owner-1',
+      storeId: 'store-1',
       customerId: _inactiveCustomer.id,
       type: TransactionType.payment,
       description: 'Payment received',
@@ -68,6 +69,8 @@ void main() {
             builder: (_) => TransactionFormDialog(
               customers: const [_activeCustomer, _inactiveCustomer],
               initialType: TransactionType.payment,
+              storeId: 'store-1',
+              storeName: 'Khan Glass',
               initialCustomer: _inactiveCustomer,
               transaction: original,
               dues: const {'customer-inactive': 800},
@@ -104,14 +107,24 @@ void main() {
 
   testWidgets('editing a customer cannot silently reactivate it',
       (tester) async {
-    Customer? result;
+    CustomerFormResult? result;
     await tester.pumpWidget(
       _launcher(
         onOpen: (context) async {
-          result = await showDialog<Customer>(
+          result = await showDialog<CustomerFormResult>(
             context: context,
             builder: (_) => const CustomerFormDialog(
               customer: _inactiveCustomer,
+              stores: [
+                Store(
+                  id: 'store-1',
+                  storeName: 'Khan Glass',
+                  ownerName: 'Khan',
+                  location: 'Dhaka',
+                  phone: '01700000000',
+                  status: StoreStatus.active,
+                ),
+              ],
             ),
           );
         },
@@ -126,9 +139,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result, isNotNull);
-    expect(result!.id, _inactiveCustomer.id);
-    expect(result!.ownerId, _inactiveCustomer.ownerId);
-    expect(result!.isActive, isFalse);
+    expect(result!.customer.id, _inactiveCustomer.id);
+    expect(result!.customer.ownerId, _inactiveCustomer.ownerId);
+    expect(result!.customer.isActive, isFalse);
   });
 
   testWidgets('entry amount rejects hidden extra decimal precision',
@@ -141,6 +154,8 @@ void main() {
             builder: (_) => const TransactionFormDialog(
               customers: [_activeCustomer],
               initialType: TransactionType.sell,
+              storeId: 'store-1',
+              storeName: 'Khan Glass',
               initialCustomer: _activeCustomer,
             ),
           );

@@ -259,6 +259,12 @@ class FirestoreService {
       _firestore.collection('customers');
   CollectionReference<Map<String, dynamic>> get _transactions =>
       _firestore.collection('transactions');
+  CollectionReference<Map<String, dynamic>> get _stores =>
+      _firestore.collection('stores');
+  CollectionReference<Map<String, dynamic>> get _storeRequests =>
+      _firestore.collection('storeRequests');
+  CollectionReference<Map<String, dynamic>> get _storeCustomers =>
+      _firestore.collection('storeCustomers');
 
   /// The signed-in wholesaler's own business profile. Used for the shop name
   /// shown in the sidebar and signed at the end of WhatsApp reminders.
@@ -284,8 +290,243 @@ class FirestoreService {
         return items;
       });
 
-  Future<WriteOutcome> createCustomer(Customer customer) =>
-      _acknowledge(_customers.add(customer.toCreateMap(ownerId: ownerId)));
+  /// Every store under this wholesaler, newest first.
+  ///
+  /// These collections are sorted in memory rather than with `orderBy` so a
+  /// plain equality filter is enough and Firestore's automatic single-field
+  /// indexes cover them — no composite index to deploy.
+  Stream<List<Store>> watchStores() => _stores
+          .where('ownerId', isEqualTo: ownerId)
+          .snapshots()
+          .map((snapshot) {
+        final items = snapshot.docs.map(Store.fromDocument).toList()
+          ..sort(_byNewestStore);
+        return items;
+      });
+
+  Stream<List<StoreRequest>> watchStoreRequests() => _storeRequests
+          .where('ownerId', isEqualTo: ownerId)
+          .snapshots()
+          .map((snapshot) {
+        final items = snapshot.docs.map(StoreRequest.fromDocument).toList()
+          ..sort((a, b) => _compareCreated(b.createdAt, a.createdAt));
+        return items;
+      });
+
+  /// Every customer-to-store link under this wholesaler.
+  ///
+  /// Loaded whole and scoped by store in memory: a wholesaler's link set is
+  /// small, and holding it all makes the combined dashboard and the store
+  /// switcher free rather than a new query per store.
+  Stream<List<StoreCustomer>> watchStoreCustomers() => _storeCustomers
+      .where('ownerId', isEqualTo: ownerId)
+      .snapshots()
+      .map((snapshot) => snapshot.docs.map(StoreCustomer.fromDocument).toList());
+
+  static int _byNewestStore(Store a, Store b) =>
+      _compareCreated(b.createdAt, a.createdAt);
+
+  static int _compareCreated(DateTime? a, DateTime? b) {
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return a.compareTo(b);
+  }
+
+  /// Files a request to open a new store. The store itself does not exist yet
+  /// and cannot be used until the controller approves it.
+  Future<WriteOutcome> createStoreRequest(StoreRequest request) =>
+      _acknowledge(_storeRequests.add(request.toCreateMap(ownerId: ownerId)));
+
+  /// Updates the contact details of a store. The name and status are owned by
+  /// the controller and are rejected by the rules if included here.
+  Future<WriteOutcome> updateStore(Store store) async {
+    if (store.id.trim().isEmpty) {
+      throw ArgumentError.value(store.id, 'store.id', 'Store id is required.');
+    }
+    return _acknowledge(_stores.doc(store.id).update(store.toUpdateMap()));
+  }
+
+  /// Creates a shared customer identity together with its store accounts.
+  ///
+  /// Both go in one batch, so a customer can never exist without the store
+  /// links that make them reachable, nor a link without its customer.
+  /// [accounts] carry the per-store opening balance and notes; the new
+  /// customer id is stamped onto each one here.
+  Future<WriteOutcome> createCustomer(
+    Customer customer, {
+    required Iterable<StoreCustomer> accounts,
+  }) {
+    if (accounts.isEmpty) {
+      throw ArgumentError.value(
+        accounts,
+        'accounts',
+        'A customer must belong to at least one store.',
+      );
+    }
+    final batch = _firestore.batch();
+    final customerRef = _customers.doc();
+    batch.set(customerRef, customer.toCreateMap(ownerId: ownerId));
+    for (final account in accounts) {
+      final link = StoreCustomer(
+        storeId: account.storeId,
+        customerId: customerRef.id,
+        openingBalance: account.openingBalance,
+        notes: account.notes,
+        active: account.active,
+      );
+      batch.set(
+        _storeCustomers.doc(link.id),
+        link.toCreateMap(ownerId: ownerId),
+      );
+    }
+    return _acknowledge(batch.commit());
+  }
+
+  /// Updates a customer's shared identity and one store account together.
+  ///
+  /// Batched because the opening balance and the profile are edited on one
+  /// form: saving half of that form would leave the ledger disagreeing with
+  /// what the wholesaler just confirmed.
+  Future<WriteOutcome> updateCustomerWithAccount(
+    Customer customer,
+    StoreCustomer account,
+  ) {
+    if (customer.id.trim().isEmpty) {
+      throw ArgumentError.value(
+        customer.id,
+        'customer.id',
+        'Customer id must not be empty.',
+      );
+    }
+    _requireLinkIdentity(account);
+    final batch = _firestore.batch();
+    batch.update(_customers.doc(customer.id), customer.toUpdateMap());
+    batch.update(_storeCustomers.doc(account.id), account.toUpdateMap());
+    return _acknowledge(batch.commit());
+  }
+
+  /// Adds an existing customer to another store, reusing their shared identity
+  /// instead of duplicating the profile.
+  Future<WriteOutcome> assignCustomerToStore(StoreCustomer account) {
+    _requireLinkIdentity(account);
+    return _acknowledge(
+      _storeCustomers.doc(account.id).set(account.toCreateMap(ownerId: ownerId)),
+    );
+  }
+
+  /// Updates one store account: its opening balance, store notes or active
+  /// flag. The store and customer it links are part of the document id and
+  /// cannot be changed here.
+  Future<WriteOutcome> updateStoreCustomer(StoreCustomer account) {
+    _requireLinkIdentity(account);
+    return _acknowledge(
+      _storeCustomers.doc(account.id).update(account.toUpdateMap()),
+    );
+  }
+
+  /// Saves a customer's shared profile and their whole set of store accounts
+  /// in one batch.
+  ///
+  /// The store picker and the profile are one form, so they commit together:
+  /// landing half of it would leave a customer assigned to stores the
+  /// wholesaler did not confirm, or vice versa.
+  ///
+  /// Unticking a store deactivates its account rather than removing it — the
+  /// sales and payments recorded against that store have to survive, and the
+  /// rules forbid deleting financial records outright.
+  Future<WriteOutcome> saveCustomerAndStores(
+    Customer customer, {
+    required Iterable<StoreCustomer> desired,
+    required Iterable<StoreCustomer> existing,
+  }) {
+    if (customer.id.trim().isEmpty) {
+      throw ArgumentError.value(
+        customer.id,
+        'customer.id',
+        'Customer id must not be empty.',
+      );
+    }
+    if (desired.isEmpty) {
+      throw ArgumentError.value(
+        desired,
+        'desired',
+        'A customer must belong to at least one store.',
+      );
+    }
+
+    final existingById = {for (final account in existing) account.id: account};
+    final desiredById = {for (final account in desired) account.id: account};
+    final batch = _firestore.batch();
+    batch.update(_customers.doc(customer.id), customer.toUpdateMap());
+
+    for (final account in desiredById.values) {
+      _requireLinkIdentity(account);
+      final ref = _storeCustomers.doc(account.id);
+      if (existingById.containsKey(account.id)) {
+        batch.update(ref, account.toUpdateMap());
+      } else {
+        batch.set(ref, account.toCreateMap(ownerId: ownerId));
+      }
+    }
+    for (final account in existingById.values) {
+      if (desiredById.containsKey(account.id) || !account.isActive) continue;
+      batch.update(
+        _storeCustomers.doc(account.id),
+        account.copyWith(active: false).toUpdateMap(),
+      );
+    }
+    return _acknowledge(batch.commit());
+  }
+
+  /// Applies the set of stores chosen for an existing customer.
+  ///
+  /// Unchecking a store deactivates the link rather than removing it. The sales
+  /// and payments already recorded against that store have to survive — the
+  /// rules forbid deleting financial records outright — so the account simply
+  /// stops appearing in active views and can be switched back on later.
+  Future<WriteOutcome> setCustomerStores({
+    required Iterable<StoreCustomer> desired,
+    required Iterable<StoreCustomer> existing,
+  }) {
+    final existingById = {for (final account in existing) account.id: account};
+    final desiredById = {for (final account in desired) account.id: account};
+    final batch = _firestore.batch();
+
+    for (final account in desiredById.values) {
+      _requireLinkIdentity(account);
+      final current = existingById[account.id];
+      if (current == null) {
+        batch.set(
+          _storeCustomers.doc(account.id),
+          account.toCreateMap(ownerId: ownerId),
+        );
+      } else {
+        batch.update(
+          _storeCustomers.doc(account.id),
+          account.copyWith(active: true).toUpdateMap(),
+        );
+      }
+    }
+    for (final account in existingById.values) {
+      if (desiredById.containsKey(account.id) || !account.isActive) continue;
+      batch.update(
+        _storeCustomers.doc(account.id),
+        account.copyWith(active: false).toUpdateMap(),
+      );
+    }
+    return _acknowledge(batch.commit());
+  }
+
+  void _requireLinkIdentity(StoreCustomer account) {
+    if (account.storeId.trim().isEmpty || account.customerId.trim().isEmpty) {
+      throw ArgumentError.value(
+        account.id,
+        'account',
+        'A store account needs both a store id and a customer id.',
+      );
+    }
+  }
 
   Future<WriteOutcome> updateCustomer(Customer customer) async {
     if (customer.id.trim().isEmpty) {
@@ -376,6 +617,130 @@ class SystemControllerService {
           ..sort(LedgerTransaction.byNewest);
         return items;
       });
+
+  Stream<List<Store>> watchAllStores() =>
+      _firestore.collection('stores').snapshots().map(
+            (snapshot) => snapshot.docs.map(Store.fromDocument).toList(),
+          );
+
+  Stream<List<StoreCustomer>> watchAllStoreCustomers() =>
+      _firestore.collection('storeCustomers').snapshots().map(
+            (snapshot) => snapshot.docs.map(StoreCustomer.fromDocument).toList(),
+          );
+
+  /// Every store request across all wholesalers, pending ones first.
+  Stream<List<StoreRequest>> watchAllStoreRequests() =>
+      _firestore.collection('storeRequests').snapshots().map((snapshot) {
+        final items = snapshot.docs.map(StoreRequest.fromDocument).toList()
+          ..sort((a, b) {
+            if (a.isPending != b.isPending) return a.isPending ? -1 : 1;
+            final aCreated = a.createdAt;
+            final bCreated = b.createdAt;
+            if (aCreated == null && bCreated == null) return 0;
+            if (aCreated == null) return 1;
+            if (bCreated == null) return -1;
+            return bCreated.compareTo(aCreated);
+          });
+        return items;
+      });
+
+  /// Approves a store request and brings the store into existence.
+  ///
+  /// One batch: the store document and the stamped request either both land or
+  /// neither does. A wholesaler can never create this document themselves —
+  /// approval by a controller is the only path, which is what makes the request
+  /// workflow meaningful rather than decorative.
+  Future<void> approveStoreRequest(StoreRequest request) async {
+    final controllerUid = _auth.currentUser?.uid;
+    if (controllerUid == null) {
+      throw const ControllerFailure('Controller login is required.');
+    }
+    if (!request.isPending) {
+      throw const ControllerFailure('This request has already been reviewed.');
+    }
+    if (request.ownerId.trim().isEmpty) {
+      throw const ControllerFailure('The request has no wholesaler attached.');
+    }
+
+    final batch = _firestore.batch();
+    final storeRef = _firestore.collection('stores').doc();
+    batch.set(
+      storeRef,
+      request.toStore().toCreateMap(
+            ownerId: request.ownerId,
+            createdBy: request.ownerId,
+            approvedBy: controllerUid,
+          ),
+    );
+    batch.update(_firestore.collection('storeRequests').doc(request.id), {
+      'status': StoreRequestStatus.approved.name,
+      'rejectionReason': '',
+      'reviewedBy': controllerUid,
+      'reviewedAt': FieldValue.serverTimestamp(),
+      'storeId': storeRef.id,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    try {
+      await batch.commit();
+    } on FirebaseException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not approve the store request.',
+      );
+    }
+  }
+
+  /// Rejects a store request, optionally recording why so the wholesaler can
+  /// correct the details and apply again.
+  Future<void> rejectStoreRequest(
+    StoreRequest request, {
+    String reason = '',
+  }) async {
+    final controllerUid = _auth.currentUser?.uid;
+    if (controllerUid == null) {
+      throw const ControllerFailure('Controller login is required.');
+    }
+    if (!request.isPending) {
+      throw const ControllerFailure('This request has already been reviewed.');
+    }
+    final trimmed = reason.trim();
+    if (trimmed.length > 500) {
+      throw const ControllerFailure('The reason is too long.');
+    }
+    try {
+      await _firestore.collection('storeRequests').doc(request.id).update({
+        'status': StoreRequestStatus.rejected.name,
+        'rejectionReason': trimmed,
+        'reviewedBy': controllerUid,
+        'reviewedAt': FieldValue.serverTimestamp(),
+        'storeId': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not reject the store request.',
+      );
+    }
+  }
+
+  /// Suspends or reactivates a single store.
+  ///
+  /// A suspended store stays readable so the wholesaler keeps sight of what
+  /// each customer still owes it; the rules block every write.
+  Future<void> setStoreStatus(String storeId, StoreStatus status) async {
+    if (status == StoreStatus.pending) {
+      throw const ControllerFailure('Choose active or suspended.');
+    }
+    try {
+      await _firestore.collection('stores').doc(storeId).update({
+        'status': status.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (error) {
+      throw ControllerFailure(
+        error.message ?? 'Could not update the store status.',
+      );
+    }
+  }
 
   Future<void> createWholesalerInvite({
     required String businessName,

@@ -3,17 +3,40 @@ rules_version = '2';
 // ===============================================================
 // Assumed data model
 // ===============================================================
+// The hierarchy is:
+//
+//   businesses/{uid}          the wholesaler umbrella, e.g. "Khan Trade"
+//     stores/{storeId}        one wholesale store, e.g. "Khan Glass"
+//       customers/{id}        shared identity, e.g. "Bondon Store"
+//         storeCustomers/..   that customer's account AT that store
+//           transactions/..   entries in that store's ledger
+//
 // users/{uid}: email, displayName, role, active, status, businessId,
 //   createdAt, updatedAt. Role and businessId are immutable after creation.
 // businesses/{uid}: businessName, ownerName, email, phone, status, createdBy,
 //   createdAt, updatedAt. Email, creator and creation time are immutable.
 // wholesalerInvites/{email}: businessName, ownerName, email, phone, status,
 //   createdBy, claimedBy, createdAt, updatedAt, registeredAt.
+// stores/{storeId}: ownerId, storeName, ownerName, location, phone, notes,
+//   status, createdBy, approvedBy, createdAt, updatedAt. Only a controller may
+//   create a store or change its name or status; a wholesaler may edit contact
+//   details on their own active store. A suspended store stays readable so
+//   outstanding dues remain visible, but accepts no writes.
+// storeRequests/{id}: ownerId, storeName, ownerName, location, phone, notes,
+//   status, rejectionReason, reviewedBy, reviewedAt, storeId, createdAt,
+//   updatedAt. A wholesaler files one as 'pending'; only a controller may move
+//   it to 'approved' or 'rejected'.
 // customers/{id}: ownerId, shopName, ownerName, location, phone, nid,
-//   bkashNumber, whatsappNumber, openingBalance, notes, active, createdAt,
-//   updatedAt. Owner and creation time are immutable.
-// transactions/{id}: ownerId, customerId, type, description, amount, date,
-//   paymentMethod, createdAt, updatedAt. Owner and creation time are immutable.
+//   bkashNumber, whatsappNumber, notes, active, createdAt, updatedAt. Shared
+//   identity only — it holds no money. Owner and creation time are immutable.
+// storeCustomers/{storeId}_{customerId}: ownerId, storeId, customerId,
+//   openingBalance, notes, active, createdAt, updatedAt. The per-store account.
+//   The document id is derived from its own storeId and customerId, so a
+//   customer cannot be linked to one store twice and membership is a single
+//   exists() check. Both ends of the link are immutable after creation.
+// transactions/{id}: ownerId, storeId, customerId, type, description, amount,
+//   date, paymentMethod, createdAt, updatedAt. Owner, store and creation time
+//   are immutable: an entry can be corrected but never moved between stores.
 // admins/{uid}: legacy bootstrap marker; never writable from a client.
 // ===============================================================
 
@@ -62,6 +85,51 @@ service cloud.firestore {
 
     function ownsBusiness(ownerId) {
       return isActiveWholesaler() && isOwner(ownerId);
+    }
+
+    function storeData(storeId) {
+      return get(/databases/$(database)/documents/stores/$(storeId)).data;
+    }
+
+    // The signed-in wholesaler owns this store, whatever its status. Suspended
+    // stores stay readable so the wholesaler keeps sight of what they are owed.
+    function ownsStore(storeId) {
+      return isActiveWholesaler()
+        && exists(/databases/$(database)/documents/stores/$(storeId))
+        && storeData(storeId).ownerId == request.auth.uid;
+    }
+
+    // Writes additionally require the store to be active. This is the single
+    // point that makes an admin store suspension bite.
+    function ownsWritableStore(storeId) {
+      return ownsStore(storeId) && storeData(storeId).status == 'active';
+    }
+
+    function linkId(storeId, customerId) {
+      return storeId + '_' + customerId;
+    }
+
+    // The customer is an active member of this store. Membership lives on the
+    // link document, so this is what decides whether an entry may be recorded.
+    function isActiveStoreMember(storeId, customerId) {
+      return exists(/databases/$(database)/documents/storeCustomers/$(linkId(storeId, customerId)))
+        && get(/databases/$(database)/documents/storeCustomers/$(linkId(storeId, customerId))).data.ownerId
+          == request.auth.uid
+        && get(/databases/$(database)/documents/storeCustomers/$(linkId(storeId, customerId))).data.active
+          == true;
+    }
+
+    function customerBelongsToOwner(customerId, ownerId) {
+      return exists(/databases/$(database)/documents/customers/$(customerId))
+        && get(/databases/$(database)/documents/customers/$(customerId)).data.ownerId == ownerId;
+    }
+
+    // `getAfter` sees the final state of an atomic batch. That lets a new
+    // customer and its first store account be created together while still
+    // rejecting a dangling account link.
+    function customerBelongsToOwnerAfter(customerId, ownerId) {
+      return existsAfter(/databases/$(database)/documents/customers/$(customerId))
+        && getAfter(/databases/$(database)/documents/customers/$(customerId)).data.ownerId == ownerId;
     }
 
     function hasMatchingInvite() {
@@ -170,15 +238,133 @@ service cloud.firestore {
               && data.registeredAt == null));
     }
 
+    function isValidStore(data) {
+      return data.keys().hasAll([
+          'ownerId', 'storeName', 'ownerName', 'location', 'phone', 'notes',
+          'status', 'createdBy', 'approvedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'storeName', 'ownerName', 'location', 'phone', 'notes',
+          'status', 'createdBy', 'approvedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.storeName is string
+        && data.storeName.size() >= 1
+        && data.storeName.size() <= 160
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.location is string
+        && data.location.size() <= 300
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 32
+        && data.notes is string
+        && data.notes.size() <= 2000
+        && data.status in ['pending', 'active', 'suspended']
+        && data.createdBy is string
+        && data.createdBy.size() <= 128
+        && data.approvedBy is string
+        && data.approvedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoreRequest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'storeName', 'ownerName', 'location', 'phone', 'notes',
+          'status', 'rejectionReason', 'reviewedBy', 'storeId', 'reviewedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'storeName', 'ownerName', 'location', 'phone', 'notes',
+          'status', 'rejectionReason', 'reviewedBy', 'storeId', 'reviewedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.storeName is string
+        && data.storeName.size() >= 1
+        && data.storeName.size() <= 160
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 120
+        && data.location is string
+        && data.location.size() <= 300
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 32
+        && data.notes is string
+        && data.notes.size() <= 2000
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.rejectionReason is string
+        && data.rejectionReason.size() <= 500
+        && data.reviewedBy is string
+        && data.reviewedBy.size() <= 128
+        && data.storeId is string
+        && data.storeId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && ((data.status == 'pending'
+              && data.reviewedBy == ''
+              && data.reviewedAt == null
+              && data.rejectionReason == ''
+              && data.storeId == '')
+          || (data.status == 'approved'
+              && data.reviewedBy.size() >= 1
+              && data.reviewedAt is timestamp
+              && data.rejectionReason == ''
+              && data.storeId.size() >= 1)
+          || (data.status == 'rejected'
+              && data.reviewedBy.size() >= 1
+              && data.reviewedAt is timestamp
+              && data.storeId == ''));
+    }
+
+    // The document id must equal storeId + '_' + customerId. Deriving the id
+    // from the contents is what makes double-assignment impossible and lets
+    // every other rule check membership with one exists() call.
+    function isValidStoreCustomer(data, docId) {
+      return data.keys().hasAll([
+          'ownerId', 'storeId', 'customerId', 'openingBalance', 'notes',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'storeId', 'customerId', 'openingBalance', 'notes',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.storeId is string
+        && data.storeId.size() >= 1
+        && data.storeId.size() <= 128
+        && data.customerId is string
+        && data.customerId.size() >= 1
+        && data.customerId.size() <= 128
+        && docId == linkId(data.storeId, data.customerId)
+        && data.openingBalance is number
+        && data.openingBalance >= 0
+        && data.openingBalance <= 100000000
+        && data.notes is string
+        && data.notes.size() <= 2000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCustomer(data) {
       return data.keys().hasAll([
           'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
-          'bkashNumber', 'whatsappNumber', 'openingBalance', 'notes', 'active',
+          'bkashNumber', 'whatsappNumber', 'notes', 'active',
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
-          'bkashNumber', 'whatsappNumber', 'openingBalance', 'notes', 'active',
+          'bkashNumber', 'whatsappNumber', 'notes', 'active',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
@@ -202,9 +388,6 @@ service cloud.firestore {
         && data.bkashNumber.size() <= 32
         && data.whatsappNumber is string
         && data.whatsappNumber.size() <= 32
-        && data.openingBalance is number
-        && data.openingBalance >= 0
-        && data.openingBalance <= 100000000
         && data.notes is string
         && data.notes.size() <= 2000
         && data.active is bool
@@ -214,16 +397,19 @@ service cloud.firestore {
 
     function isValidTransaction(data) {
       return data.keys().hasAll([
-          'ownerId', 'customerId', 'type', 'description', 'amount', 'date',
-          'paymentMethod', 'createdAt', 'updatedAt'
+          'ownerId', 'storeId', 'customerId', 'type', 'description', 'amount',
+          'date', 'paymentMethod', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'customerId', 'type', 'description', 'amount', 'date',
-          'paymentMethod', 'createdAt', 'updatedAt'
+          'ownerId', 'storeId', 'customerId', 'type', 'description', 'amount',
+          'date', 'paymentMethod', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
         && data.ownerId.size() >= 1
         && data.ownerId.size() <= 128
+        && data.storeId is string
+        && data.storeId.size() >= 1
+        && data.storeId.size() <= 128
         && data.customerId is string
         && data.customerId.size() >= 1
         && data.customerId.size() <= 128
@@ -245,6 +431,16 @@ service cloud.firestore {
     }
 
     function validBusinessStatusTransition() {
+      return request.resource.data.status == resource.data.status
+        || (resource.data.status == 'pending'
+          && request.resource.data.status in ['active', 'suspended'])
+        || (resource.data.status == 'active'
+          && request.resource.data.status == 'suspended')
+        || (resource.data.status == 'suspended'
+          && request.resource.data.status == 'active');
+    }
+
+    function validStoreStatusTransition() {
       return request.resource.data.status == resource.data.status
         || (resource.data.status == 'pending'
           && request.resource.data.status in ['active', 'suspended'])
@@ -364,6 +560,113 @@ service cloud.firestore {
       allow delete: if isController();
     }
 
+    match /stores/{storeId} {
+      allow read: if isController()
+        || (isActiveWholesaler() && isOwner(resource.data.ownerId));
+
+      // Only a controller brings a store into existence. This single rule is
+      // what makes the request-and-approval workflow real rather than advisory:
+      // a wholesaler has no path to an active store of their own making.
+      allow create: if isController()
+        && isValidStore(request.resource.data)
+        && request.resource.data.status == 'active'
+        && request.resource.data.approvedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if (
+          // Controller: may rename a store and may suspend or reactivate it.
+          isController()
+          && isValidStore(request.resource.data)
+          && validStoreStatusTransition()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'storeName', 'ownerName', 'location', 'phone', 'notes', 'status',
+            'updatedAt'
+          ])
+          && uidNotModified(resource.data.ownerId, request.resource.data.ownerId)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.approvedBy == resource.data.approvedBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+        ) || (
+          // Wholesaler: contact details on their own active store, never the
+          // name the controller approved and never the status.
+          isActiveWholesaler()
+          && isOwner(resource.data.ownerId)
+          && resource.data.status == 'active'
+          && isValidStore(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'ownerName', 'location', 'phone', 'notes', 'updatedAt'
+          ])
+          && request.resource.data.storeName == resource.data.storeName
+          && request.resource.data.status == resource.data.status
+          && uidNotModified(resource.data.ownerId, request.resource.data.ownerId)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+        );
+      allow delete: if false;
+    }
+
+    match /storeRequests/{requestId} {
+      allow read: if isController()
+        || (isActiveWholesaler() && isOwner(resource.data.ownerId));
+
+      allow create: if isActiveWholesaler()
+        && uidUnchanged(request.resource.data.ownerId)
+        && isValidStoreRequest(request.resource.data)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // Only a controller reviews a request, and only once. A wholesaler
+      // cannot approve their own application.
+      allow update: if isController()
+        && resource.data.status == 'pending'
+        && isValidStoreRequest(request.resource.data)
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'rejectionReason', 'reviewedBy', 'reviewedAt', 'storeId',
+          'updatedAt'
+        ])
+        && uidNotModified(resource.data.ownerId, request.resource.data.ownerId)
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /storeCustomers/{linkId} {
+      allow read: if isController() || ownsBusiness(resource.data.ownerId);
+
+      // `getAfter` includes another document created in the same batch, so a
+      // customer and their first store link can remain atomic without allowing
+      // a dangling account link.
+      allow create: if ownsBusiness(request.resource.data.ownerId)
+        && uidUnchanged(request.resource.data.ownerId)
+        && isValidStoreCustomer(request.resource.data, linkId)
+        && ownsWritableStore(request.resource.data.storeId)
+        && customerBelongsToOwnerAfter(
+          request.resource.data.customerId,
+          request.resource.data.ownerId
+        )
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if ownsBusiness(resource.data.ownerId)
+        && isValidStoreCustomer(request.resource.data, linkId)
+        && ownsWritableStore(resource.data.storeId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'openingBalance', 'notes', 'active', 'updatedAt'
+        ])
+        && uidNotModified(resource.data.ownerId, request.resource.data.ownerId)
+        && request.resource.data.storeId == resource.data.storeId
+        && request.resource.data.customerId == resource.data.customerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /customers/{customerId} {
       allow read: if isController() || ownsBusiness(resource.data.ownerId);
       allow create: if ownsBusiness(request.resource.data.ownerId)
@@ -384,16 +687,25 @@ service cloud.firestore {
 
     match /transactions/{transactionId} {
       allow read: if isController() || ownsBusiness(resource.data.ownerId);
+      // Four distinct document reads per write (users, stores, storeCustomers,
+      // customers), comfortably inside Firestore's ten-read limit.
       allow create: if ownsBusiness(request.resource.data.ownerId)
         && uidUnchanged(request.resource.data.ownerId)
         && isValidTransaction(request.resource.data)
+        && ownsWritableStore(request.resource.data.storeId)
+        && isActiveStoreMember(
+          request.resource.data.storeId,
+          request.resource.data.customerId
+        )
+        && customerBelongsToOwner(
+          request.resource.data.customerId,
+          request.resource.data.ownerId
+        )
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
-        && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.ownerId
-          == request.resource.data.ownerId
-        && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.get('active', true)
-          == true;
+        && request.resource.data.updatedAt == request.time;
+
+      // storeId is absent from the editable keys, so a correction can never
+      // move money from one store's books into another's.
       allow update: if ownsBusiness(resource.data.ownerId)
         && isValidTransaction(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -404,11 +716,18 @@ service cloud.firestore {
           resource.data.ownerId,
           request.resource.data.ownerId
         )
+        && request.resource.data.storeId == resource.data.storeId
+        && ownsWritableStore(resource.data.storeId)
+        && isActiveStoreMember(
+          resource.data.storeId,
+          request.resource.data.customerId
+        )
+        && customerBelongsToOwner(
+          request.resource.data.customerId,
+          request.resource.data.ownerId
+        )
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
-        && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.ownerId
-          == request.resource.data.ownerId;
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 

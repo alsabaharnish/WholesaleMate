@@ -18,3 +18,8 @@ ios/.symlinks/
 macos/Pods/
 lib/firebase_options.dart.bak
 android/app/google-services.json
+node_modules/
+# Service-account keys for the migration tool must never be committed.
+tool/*serviceAccount*.json
+# Migration backups contain real customer records.
+tool/backup-*.json

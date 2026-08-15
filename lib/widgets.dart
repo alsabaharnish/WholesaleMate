@@ -34,15 +34,14 @@ void showAppMessage(
         // Material 3 makes snack bars with actions persistent by default.
         // Keep the action available while still respecting our duration.
         persist: false,
-        duration:
-            duration ?? Duration(seconds: tone == MessageTone.danger ? 6 : 3),
-        duration: Duration(
-          seconds: switch (tone) {
-            // Failures and unsynced writes both need reading time.
-            MessageTone.danger || MessageTone.pending => 6,
-            MessageTone.success || MessageTone.neutral => 3,
-          },
-        ),
+        duration: duration ??
+            Duration(
+              seconds: switch (tone) {
+                // Failures and unsynced writes both need reading time.
+                MessageTone.danger || MessageTone.pending => 6,
+                MessageTone.success || MessageTone.neutral => 3,
+              },
+            ),
         action: actionLabel == null || onAction == null
             ? null
             : SnackBarAction(
