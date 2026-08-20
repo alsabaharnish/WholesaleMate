@@ -743,8 +743,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       enabled: store.acceptsWrites,
       validator: (value) {
         if (value == null || value.trim().isEmpty) return null;
-        final amount = double.tryParse(value.trim());
+        final text = value.trim();
+        final amount = double.tryParse(text);
         if (amount == null || amount < 0) return 'Enter a valid amount.';
+        if (amount > 100000000) return 'That amount looks too large.';
+        if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)) {
+          return 'Use no more than 2 decimal places.';
+        }
         return null;
       },
     );

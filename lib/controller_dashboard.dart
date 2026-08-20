@@ -100,7 +100,7 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
       showAppMessage(
         context,
         'Invitation created for ${input.email}. Ask them to open the app and '
-        'select "Complete wholesaler invitation".',
+        'select "Complete wholesaler invitation", then verify that email.',
         tone: MessageTone.success,
       );
     } on ControllerFailure catch (error) {
@@ -607,8 +607,7 @@ class _ControllerBody extends StatelessWidget {
                       const SizedBox(height: 30),
                       SectionHeader(
                         title: 'Store approval requests',
-                        subtitle:
-                            'Wholesalers waiting to open another store.',
+                        subtitle: 'Wholesalers waiting to open another store.',
                         icon: Icons.add_business_outlined,
                         trailing: StatusPill(
                           label: '${pendingRequests.length}',
@@ -700,7 +699,8 @@ class _ControllerBody extends StatelessWidget {
                         title: 'No wholesaler accounts yet',
                         message:
                             'Invite a wholesaler by email. They create their own '
-                            'password, then you activate the account here.',
+                            'password, verify the inbox, then you activate the '
+                            'account here.',
                         action: FilledButton.icon(
                           onPressed: onAdd,
                           icon: const Icon(
@@ -724,8 +724,7 @@ class _ControllerBody extends StatelessWidget {
                           child: Builder(
                             builder: (context) {
                               final businessStores =
-                                  storesByOwner[business.id] ??
-                                      const <Store>[];
+                                  storesByOwner[business.id] ?? const <Store>[];
                               // One ledger per wholesaler, combining every
                               // active store they run.
                               final ledger = LedgerView(
@@ -1690,6 +1689,15 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
   String? _required(String? value, String label) =>
       value == null || value.trim().isEmpty ? '$label is required.' : null;
 
+  String? _boundedRequired(String? value, String label, int maxLength) {
+    final missing = _required(value, label);
+    if (missing != null) return missing;
+    if (value!.trim().length > maxLength) {
+      return '$label must be $maxLength characters or fewer.';
+    }
+    return null;
+  }
+
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     Navigator.pop(
@@ -1717,23 +1725,27 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
               children: [
                 TextFormField(
                   controller: _business,
+                  maxLength: 160,
                   autofocus: true,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     labelText: 'Business name',
                     prefixIcon: Icon(Icons.storefront_outlined, size: 19),
                   ),
-                  validator: (value) => _required(value, 'Business name'),
+                  validator: (value) =>
+                      _boundedRequired(value, 'Business name', 160),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _owner,
+                  maxLength: 120,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     labelText: 'Owner name',
                     prefixIcon: Icon(Icons.person_outline, size: 19),
                   ),
-                  validator: (value) => _required(value, 'Owner name'),
+                  validator: (value) =>
+                      _boundedRequired(value, 'Owner name', 120),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -1751,12 +1763,21 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _phone,
+                  maxLength: 32,
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
                     labelText: 'Phone number',
                     prefixIcon: Icon(Icons.call_outlined, size: 19),
                   ),
-                  validator: (value) => _required(value, 'Phone number'),
+                  validator: (value) {
+                    final missing = _required(value, 'Phone number');
+                    if (missing != null) return missing;
+                    final length = value!.trim().length;
+                    if (length < 7 || length > 32) {
+                      return 'Use a phone number between 7 and 32 characters.';
+                    }
+                    return null;
+                  },
                 ),
               ],
             ),

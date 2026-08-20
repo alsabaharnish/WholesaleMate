@@ -45,9 +45,10 @@ This edition is designed for the Firebase **Spark plan** and does not use Cloud 
 1. The controller creates an invitation with business name, owner name, login email and phone.
 2. The wholesaler opens the public app and selects **Complete wholesaler invitation**.
 3. The wholesaler creates their own password using the exact invited email.
-4. The account starts as `pending`.
-5. The controller activates the account from the control center.
-6. The controller can later edit the business profile, suspend/reactivate access, monitor business totals and send a Firebase password-reset email.
+4. Firebase sends a verification link to that inbox; the wholesaler must verify it before the invitation can be claimed.
+5. The account starts as `pending`.
+6. The controller activates the account from the control center.
+7. The controller can later edit the business profile, suspend/reactivate access, monitor business totals and send a Firebase password-reset email.
 
 The controller cannot directly choose another user's password on the Spark plan. Password changes use Firebase's secure email reset flow.
 

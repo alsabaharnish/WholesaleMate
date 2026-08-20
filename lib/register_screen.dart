@@ -65,8 +65,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           behavior: SnackBarBehavior.floating,
           duration: Duration(seconds: 6),
           content: Text(
-            'Account created. The system controller must activate it before '
-            'you can open the ledger.',
+            'Account created. Verify the email we sent, then return to finish '
+            'the invitation.',
           ),
         ),
       );
@@ -537,8 +537,8 @@ class _ActivationNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'After registration the controller must activate your account '
-              'before business data opens.',
+              'First verify the invited email address. After that, the '
+              'controller activates your account before business data opens.',
               style: context.texts.bodySmall?.copyWith(
                 color: palette.subtle,
                 height: 1.5,

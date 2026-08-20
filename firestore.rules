@@ -48,6 +48,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
@@ -76,7 +81,8 @@ service cloud.firestore {
     }
 
     function isActiveWholesaler() {
-      return hasUserProfile()
+      return hasVerifiedEmail()
+        && hasUserProfile()
         && currentUser().role == 'wholesaler'
         && currentUser().active == true
         && currentUser().status == 'active'
@@ -133,7 +139,7 @@ service cloud.firestore {
     }
 
     function hasMatchingInvite() {
-      return isAuthenticated()
+      return hasVerifiedEmail()
         && request.auth.token.email is string
         && exists(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email))
         && get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.status == 'invited'
@@ -522,7 +528,7 @@ service cloud.firestore {
 
     match /wholesalerInvites/{inviteId} {
       allow read: if isController()
-        || (isAuthenticated() && request.auth.token.email == inviteId);
+        || (hasVerifiedEmail() && request.auth.token.email == inviteId);
       allow create: if isController()
         && isValidInvite(request.resource.data, inviteId)
         && request.resource.data.status == 'invited'
@@ -545,7 +551,7 @@ service cloud.firestore {
             )
           )
         ) || (
-          isAuthenticated()
+          hasVerifiedEmail()
           && request.auth.token.email == inviteId
           && resource.data.status == 'invited'
           && isValidInvite(request.resource.data, inviteId)

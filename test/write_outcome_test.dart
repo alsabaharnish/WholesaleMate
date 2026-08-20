@@ -37,13 +37,18 @@ void main() {
     await expectLater(future, throwsStateError);
   });
 
-  test('a rejection arriving after the timeout is not left unhandled',
+  test('a rejection arriving after the timeout is reported and not unhandled',
       () async {
     final errors = <Object>[];
+    final lateErrors = <Object>[];
     await runZonedGuarded(
       () async {
         final write = Completer<void>();
-        final outcome = await acknowledgeWrite(write.future, timeout: timeout);
+        final outcome = await acknowledgeWrite(
+          write.future,
+          timeout: timeout,
+          onLateError: (error, _) => lateErrors.add(error),
+        );
         expect(outcome, WriteOutcome.pending);
 
         write.completeError(StateError('rejected after we stopped waiting'));
@@ -53,5 +58,7 @@ void main() {
       (error, stack) => errors.add(error),
     );
     expect(errors, isEmpty);
+    expect(lateErrors, hasLength(1));
+    expect(lateErrors.single, isStateError);
   });
 }

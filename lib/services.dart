@@ -32,6 +32,7 @@ enum WriteOutcome {
 Future<WriteOutcome> acknowledgeWrite(
   Future<void> write, {
   required Duration timeout,
+  void Function(Object error, StackTrace stackTrace)? onLateError,
 }) {
   final completer = Completer<WriteOutcome>();
   final timer = Timer(timeout, () {
@@ -44,9 +45,15 @@ Future<WriteOutcome> acknowledgeWrite(
     },
     onError: (Object error, StackTrace stackTrace) {
       timer.cancel();
-      // Already reported as pending? The caller has moved on, but the error
-      // still has to be consumed here so it is not left unhandled.
-      if (!completer.isCompleted) completer.completeError(error, stackTrace);
+      if (!completer.isCompleted) {
+        completer.completeError(error, stackTrace);
+      } else {
+        // The caller already received `pending`, but a later refusal is still
+        // materially different from a write that eventually syncs. Give the
+        // owning service a chance to tell the user that Firestore rolled the
+        // optimistic local change back while still consuming the async error.
+        onLateError?.call(error, stackTrace);
+      }
     },
   );
   return completer.future;
@@ -57,7 +64,10 @@ class AuthService {
 
   final FirebaseAuth _auth;
 
-  Stream<User?> get authChanges => _auth.authStateChanges();
+  // `userChanges` also emits after `User.reload()`, which is how the email
+  // verification screen refreshes the signed-in user's token and unlocks the
+  // invitation flow without requiring a sign-out/sign-in round trip.
+  Stream<User?> get authChanges => _auth.userChanges();
   User? get currentUser => _auth.currentUser;
   String get currentEmail => _auth.currentUser?.email ?? '';
 
@@ -172,12 +182,69 @@ class InvitationRegistrationService {
     }
 
     try {
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (error) {
+      await _discardUnfinishedUser(user);
+      throw RegistrationFailure(
+        error.message ?? 'Could not send the verification email.',
+      );
+    }
+  }
+
+  /// Sends another verification message for an unfinished invitation login.
+  Future<void> resendEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const RegistrationFailure('Sign in again to verify your email.');
+    }
+    try {
+      await user.reload();
+      final refreshed = _auth.currentUser;
+      if (refreshed == null) {
+        throw const RegistrationFailure('Sign in again to verify your email.');
+      }
+      if (refreshed.emailVerified) return;
+      await refreshed.sendEmailVerification();
+    } on FirebaseAuthException catch (error) {
+      if (error.code == 'too-many-requests') {
+        throw const RegistrationFailure(
+          'Too many verification emails were requested. Please wait and try again.',
+        );
+      }
+      throw RegistrationFailure(
+        error.message ?? 'Could not resend the verification email.',
+      );
+    }
+  }
+
+  /// Refreshes Firebase Auth and proves that the current user controls the
+  /// invited inbox. Active legacy accounts use this without re-claiming an
+  /// invitation; new accounts continue into [completeRegistration].
+  Future<void> refreshEmailVerification() async {
+    await _requireVerifiedUser();
+  }
+
+  /// Claims the invitation only after Firebase confirms email ownership.
+  ///
+  /// Keeping this as a separate atomic batch prevents a guessed invitation
+  /// address from reserving the business before its real owner clicks the
+  /// verification link.
+  Future<void> completeRegistration() async {
+    final user = await _requireVerifiedUser();
+    final normalizedEmail = _normalizeEmail(user.email ?? '');
+    if (normalizedEmail.isEmpty) {
+      throw const RegistrationFailure(
+        'Firebase did not return an email for this account.',
+      );
+    }
+
+    try {
       final inviteRef =
           _firestore.collection('wholesalerInvites').doc(normalizedEmail);
       final inviteSnapshot = await inviteRef.get();
       if (!inviteSnapshot.exists) {
         throw const RegistrationFailure(
-          'No WholesaleMate invitation exists for this email.',
+          'No WholesaleMate invitation exists for this verified email.',
         );
       }
       final invite = WholesalerInvite.fromDocument(inviteSnapshot);
@@ -216,16 +283,45 @@ class InvitationRegistrationService {
         'updatedAt': now,
       });
       await batch.commit();
-    } catch (error) {
-      try {
-        await user.delete();
-      } catch (_) {
-        await _auth.signOut();
-      }
-      if (error is RegistrationFailure) rethrow;
+    } on FirebaseException catch (error) {
       throw RegistrationFailure(
-        'Could not complete the invitation: ${error.toString()}',
+        error.message ?? 'Could not complete the verified invitation.',
       );
+    }
+  }
+
+  Future<User> _requireVerifiedUser() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const RegistrationFailure('Sign in again to verify your email.');
+    }
+    try {
+      await user.reload();
+      final refreshed = _auth.currentUser;
+      if (refreshed == null) {
+        throw const RegistrationFailure('Sign in again to verify your email.');
+      }
+      if (!refreshed.emailVerified) {
+        throw const RegistrationFailure(
+          'Email is not verified yet. Open the link we sent, then try again.',
+        );
+      }
+      // Firestore rules read `email_verified` from the ID token. Force a fresh
+      // token after reload so a just-verified address is accepted immediately.
+      await refreshed.getIdToken(true);
+      return refreshed;
+    } on FirebaseAuthException catch (error) {
+      throw RegistrationFailure(
+        error.message ?? 'Could not refresh email verification.',
+      );
+    }
+  }
+
+  Future<void> _discardUnfinishedUser(User user) async {
+    try {
+      await user.delete();
+    } catch (_) {
+      await _auth.signOut();
     }
   }
 }
@@ -246,14 +342,30 @@ class FirestoreService {
 
   final String ownerId;
   final FirebaseFirestore _firestore;
+  final StreamController<Object> _lateWriteErrors =
+      StreamController<Object>.broadcast();
 
   /// How long to wait for the server to confirm a write before reporting it as
   /// [WriteOutcome.pending]. Long enough for a slow mobile connection, short
   /// enough that the user is not left without any feedback.
   final Duration ackTimeout;
 
-  Future<WriteOutcome> _acknowledge(Future<void> write) =>
-      acknowledgeWrite(write, timeout: ackTimeout);
+  /// A queued write that timed out locally and was later rejected by the
+  /// server. The UI listens to this for the lifetime of the workspace so a
+  /// permission or validation rollback never happens silently.
+  Stream<Object> get lateWriteErrors => _lateWriteErrors.stream;
+
+  Future<WriteOutcome> _acknowledge(Future<void> write) => acknowledgeWrite(
+        write,
+        timeout: ackTimeout,
+        onLateError: (error, _) {
+          if (!_lateWriteErrors.isClosed) _lateWriteErrors.add(error);
+        },
+      );
+
+  void dispose() {
+    unawaited(_lateWriteErrors.close());
+  }
 
   CollectionReference<Map<String, dynamic>> get _customers =>
       _firestore.collection('customers');
@@ -295,10 +407,8 @@ class FirestoreService {
   /// These collections are sorted in memory rather than with `orderBy` so a
   /// plain equality filter is enough and Firestore's automatic single-field
   /// indexes cover them — no composite index to deploy.
-  Stream<List<Store>> watchStores() => _stores
-          .where('ownerId', isEqualTo: ownerId)
-          .snapshots()
-          .map((snapshot) {
+  Stream<List<Store>> watchStores() =>
+      _stores.where('ownerId', isEqualTo: ownerId).snapshots().map((snapshot) {
         final items = snapshot.docs.map(Store.fromDocument).toList()
           ..sort((a, b) => _byNewestCreated(a.createdAt, b.createdAt));
         return items;
@@ -318,10 +428,9 @@ class FirestoreService {
   /// Loaded whole and scoped by store in memory: a wholesaler's link set is
   /// small, and holding it all makes the combined dashboard and the store
   /// switcher free rather than a new query per store.
-  Stream<List<StoreCustomer>> watchStoreCustomers() => _storeCustomers
-      .where('ownerId', isEqualTo: ownerId)
-      .snapshots()
-      .map((snapshot) => snapshot.docs.map(StoreCustomer.fromDocument).toList());
+  Stream<List<StoreCustomer>> watchStoreCustomers() =>
+      _storeCustomers.where('ownerId', isEqualTo: ownerId).snapshots().map(
+          (snapshot) => snapshot.docs.map(StoreCustomer.fromDocument).toList());
 
   /// Newest first, treating a missing timestamp as the newest.
   ///
@@ -415,7 +524,9 @@ class FirestoreService {
   Future<WriteOutcome> assignCustomerToStore(StoreCustomer account) {
     _requireLinkIdentity(account);
     return _acknowledge(
-      _storeCustomers.doc(account.id).set(account.toCreateMap(ownerId: ownerId)),
+      _storeCustomers
+          .doc(account.id)
+          .set(account.toCreateMap(ownerId: ownerId)),
     );
   }
 
@@ -560,7 +671,8 @@ class FirestoreService {
   }
 
   Future<WriteOutcome> createTransaction(LedgerTransaction transaction) =>
-      _acknowledge(_transactions.add(transaction.toCreateMap(ownerId: ownerId)));
+      _acknowledge(
+          _transactions.add(transaction.toCreateMap(ownerId: ownerId)));
 
   Future<WriteOutcome> updateTransaction(LedgerTransaction transaction) async {
     if (transaction.id.trim().isEmpty) {
@@ -627,7 +739,8 @@ class SystemControllerService {
 
   Stream<List<StoreCustomer>> watchAllStoreCustomers() =>
       _firestore.collection('storeCustomers').snapshots().map(
-            (snapshot) => snapshot.docs.map(StoreCustomer.fromDocument).toList(),
+            (snapshot) =>
+                snapshot.docs.map(StoreCustomer.fromDocument).toList(),
           );
 
   /// Every store request across all wholesalers, pending ones first.
@@ -844,15 +957,37 @@ class SystemControllerService {
     required String ownerName,
     required String phone,
   }) async {
+    final normalizedBusiness = businessName.trim();
+    final normalizedOwner = ownerName.trim();
+    final normalizedPhone = phone.trim();
+    if (uid.trim().isEmpty) {
+      throw const ControllerFailure('The wholesaler id is missing.');
+    }
+    if (normalizedBusiness.isEmpty || normalizedBusiness.length > 160) {
+      throw const ControllerFailure(
+        'Business name must be between 1 and 160 characters.',
+      );
+    }
+    if (normalizedOwner.isEmpty || normalizedOwner.length > 120) {
+      throw const ControllerFailure(
+        'Owner name must be between 1 and 120 characters.',
+      );
+    }
+    if (normalizedPhone.length < 7 || normalizedPhone.length > 32) {
+      throw const ControllerFailure(
+        'Phone number must be between 7 and 32 characters.',
+      );
+    }
+
     final batch = _firestore.batch();
     batch.update(_firestore.collection('businesses').doc(uid), {
-      'businessName': businessName.trim(),
-      'ownerName': ownerName.trim(),
-      'phone': phone.trim(),
+      'businessName': normalizedBusiness,
+      'ownerName': normalizedOwner,
+      'phone': normalizedPhone,
       'updatedAt': FieldValue.serverTimestamp(),
     });
     batch.update(_firestore.collection('users').doc(uid), {
-      'displayName': ownerName.trim(),
+      'displayName': normalizedOwner,
       'updatedAt': FieldValue.serverTimestamp(),
     });
     try {

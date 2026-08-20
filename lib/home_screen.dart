@@ -80,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Outstanding store applications. Unlike the streams above, a failure here
   /// only costs the request banner, so it must never block the ledger.
   StreamSubscription<List<StoreRequest>>? _requestSubscription;
+  StreamSubscription<Object>? _lateWriteErrorSubscription;
   List<StoreRequest> _storeRequests = const [];
 
   StoreRequest? get _pendingRequest {
@@ -144,7 +145,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.firestoreService.ownerId != _ownerId) _bindStreams();
+    if (!identical(widget.firestoreService, oldWidget.firestoreService) ||
+        widget.firestoreService.ownerId != _ownerId) {
+      _bindStreams();
+    }
   }
 
   void _bindStreams() {
@@ -203,6 +207,18 @@ class _HomeScreenState extends State<HomeScreen> {
       // Losing this only hides the request banner, never the ledger.
       onError: (_) {},
     );
+
+    _lateWriteErrorSubscription?.cancel();
+    _lateWriteErrorSubscription =
+        widget.firestoreService.lateWriteErrors.listen((error) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        'A change saved while offline was rejected and has been rolled back. '
+        '${_writeFailureMessage(error, 'The server refused the queued change.')}',
+        tone: MessageTone.danger,
+      );
+    });
   }
 
   void _retryStreams() {
@@ -216,6 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _storeSubscription?.cancel();
     _accountSubscription?.cancel();
     _requestSubscription?.cancel();
+    _lateWriteErrorSubscription?.cancel();
     _customerSearch.dispose();
     _sectionController.dispose();
     super.dispose();
@@ -981,7 +998,12 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    final launched = await launchUrl(Uri(scheme: 'tel', path: digits));
+    var launched = false;
+    try {
+      launched = await launchUrl(Uri(scheme: 'tel', path: digits));
+    } catch (_) {
+      launched = false;
+    }
     if (!launched && mounted) {
       showAppMessage(context, 'Could not start the call.',
           tone: MessageTone.danger);
@@ -1011,7 +1033,12 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     final uri = Uri.parse('https://wa.me/$phone?text=$text');
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    var launched = false;
+    try {
+      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      launched = false;
+    }
     if (!launched && mounted) {
       showAppMessage(context, 'Could not open WhatsApp.',
           tone: MessageTone.danger);

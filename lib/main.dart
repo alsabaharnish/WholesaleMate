@@ -86,6 +86,7 @@ class AuthGate extends StatelessWidget {
           user: user,
           authService: authService,
           profileService: profileService,
+          registrationService: registrationService,
         );
       },
     );
@@ -100,12 +101,14 @@ class _RoleGate extends StatefulWidget {
     required this.user,
     required this.authService,
     required this.profileService,
+    required this.registrationService,
     super.key,
   });
 
   final User user;
   final AuthService authService;
   final ProfileService profileService;
+  final InvitationRegistrationService registrationService;
 
   @override
   State<_RoleGate> createState() => _RoleGateState();
@@ -122,6 +125,12 @@ class _RoleGateState extends State<_RoleGate> {
     final existing = _firestoreService;
     if (existing != null && existing.ownerId == businessId) return existing;
     return _firestoreService = FirestoreService(ownerId: businessId);
+  }
+
+  @override
+  void dispose() {
+    _firestoreService?.dispose();
+    super.dispose();
   }
 
   @override
@@ -145,14 +154,19 @@ class _RoleGateState extends State<_RoleGate> {
         }
         final profile = snapshot.data;
         if (profile == null) {
-          return AccessStateScreen(
-            icon: Icons.person_off_outlined,
-            title: 'Your account needs attention',
-            message:
-                'Your sign-in is working, but the business profile is not ready. '
-                'Ask your WholesaleMate controller to complete the setup.',
+          return InvitationVerificationScreen(
+            email: widget.user.email ?? '',
             authService: widget.authService,
-            tone: AccessTone.danger,
+            registrationService: widget.registrationService,
+            completeInvitation: true,
+          );
+        }
+        if (profile.isWholesaler && !widget.user.emailVerified) {
+          return InvitationVerificationScreen(
+            email: widget.user.email ?? profile.email,
+            authService: widget.authService,
+            registrationService: widget.registrationService,
+            completeInvitation: false,
           );
         }
         if (profile.isPending) {
@@ -200,6 +214,211 @@ class _RoleGateState extends State<_RoleGate> {
           firestoreService: _firestoreFor(profile.businessId),
         );
       },
+    );
+  }
+}
+
+/// Holds an invitation behind proof that the user controls its email address.
+///
+/// New users complete the Firestore registration only after verification.
+/// Existing wholesalers created before this requirement can verify without
+/// attempting to claim their already-used invitation again.
+class InvitationVerificationScreen extends StatefulWidget {
+  const InvitationVerificationScreen({
+    required this.email,
+    required this.authService,
+    required this.registrationService,
+    required this.completeInvitation,
+    super.key,
+  });
+
+  final String email;
+  final AuthService authService;
+  final InvitationRegistrationService registrationService;
+  final bool completeInvitation;
+
+  @override
+  State<InvitationVerificationScreen> createState() =>
+      _InvitationVerificationScreenState();
+}
+
+class _InvitationVerificationScreenState
+    extends State<InvitationVerificationScreen> {
+  bool _busy = false;
+  bool _resending = false;
+  String? _error;
+  String? _notice;
+
+  Future<void> _continue() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      if (widget.completeInvitation) {
+        await widget.registrationService.completeRegistration();
+      } else {
+        await widget.registrationService.refreshEmailVerification();
+      }
+      if (!mounted) return;
+      setState(() => _notice = widget.completeInvitation
+          ? 'Email verified. Completing your invitation…'
+          : 'Email verified. Refreshing your access…');
+    } on RegistrationFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_resending) return;
+    setState(() {
+      _resending = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await widget.registrationService.resendEmailVerification();
+      if (mounted) {
+        setState(() => _notice = 'A new verification email was sent.');
+      }
+    } on RegistrationFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _resending = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not sign out. Please try again.');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final narrow = MediaQuery.sizeOf(context).width < 480;
+    final email = widget.email.trim();
+    return Scaffold(
+      body: _StateBackdrop(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(narrow ? 16 : 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.all(narrow ? 22 : 34),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        width: 72,
+                        height: 72,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: palette.brand.withValues(alpha: 0.10),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.mark_email_unread_outlined,
+                          size: 34,
+                          color: palette.brand,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Verify your invited email',
+                        textAlign: TextAlign.center,
+                        style: context.texts.headlineSmall,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Open the verification link Firebase sent to '
+                        '${email.isEmpty ? 'your email address' : email}. Then '
+                        'return here to securely finish the invitation.',
+                        textAlign: TextAlign.center,
+                        style: context.texts.bodyMedium?.copyWith(
+                          color: palette.subtle,
+                          height: 1.5,
+                        ),
+                      ),
+                      if (_error != null || _notice != null) ...[
+                        const SizedBox(height: 18),
+                        Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: _error == null
+                                  ? palette.paymentContainer
+                                  : context.colors.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.radiusControl,
+                              ),
+                            ),
+                            child: Text(
+                              _error ?? _notice!,
+                              style: context.texts.bodySmall?.copyWith(
+                                color: _error == null
+                                    ? palette.payment
+                                    : context.colors.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _continue,
+                        icon: _busy
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.verified_outlined, size: 19),
+                        label: Text(
+                          _busy
+                              ? 'Checking verification…'
+                              : widget.completeInvitation
+                                  ? 'I verified — finish registration'
+                                  : 'I verified my email',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _resending ? null : _resend,
+                        icon: const Icon(Icons.refresh_outlined, size: 19),
+                        label: Text(
+                          _resending
+                              ? 'Sending verification…'
+                              : 'Resend verification email',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _signOut,
+                        child: const Text('Use a different account'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

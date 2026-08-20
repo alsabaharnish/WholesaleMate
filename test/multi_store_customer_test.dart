@@ -140,6 +140,28 @@ void main() {
     expect(result!.storeIds, {'khan-glass'});
   });
 
+  testWidgets('opening due rejects server-invalid amounts before submission',
+      (tester) async {
+    CustomerFormResult? result;
+    await tester.pumpWidget(
+      _host(stores: const [_glass], onResult: (value) => result = value),
+    );
+    await _openForm(tester);
+    await _fillRequired(tester);
+
+    await _type(tester, 'Opening due at Khan Glass', '100000001');
+    await tester.tap(find.text('Add customer').last);
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('That amount looks too large.'), findsOneWidget);
+
+    await _type(tester, 'Opening due at Khan Glass', '125.555');
+    await tester.tap(find.text('Add customer').last);
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('Use no more than 2 decimal places.'), findsOneWidget);
+  });
+
   testWidgets('several stores can be ticked, each with its own opening due',
       (tester) async {
     CustomerFormResult? result;
@@ -353,8 +375,8 @@ void _selectableCustomersFor({
 
   // Mirrors the selection logic in _HomeScreenState._saveTransaction.
   final selectable = customers
-      .where((item) =>
-          item.isActive && (accountFor(item.id)?.isActive ?? false))
+      .where(
+          (item) => item.isActive && (accountFor(item.id)?.isActive ?? false))
       .toList();
   if (editingCustomerId != null) {
     final current =

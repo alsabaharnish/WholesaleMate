@@ -62,8 +62,9 @@ flutter run -d chrome
 3. Enter business name, owner name, login email and phone.
 4. Share the public WholesaleMate link with the wholesaler.
 5. The wholesaler selects **Complete wholesaler invitation** and creates a password.
-6. The account appears as `pending` in the controller dashboard.
-7. Select **Activate account**.
+6. The wholesaler opens Firebase's verification email, follows the link, then returns to finish registration.
+7. The verified account appears as `pending` in the controller dashboard.
+8. Select **Activate account**.
 
 ## 7. Controller features on Spark
 
