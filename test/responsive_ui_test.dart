@@ -80,8 +80,7 @@ void _setViewport(WidgetTester tester, Size size) {
 void main() {
   testWidgets('premium dashboard remains usable at 320px', (tester) async {
     _setViewport(tester, const Size(320, 760));
-    final balances =
-        LedgerBalances([_accounts[0]], [_transactions[0]]);
+    final balances = LedgerBalances([_accounts[0]], [_transactions[0]]);
 
     await tester.pumpWidget(
       _host(
@@ -229,6 +228,60 @@ void main() {
     await tester.tap(find.text('Open ledger'));
     await tester.pumpAndSettle();
     expect(find.text(_activeCustomer.shopName), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('read-only ledger hides write actions but keeps history visible',
+      (tester) async {
+    _setViewport(tester, const Size(360, 760));
+
+    await tester.pumpWidget(
+      _host(
+        LedgerDialog(
+          customer: _activeCustomer,
+          storeName: 'Khan Glass',
+          openingBalance: 0,
+          transactions: [_transactions.first],
+          balance: _transactions.first.amount,
+          canRecord: false,
+          canEditEntries: false,
+          readOnlyReason: 'Khan Glass is suspended.',
+          onCall: () {},
+          onWhatsApp: () {},
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Khan Glass is suspended.'), findsOneWidget);
+    expect(find.text('Add sale'), findsNothing);
+    expect(find.text('Add payment'), findsNothing);
+    expect(find.byTooltip('Edit entry'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Premium household products'),
+      500,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Premium household products'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty suspended transaction view offers no failing write action',
+      (tester) async {
+    await tester.pumpWidget(
+      _host(
+        TransactionsPage(
+          customers: const [_activeCustomer],
+          transactions: const [],
+          readOnlyReason: 'Khan Glass is suspended.',
+          onAdd: (_) => fail('read-only view must not offer a write'),
+          onEdit: (_) => fail('read-only view must not offer an edit'),
+        ),
+      ),
+    );
+
+    expect(find.text('Khan Glass is suspended.'), findsOneWidget);
+    expect(find.text('Record the first sale'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

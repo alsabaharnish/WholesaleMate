@@ -28,16 +28,12 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   String _query = '';
   BusinessStatus? _statusFilter;
 
-  /// Created once. Rebuilding these in `build` would drop and re-open four
-  /// Firestore listeners on every keystroke in the search field.
-  late final Stream<List<BusinessAccount>> _businesses =
-      widget.controllerService.watchBusinesses();
-  late final Stream<List<WholesalerInvite>> _invites =
-      widget.controllerService.watchInvites();
-  late final Stream<List<Customer>> _customers =
-      widget.controllerService.watchAllCustomers();
-  late final Stream<List<LedgerTransaction>> _transactions =
-      widget.controllerService.watchAllTransactions();
+  /// Kept outside `build` so a search keystroke does not reopen Firestore
+  /// listeners. A manual retry deliberately replaces them with fresh streams.
+  late Stream<List<BusinessAccount>> _businesses;
+  late Stream<List<WholesalerInvite>> _invites;
+  late Stream<List<Customer>> _customers;
+  late Stream<List<LedgerTransaction>> _transactions;
 
   /// Stores and customer-to-store links, held in state rather than adding two
   /// more levels of `StreamBuilder` nesting. Both feed the money figures, so
@@ -49,21 +45,47 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   List<StoreCustomer>? _storeAccounts;
   List<StoreRequest> _storeRequests = const [];
   Object? _storeError;
+  Object? _accountError;
+  bool _signingOut = false;
 
   @override
   void initState() {
     super.initState();
+    _bindStreams();
+  }
+
+  void _bindStreams() {
+    _businesses = widget.controllerService.watchBusinesses();
+    _invites = widget.controllerService.watchInvites();
+    _customers = widget.controllerService.watchAllCustomers();
+    _transactions = widget.controllerService.watchAllTransactions();
+    _storeSubscription?.cancel();
+    _accountSubscription?.cancel();
+    _requestSubscription?.cancel();
+    _stores = null;
+    _storeAccounts = null;
+    _storeError = null;
+    _accountError = null;
     _storeSubscription = widget.controllerService.watchAllStores().listen(
-          (stores) => mounted ? setState(() => _stores = stores) : null,
+          (stores) => mounted
+              ? setState(() {
+                  _stores = stores;
+                  _storeError = null;
+                })
+              : null,
           onError: (Object error) =>
               mounted ? setState(() => _storeError = error) : null,
         );
     _accountSubscription =
         widget.controllerService.watchAllStoreCustomers().listen(
-              (accounts) =>
-                  mounted ? setState(() => _storeAccounts = accounts) : null,
+              (accounts) => mounted
+                  ? setState(() {
+                      _storeAccounts = accounts;
+                      _accountError = null;
+                    })
+                  : null,
               onError: (Object error) =>
-                  mounted ? setState(() => _storeError = error) : null,
+                  mounted ? setState(() => _accountError = error) : null,
             );
     // Losing this only hides the approval queue, never the account list, so it
     // must not take the whole dashboard down.
@@ -73,6 +95,10 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                   mounted ? setState(() => _storeRequests = requests) : null,
               onError: (_) {},
             );
+  }
+
+  void _retryStreams() {
+    if (mounted) setState(_bindStreams);
   }
 
   @override
@@ -291,13 +317,27 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   }
 
   Future<void> _signOut() async {
+    if (_signingOut) return;
     final confirmed = await confirmAction(
       context,
       title: 'Sign out of the control center?',
       message: 'You will need your controller credentials to sign back in.',
       confirmLabel: 'Sign out',
     );
-    if (confirmed) await widget.authService.signOut();
+    if (!confirmed || !mounted) return;
+    _signingOut = true;
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        'Could not sign out. Check your connection and try again.',
+        tone: MessageTone.danger,
+      );
+    } finally {
+      _signingOut = false;
+    }
   }
 
   @override
@@ -318,7 +358,8 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                         inviteSnapshot.error ??
                         customerSnapshot.error ??
                         transactionSnapshot.error ??
-                        _storeError;
+                        _storeError ??
+                        _accountError;
                     final loading = error == null &&
                         [
                           businessSnapshot.data,
@@ -395,7 +436,10 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                         ],
                       ),
                       body: error != null
-                          ? ErrorStateView(error: error)
+                          ? ErrorStateView(
+                              error: error,
+                              onRetry: _retryStreams,
+                            )
                           : loading
                               ? const Padding(
                                   padding: EdgeInsets.all(24),

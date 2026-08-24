@@ -621,7 +621,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       // starts unticked and its opening balance is kept in case it returns.
       final belongs = account != null
           ? account.isActive
-          : widget.initialStoreIds.contains(store.id);
+          : store.acceptsWrites && widget.initialStoreIds.contains(store.id);
       if (belongs) _selectedStoreIds.add(store.id);
     }
     // With a single store the picker is hidden, so there is no way to tick it
@@ -1626,7 +1626,7 @@ class _CustomerPicker extends StatelessWidget {
             enableFilter: customers.length > 6,
             requestFocusOnTap: customers.length > 6,
             menuHeight: 320,
-            label: const Text('Customer or store *'),
+            label: const Text('Customer / shop *'),
             hintText: 'Select a shop',
             leadingIcon: const Icon(Icons.storefront_outlined, size: 19),
             errorText: hasError ? 'Select a customer.' : null,
@@ -1726,6 +1726,9 @@ class LedgerDialog extends StatelessWidget {
     required this.balance,
     required this.onCall,
     required this.onWhatsApp,
+    this.canRecord = true,
+    this.canEditEntries = true,
+    this.readOnlyReason,
     super.key,
   });
 
@@ -1743,6 +1746,9 @@ class LedgerDialog extends StatelessWidget {
   final double balance;
   final VoidCallback onCall;
   final VoidCallback onWhatsApp;
+  final bool canRecord;
+  final bool canEditEntries;
+  final String? readOnlyReason;
 
   @override
   Widget build(BuildContext context) {
@@ -1884,10 +1890,12 @@ class LedgerDialog extends StatelessWidget {
                     child: _LedgerRow(
                       item: item,
                       runningBalance: running[item.id] ?? 0,
-                      onEdit: () => Navigator.pop(
-                        context,
-                        LedgerActionEditTransaction(item),
-                      ),
+                      onEdit: canEditEntries
+                          ? () => Navigator.pop(
+                                context,
+                                LedgerActionEditTransaction(item),
+                              )
+                          : null,
                     ),
                   );
                 }
@@ -1986,7 +1994,7 @@ class LedgerDialog extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 18),
-                    if (customer.isActive)
+                    if (canRecord)
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final saleButton = FilledButton.icon(
@@ -2049,9 +2057,10 @@ class LedgerDialog extends StatelessWidget {
                             Icon(Icons.person_off_outlined,
                                 color: palette.subtle, size: 20),
                             const SizedBox(width: 10),
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'This customer is inactive. Reactivate them in Customers to add a new entry.',
+                                readOnlyReason ??
+                                    'New entries are not available for this ledger right now.',
                               ),
                             ),
                           ],
@@ -2129,7 +2138,7 @@ class _LedgerRow extends StatelessWidget {
 
   final LedgerTransaction item;
   final double runningBalance;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -2200,12 +2209,14 @@ class _LedgerRow extends StatelessWidget {
         ),
       ],
     );
-    final editButton = IconButton(
-      onPressed: onEdit,
-      tooltip: 'Edit entry',
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-      icon: const Icon(Icons.edit_outlined, size: 18),
-    );
+    final editButton = onEdit == null
+        ? null
+        : IconButton(
+            onPressed: onEdit,
+            tooltip: 'Edit entry',
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+          );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -2223,7 +2234,7 @@ class _LedgerRow extends StatelessWidget {
                     icon,
                     const SizedBox(width: 13),
                     Expanded(child: description),
-                    editButton,
+                    if (editButton != null) editButton,
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -2251,7 +2262,7 @@ class _LedgerRow extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 180),
                 child: amounts,
               ),
-              editButton,
+              if (editButton != null) editButton,
             ],
           );
         },

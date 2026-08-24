@@ -145,6 +145,30 @@ void main() {
       await tester.pump();
       expect(seen.last, isEmpty);
     });
+
+    testWidgets('reports programmatic controller changes', (tester) async {
+      final controller = TextEditingController(text: 'old store search');
+      addTearDown(controller.dispose);
+      final seen = <String>[];
+      await tester.pumpWidget(
+        _host(
+          AppSearchField(
+            controller: controller,
+            hintText: 'Search',
+            debounce: const Duration(milliseconds: 100),
+            onChanged: seen.add,
+          ),
+        ),
+      );
+
+      controller.clear();
+      await tester.pump();
+      expect(find.byTooltip('Clear search'), findsNothing);
+      expect(seen, isEmpty, reason: 'external changes still use the debounce');
+
+      await tester.pump(const Duration(milliseconds: 101));
+      expect(seen, ['']);
+    });
   });
 
   group('confirmAction', () {

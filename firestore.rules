@@ -724,9 +724,15 @@ service cloud.firestore {
         )
         && request.resource.data.storeId == resource.data.storeId
         && ownsWritableStore(resource.data.storeId)
-        && isActiveStoreMember(
-          resource.data.storeId,
-          request.resource.data.customerId
+        // Historical entries remain correctable after a customer is made
+        // inactive or removed from this store. Reassigning an entry still
+        // requires the destination customer to be an active store member.
+        && (
+          request.resource.data.customerId == resource.data.customerId
+          || isActiveStoreMember(
+            resource.data.storeId,
+            request.resource.data.customerId
+          )
         )
         && customerBelongsToOwner(
           request.resource.data.customerId,

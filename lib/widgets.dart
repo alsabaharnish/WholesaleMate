@@ -233,50 +233,72 @@ class AppSearchField extends StatefulWidget {
 }
 
 class _AppSearchFieldState extends State<AppSearchField> {
-  late final TextEditingController _controller =
-      widget.controller ?? TextEditingController();
+  late TextEditingController _controller;
+  late bool _ownsController;
   Timer? _timer;
   bool _hasText = false;
+  String _lastValue = '';
 
   @override
   void initState() {
     super.initState();
-    _hasText = _controller.text.isNotEmpty;
-    _controller.addListener(_syncTextState);
+    _attachController(widget.controller);
   }
 
-  void _syncTextState() {
-    final hasText = _controller.text.isNotEmpty;
+  void _attachController(TextEditingController? controller) {
+    _ownsController = controller == null;
+    _controller = controller ?? TextEditingController();
+    _hasText = _controller.text.isNotEmpty;
+    _lastValue = _controller.text;
+    _controller.addListener(_handleControllerChange);
+  }
+
+  @override
+  void didUpdateWidget(AppSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    _timer?.cancel();
+    _controller.removeListener(_handleControllerChange);
+    if (_ownsController) _controller.dispose();
+    _attachController(widget.controller);
+  }
+
+  /// Listening to the controller, rather than only [TextField.onChanged], keeps
+  /// the filtered results in sync when a parent clears or replaces the search
+  /// value programmatically (for example, after switching stores).
+  void _handleControllerChange() {
+    final value = _controller.text;
+    final hasText = value.isNotEmpty;
     if (mounted && hasText != _hasText) setState(() => _hasText = hasText);
+    if (value == _lastValue) return;
+    _lastValue = value;
+    _timer?.cancel();
+    _timer = Timer(widget.debounce, () {
+      if (mounted) widget.onChanged(value);
+    });
+  }
+
+  void _clear() {
+    _timer?.cancel();
+    // Suppress the controller listener's debounced callback; a clear action is
+    // intentional and should update the result list immediately.
+    _lastValue = '';
+    _controller.clear();
+    widget.onChanged('');
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _controller.removeListener(_syncTextState);
-    if (widget.controller == null) _controller.dispose();
+    _controller.removeListener(_handleControllerChange);
+    if (_ownsController) _controller.dispose();
     super.dispose();
-  }
-
-  void _handleChanged(String value) {
-    final hasText = value.isNotEmpty;
-    if (hasText != _hasText) setState(() => _hasText = hasText);
-    _timer?.cancel();
-    _timer = Timer(widget.debounce, () => widget.onChanged(value));
-  }
-
-  void _clear() {
-    _timer?.cancel();
-    _controller.clear();
-    setState(() => _hasText = false);
-    widget.onChanged('');
   }
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: _controller,
-      onChanged: _handleChanged,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: widget.hintText,

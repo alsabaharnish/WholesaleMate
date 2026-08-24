@@ -75,13 +75,17 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<List<StoreCustomer>>? _accountSubscription;
   List<Store>? _stores;
   List<StoreCustomer>? _accounts;
-  Object? _workspaceError;
+  Object? _storeError;
+  Object? _accountError;
 
   /// Outstanding store applications. Unlike the streams above, a failure here
   /// only costs the request banner, so it must never block the ledger.
   StreamSubscription<List<StoreRequest>>? _requestSubscription;
   StreamSubscription<Object>? _lateWriteErrorSubscription;
   List<StoreRequest> _storeRequests = const [];
+  bool _signingOut = false;
+
+  Object? get _workspaceError => _storeError ?? _accountError;
 
   StoreRequest? get _pendingRequest {
     for (final request in _storeRequests) {
@@ -171,12 +175,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _accountSubscription?.cancel();
     _stores = null;
     _accounts = null;
-    _workspaceError = null;
+    _storeError = null;
+    _accountError = null;
     _storeSubscription = widget.firestoreService.watchStores().listen(
       (stores) {
         if (!mounted) return;
         setState(() {
           _stores = stores;
+          _storeError = null;
           // A store that was suspended or removed from under the current
           // selection must not leave the workspace pointing at nothing.
           if (_activeStoreId != null &&
@@ -186,15 +192,20 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       },
       onError: (Object error) {
-        if (mounted) setState(() => _workspaceError = error);
+        if (mounted) setState(() => _storeError = error);
       },
     );
     _accountSubscription = widget.firestoreService.watchStoreCustomers().listen(
       (accounts) {
-        if (mounted) setState(() => _accounts = accounts);
+        if (mounted) {
+          setState(() {
+            _accounts = accounts;
+            _accountError = null;
+          });
+        }
       },
       onError: (Object error) {
-        if (mounted) setState(() => _workspaceError = error);
+        if (mounted) setState(() => _accountError = error);
       },
     );
 
@@ -424,6 +435,11 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     final target = _writeTargetStore;
+    final initialStoreIds = target?.acceptsWrites == true
+        ? <String>{target!.id}
+        : _activeStores.length == 1
+            ? <String>{_activeStores.first.id}
+            : const <String>{};
 
     final result = await showDialog<CustomerFormResult>(
       context: context,
@@ -431,7 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
         customer: existing,
         stores: assignable,
         accounts: accounts,
-        initialStoreIds: target == null ? const {} : {target.id},
+        initialStoreIds: initialStoreIds,
       ),
     );
     if (result == null || !mounted) return;
@@ -964,6 +980,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 item.customerId == customer.id && item.storeId == store.id)
             .toList(),
         balance: balance,
+        canRecord: customer.isActive && account.isActive && store.acceptsWrites,
+        canEditEntries: store.acceptsWrites,
+        readOnlyReason: !store.acceptsWrites
+            ? '${store.storeName} is suspended. Its history is available, but ledger changes are paused.'
+            : !account.isActive
+                ? '${customer.shopName} is no longer assigned to ${store.storeName}. Reactivate the store assignment before adding entries.'
+                : !customer.isActive
+                    ? 'This customer is inactive. Reactivate them in Customers before adding an entry.'
+                    : null,
         onCall: () => _call(customer.phone),
         onWhatsApp: () => _sendReminder(
           customer,
@@ -1046,13 +1071,27 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _signOut() async {
+    if (_signingOut) return;
     final confirmed = await confirmAction(
       context,
       title: 'Sign out of WholesaleMate?',
       message: 'You will need your email and password to sign back in.',
       confirmLabel: 'Sign out',
     );
-    if (confirmed) await widget.authService.signOut();
+    if (!confirmed || !mounted) return;
+    _signingOut = true;
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        'Could not sign out. Check your connection and try again.',
+        tone: MessageTone.danger,
+      );
+    } finally {
+      _signingOut = false;
+    }
   }
 
   @override
@@ -4010,11 +4049,13 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     message:
                         'Record a credit sale or a collection and it appears '
                         'here instantly.',
-                    action: FilledButton.icon(
-                      onPressed: () => widget.onAdd(TransactionType.sell),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Record the first sale'),
-                    ),
+                    action: widget.readOnlyReason == null
+                        ? FilledButton.icon(
+                            onPressed: () => widget.onAdd(TransactionType.sell),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Record the first sale'),
+                          )
+                        : null,
                   )
                 : items.isEmpty
                     ? const EmptyState(

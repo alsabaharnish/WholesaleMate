@@ -351,6 +351,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(result!.storeIds, {'khan-glass', 'khan-musical'});
   });
+
+  testWidgets('a suspended store is never preselected for a new customer',
+      (tester) async {
+    CustomerFormResult? result;
+    await tester.pumpWidget(
+      _host(
+        stores: const [_glass, _suspendedMusical],
+        initialStoreIds: const {'khan-musical'},
+        onResult: (value) => result = value,
+      ),
+    );
+    await _openForm(tester);
+    await _fillRequired(tester);
+
+    final suspendedTile = find.ancestor(
+      of: find.text('Khan Musical'),
+      matching: find.byType(CheckboxListTile),
+    );
+    expect(tester.widget<CheckboxListTile>(suspendedTile).value, isFalse);
+    expect(tester.widget<CheckboxListTile>(suspendedTile).onChanged, isNull);
+
+    await _toggleStore(tester, 'Khan Glass');
+    await tester.tap(find.text('Add customer').last);
+    await tester.pumpAndSettle();
+    expect(result!.storeIds, {'khan-glass'});
+  });
 }
 
 /// Regression: a customer who has been removed from a store, or deactivated,
