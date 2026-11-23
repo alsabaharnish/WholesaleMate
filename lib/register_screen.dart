@@ -56,20 +56,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
 
+    void returnToVerification(String message) {
+      navigator.pop();
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+          content: Text(message),
+        ),
+      );
+    }
+
     try {
       await widget.registrationService.register(
         email: _email.text,
         password: _password.text,
       );
       if (!mounted) return;
-      navigator.pop();
-      messenger.showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 6),
-          content: Text(l10n.authAccountCreatedVerify),
-        ),
-      );
+      returnToVerification(l10n.authAccountCreatedVerify);
+    } on VerificationEmailNotSent catch (error) {
+      // The account exists and is signed in; staying here would only invite a
+      // second attempt that fails because the email is now taken. The
+      // verification screen underneath offers the resend.
+      if (mounted) returnToVerification(error.message);
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {

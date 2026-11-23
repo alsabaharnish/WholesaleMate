@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/l10n/l10n.dart';
 import 'package:wholesalemate/privacy_screen.dart';
 
 void main() {
@@ -114,8 +115,9 @@ void main() {
 
   test('public privacy page matches the in-app policy headings and date', () {
     final html = File('web/privacy.html').readAsStringSync();
-    expect(html, contains(PrivacyInfo.updated));
-    for (final (title, _) in PrivacyInfo.sections) {
+    final english = lookupAppLocalizations(const Locale('en'));
+    expect(html, contains(PrivacyInfo.localizedUpdated(english)));
+    for (final (title, _) in PrivacyInfo.localizedSections(english)) {
       expect(html, contains('<h2>$title</h2>'), reason: title);
     }
     expect(html, contains(PrivacyInfo.supportEmail));

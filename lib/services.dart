@@ -68,12 +68,6 @@ enum WriteOutcome {
   pending,
 }
 
-/// Waits up to [timeout] for the server to acknowledge [write].
-///
-/// The write is never cancelled: a [WriteOutcome.pending] result means it is
-/// still in Firestore's retry queue and will sync by itself. The error handler
-/// stays attached whether or not the timeout fired, so a late rejection is
-/// always observed rather than surfacing as an unhandled async error.
 /// Splits [items] into consecutive lists of at most [size] items.
 List<List<T>> chunked<T>(List<T> items, int size) {
   if (size <= 0) throw ArgumentError.value(size, 'size', 'Must be positive.');
@@ -83,6 +77,12 @@ List<List<T>> chunked<T>(List<T> items, int size) {
   ];
 }
 
+/// Waits up to [timeout] for the server to acknowledge [write].
+///
+/// The write is never cancelled: a [WriteOutcome.pending] result means it is
+/// still in Firestore's retry queue and will sync by itself. The error handler
+/// stays attached whether or not the timeout fired, so a late rejection is
+/// always observed rather than surfacing as an unhandled async error.
 Future<WriteOutcome> acknowledgeWrite(
   Future<void> write, {
   required Duration timeout,
@@ -173,10 +173,19 @@ class ProfileService {
 
   final FirebaseFirestore _firestore;
 
+  /// The signed-in user's profile, or null once the server confirms there is
+  /// none (an invitation still waiting to be claimed).
+  ///
+  /// A missing document read from the device cache only means the profile has
+  /// not been downloaded yet — a first launch while offline — so it is skipped
+  /// rather than sending an active wholesaler to finish a registration that
+  /// already happened. Metadata changes are included so the server's answer
+  /// still arrives when it agrees that the document does not exist.
   Stream<AppUserProfile?> watchProfile(String uid) => _firestore
       .collection('users')
       .doc(uid)
-      .snapshots()
+      .snapshots(includeMetadataChanges: true)
+      .where((doc) => doc.exists || !doc.metadata.isFromCache)
       .map((doc) => doc.exists ? AppUserProfile.fromDocument(doc) : null);
 }
 
@@ -224,7 +233,7 @@ class InvitationRegistrationService {
     } catch (_) {
       // Account creation has already succeeded. A transient mail failure must
       // not delete the account; the signed-in user can resend from verification.
-      throw RegistrationFailure(L10n.current.svcVerificationEmailNotSent);
+      throw VerificationEmailNotSent(L10n.current.svcVerificationEmailNotSent);
     }
   }
 
@@ -358,6 +367,13 @@ class RegistrationFailure implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+/// The account was created and is signed in, but its verification email did
+/// not go out. Registering again would only report that the email is taken;
+/// the way forward is resending from the verification screen.
+class VerificationEmailNotSent extends RegistrationFailure {
+  const VerificationEmailNotSent(super.message);
 }
 
 class FirestoreService {
@@ -586,17 +602,6 @@ class FirestoreService {
     return _acknowledge(batch.commit());
   }
 
-  /// Adds an existing customer to another store, reusing their shared identity
-  /// instead of duplicating the profile.
-  Future<WriteOutcome> assignCustomerToStore(StoreCustomer account) {
-    _requireLinkIdentity(account);
-    return _acknowledge(
-      _storeCustomers
-          .doc(account.id)
-          .set(account.toCreateMap(ownerId: ownerId)),
-    );
-  }
-
   /// Updates one store account: its opening balance, store notes or active
   /// flag. The store and customer it links are part of the document id and
   /// cannot be changed here.
@@ -668,45 +673,6 @@ class FirestoreService {
       ),
       linkWrites,
     );
-  }
-
-  /// Applies the set of stores chosen for an existing customer.
-  ///
-  /// Unchecking a store deactivates the link rather than removing it. The sales
-  /// and payments already recorded against that store have to survive — the
-  /// rules forbid deleting financial records outright — so the account simply
-  /// stops appearing in active views and can be switched back on later.
-  Future<WriteOutcome> setCustomerStores({
-    required Iterable<StoreCustomer> desired,
-    required Iterable<StoreCustomer> existing,
-  }) {
-    final existingById = {for (final account in existing) account.id: account};
-    final desiredById = {for (final account in desired) account.id: account};
-    final batch = _firestore.batch();
-
-    for (final account in desiredById.values) {
-      _requireLinkIdentity(account);
-      final current = existingById[account.id];
-      if (current == null) {
-        batch.set(
-          _storeCustomers.doc(account.id),
-          account.toCreateMap(ownerId: ownerId),
-        );
-      } else {
-        batch.update(
-          _storeCustomers.doc(account.id),
-          account.copyWith(active: true).toUpdateMap(),
-        );
-      }
-    }
-    for (final account in existingById.values) {
-      if (desiredById.containsKey(account.id) || !account.isActive) continue;
-      batch.update(
-        _storeCustomers.doc(account.id),
-        account.copyWith(active: false).toUpdateMap(),
-      );
-    }
-    return _acknowledge(batch.commit());
   }
 
   void _requireLinkIdentity(StoreCustomer account) {
@@ -1111,8 +1077,17 @@ class SystemControllerService {
     try {
       await _auth.sendPasswordResetEmail(email: _normalizeEmail(email));
     } on FirebaseAuthException catch (error) {
+      if (kDebugMode) debugPrint('Password reset failed: $error');
+      // Auth codes are not write codes: map them with the sign-in messages,
+      // except "user not found", whose sign-in wording ("incorrect username
+      // or password") would mislead a controller who typed no password.
       throw ControllerFailure(
-        friendlyWriteError(error, L10n.current.svcPasswordResetFailed),
+        error.code == 'user-not-found'
+            ? L10n.current.svcPasswordResetFailed
+            : authenticationErrorMessage(
+                error,
+                fallback: L10n.current.svcPasswordResetFailed,
+              ),
       );
     }
   }

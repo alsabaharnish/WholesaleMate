@@ -443,7 +443,6 @@ service cloud.firestore {
         && data.amount <= 100000000
         && data.amount == math.round(data.amount * 100) / 100.0
         && data.date is timestamp
-        && data.date <= request.time
         && data.paymentMethod is string
         && data.paymentMethod.size() <= 50
         && ((data.type == 'sell' && data.paymentMethod == '')
@@ -728,6 +727,7 @@ service cloud.firestore {
           request.resource.data.ownerId
         )
         && customerIsActive(request.resource.data.customerId)
+        && request.resource.data.date <= request.time
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
@@ -735,6 +735,13 @@ service cloud.firestore {
       // move money from one store's books into another's.
       allow update: if ownsBusiness(resource.data.ownerId)
         && isValidTransaction(request.resource.data)
+        // A future date is refused only when it is being set. An entry that
+        // already carries one (saved from a phone whose clock ran ahead)
+        // must stay correctable without forcing a new date on it.
+        && (
+          request.resource.data.date == resource.data.date
+          || request.resource.data.date <= request.time
+        )
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'customerId', 'type', 'description', 'amount', 'date',
           'paymentMethod', 'updatedAt'

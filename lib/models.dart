@@ -600,7 +600,8 @@ class Customer {
   bool get isActive => active;
 
   /// Case-insensitive match used by the customer and due search fields.
-  /// [query] is expected to be trimmed and lower-cased by the caller.
+  /// [query] is expected to be trimmed, lower-cased and written with ASCII
+  /// digits by the caller (see `normalizeSearchQuery`).
   ///
   /// Covers the shop and owner name, every stored contact number, the
   /// location, the notes/description and the ID number, so one search box
@@ -674,6 +675,11 @@ class Customer {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
+  /// The profile fields the edit form changes.
+  ///
+  /// `active` is deliberately absent: the form never changes it, and the
+  /// status has its own write. Copying the value the form opened with would
+  /// silently undo a status change made on another device in the meantime.
   Map<String, dynamic> toUpdateMap() => {
         'shopName': shopName.trim(),
         'ownerName': ownerName.trim(),
@@ -683,7 +689,6 @@ class Customer {
         'bkashNumber': bkashNumber.trim(),
         'whatsappNumber': whatsappNumber.trim(),
         'notes': notes.trim(),
-        'active': active,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -951,6 +956,11 @@ class LedgerBalances {
           .positive
           .toDouble();
 
+  /// Stores in scope where [customerId] holds an account.
+  Iterable<String> storeIdsOf(String customerId) =>
+      (_accountIdsByCustomer[customerId] ?? const <String>[])
+          .map((accountId) => _storeIdByAccount[accountId]!);
+
   /// Signed balance of a customer across every store in scope.
   ///
   /// This one *does* net advances against dues, because it answers "what is our
@@ -1006,12 +1016,6 @@ class LedgerBalances {
   /// Distinct customers owing money anywhere in scope.
   int get customersWithDue =>
       _accountIdsByCustomer.keys.where((id) => dueOf(id) > 0).length;
-
-  /// Dues keyed by customer id, for widgets that take a plain map.
-  Map<String, double> get duesById => {
-        for (final customerId in _accountIdsByCustomer.keys)
-          customerId: dueOf(customerId),
-      };
 
   /// Highest due first.
   int compareByDueDescending(Customer a, Customer b) =>
@@ -1093,9 +1097,12 @@ class LedgerView {
     final scopedCustomerIds = {
       for (final account in scopedAccounts) account.customerId,
     };
+    // Keep the order the customers arrived in (newest first), not the order
+    // of their store links, which Firestore returns by document id. Lists
+    // sorted by "recently added" rely on it.
     final scopedCustomers = [
-      for (final id in scopedCustomerIds)
-        if (customersById[id] != null) customersById[id]!,
+      for (final customer in customersById.values)
+        if (scopedCustomerIds.contains(customer.id)) customer,
     ];
     final scopedTransactions = transactions
         .where((item) => accountKeys.contains(
@@ -1140,8 +1147,6 @@ class LedgerView {
   final List<StoreCustomer> accounts;
   final List<LedgerTransaction> transactions;
   final LedgerBalances balances;
-
-  bool get isCombined => stores.length != 1;
 
   double get totalSales => sumMoneyAmounts(
       transactions.where((item) => item.isSell).map((item) => item.amount));

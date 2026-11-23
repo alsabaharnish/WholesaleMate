@@ -213,6 +213,42 @@ test('updates cannot move entries to another store or change their owner', async
   }));
 });
 
+test('future dates are refused when set but never block correcting an entry', async () => {
+  const db = owner();
+  const future = Timestamp.fromDate(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
+  await assertFails(setDoc(doc(db, 'transactions/ahead'), { ...transaction(), date: future }));
+
+  // An entry saved from a phone whose clock ran ahead.
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'transactions/skewed'), {
+      ...transaction(), date: future, createdAt: date, updatedAt: date,
+    });
+  });
+  await assertSucceeds(updateDoc(doc(db, 'transactions/skewed'), {
+    description: 'Corrected', updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(db, 'transactions/skewed'), {
+    date, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(db, 'transactions/skewed'), {
+    date: future, updatedAt: serverTimestamp(),
+  }));
+});
+
+test('a profile edit leaves the customer status to its own write', async () => {
+  const db = owner();
+  await assertSucceeds(updateDoc(doc(db, 'customers/customer'), {
+    shopName: 'Renamed', updatedAt: serverTimestamp(),
+  }));
+  let saved;
+  await env.withSecurityRulesDisabled(async (context) => {
+    saved = (await getDoc(doc(context.firestore(), 'customers/customer'))).data();
+  });
+  if (saved?.active !== true || saved?.shopName !== 'Renamed') {
+    throw new Error('A partial profile update must keep the stored status.');
+  }
+});
+
 test('invalid schemas and overlong fields are rejected on updates', async () => {
   const db = owner();
   await assertFails(updateDoc(doc(db, 'customers/customer'), {

@@ -63,72 +63,15 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _forgotPassword() async {
-    final controller = TextEditingController(text: _username.text.trim());
-    final formKey = GlobalKey<FormState>();
-    final l10n = context.l10n;
+    // Usernames map to addresses nobody reads, so only a real email address
+    // is offered as the starting value.
+    final typed = _username.text.trim();
     final email = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.authResetTitle),
-        content: AutofillGroup(
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.authResetBody,
-                  style: dialogContext.texts.bodySmall?.copyWith(
-                    color: dialogContext.palette.subtle,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: controller,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.email],
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: l10n.authAccountEmail,
-                    prefixIcon: const Icon(Icons.mail_outline, size: 19),
-                  ),
-                  validator: (value) {
-                    final email = value?.trim() ?? '';
-                    if (email.isEmpty) return l10n.authEnterAccountEmail;
-                    if (!email.contains('@')) return l10n.authEnterValidEmail;
-                    return null;
-                  },
-                  onFieldSubmitted: (_) {
-                    if (formKey.currentState!.validate()) {
-                      Navigator.pop(dialogContext, controller.text.trim());
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(dialogContext, controller.text.trim());
-              }
-            },
-            child: Text(l10n.authSendResetEmail),
-          ),
-        ],
+      builder: (_) => _PasswordResetDialog(
+        initialEmail: typed.contains('@') ? typed : '',
       ),
     );
-    controller.dispose();
     if (email == null || email.isEmpty || !mounted) return;
     try {
       await widget.authService.sendPasswordReset(email);
@@ -895,6 +838,93 @@ class BrandLockup extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Asks for the account email. Owns its text field controller, so the
+/// controller is disposed only after the closing animation has finished.
+class _PasswordResetDialog extends StatefulWidget {
+  const _PasswordResetDialog({required this.initialEmail});
+
+  final String initialEmail;
+
+  @override
+  State<_PasswordResetDialog> createState() => _PasswordResetDialogState();
+}
+
+class _PasswordResetDialogState extends State<_PasswordResetDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialEmail);
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(l10n.authResetTitle),
+      content: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.authResetBody,
+                style: context.texts.bodySmall?.copyWith(
+                  color: context.palette.subtle,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _controller,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.email],
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: l10n.authAccountEmail,
+                  prefixIcon: const Icon(Icons.mail_outline, size: 19),
+                ),
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  if (email.isEmpty) return l10n.authEnterAccountEmail;
+                  if (!email.contains('@')) return l10n.authEnterValidEmail;
+                  return null;
+                },
+                onFieldSubmitted: (_) {
+                  if (_formKey.currentState!.validate()) {
+                    Navigator.pop(context, _controller.text.trim());
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              Navigator.pop(context, _controller.text.trim());
+            }
+          },
+          child: Text(l10n.authSendResetEmail),
+        ),
+      ],
     );
   }
 }

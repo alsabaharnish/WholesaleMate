@@ -371,7 +371,7 @@ void main() {
   group('formatting', () {
     test('formats whole and fractional amounts', () {
       expect(formatMoney(6000), '৳6,000');
-      expect(formatMoney(1234.5), '৳1,234.5');
+      expect(formatMoney(1234.5), '৳1,234.50');
       expect(formatMoney(0), '৳0');
     });
 

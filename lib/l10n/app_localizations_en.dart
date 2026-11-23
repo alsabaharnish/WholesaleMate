@@ -427,9 +427,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonCollected => 'Collected';
 
   @override
-  String get commonDone => 'Done';
-
-  @override
   String get commonDue => 'Due';
 
   @override
@@ -452,9 +449,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonSales => 'Sales';
-
-  @override
-  String get commonSave => 'Save';
 
   @override
   String get commonSettled => 'Settled';
@@ -495,7 +489,13 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String totalString = totalNumberFormat.format(total);
 
-    return '$shownString of $totalString accounts match this view.';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$totalString accounts match',
+      one: '1 account matches',
+    );
+    return '$shownString of $_temp0 this view.';
   }
 
   @override
@@ -587,7 +587,19 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String storesString = storesNumberFormat.format(stores);
 
-    return '$customersString active retail customers across $storesString stores';
+    String _temp0 = intl.Intl.pluralLogic(
+      customers,
+      locale: localeName,
+      other: '$customersString active retail customers',
+      one: '1 active retail customer',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      stores,
+      locale: localeName,
+      other: '$storesString stores',
+      one: '1 store',
+    );
+    return '$_temp0 across $_temp1';
   }
 
   @override
@@ -1299,6 +1311,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Which of your stores does this customer buy from? Each store keeps its own ledger, dues and history.';
 
   @override
+  String dialogTextTooLong(int max) {
+    final intl.NumberFormat maxNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String maxString = maxNumberFormat.format(max);
+
+    return 'This must be under $maxString characters.';
+  }
+
+  @override
   String get dialogTooManyDecimals => 'Use no more than 2 decimal places.';
 
   @override
@@ -1425,9 +1446,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeAddFirstCustomer => 'Add your first customer';
 
   @override
-  String get homeAddFirstStore => 'Add your first store';
-
-  @override
   String get homeAddsToBalance => 'Adds to the customer balance';
 
   @override
@@ -1488,6 +1506,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get homeChooseStoreFirst =>
       'Choose which store this belongs to first.';
+
+  @override
+  String get homeChooseStoreForEntry =>
+      'Each store keeps its own ledger. Choose the store this entry belongs to.';
 
   @override
   String get homeChooseWhatToRecord => 'Choose what you want to record.';
@@ -1863,11 +1885,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeMarkInactiveMessage =>
-      'They will be removed from dashboard totals and activity. You can reactivate them anytime from Customers.';
+      'They will be removed from dashboard totals and activity in every store. You can reactivate them anytime from Customers.';
 
   @override
   String homeMarkInactiveMessageWithBalance(String balances) {
-    return 'They will be removed from dashboard totals and activity. Their $balances and full history will be kept. You can reactivate them anytime from Customers.';
+    return 'They will be removed from dashboard totals and activity in every store. Their $balances and full history will be kept. You can reactivate them anytime from Customers.';
   }
 
   @override
@@ -2927,7 +2949,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get svcVerificationEmailNotSent =>
-      'Your account was created, but the verification email could not be sent. Return to sign in and choose Resend verification email.';
+      'Your account was created, but the verification email could not be sent. Choose Resend verification email to try again.';
 
   @override
   String get svcWholesalerExists =>

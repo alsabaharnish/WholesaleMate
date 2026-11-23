@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wholesalemate/app_lock.dart';
@@ -27,6 +29,26 @@ class _MemoryStore implements AppLockStore {
 
   @override
   Future<void> writeEnabled(bool value) async => enabled = value;
+}
+
+class _PendingAuthenticator implements DeviceAuthenticator {
+  _PendingAuthenticator(this.answer);
+  final Completer<bool> answer;
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<bool> authenticate(String reason) => answer.future;
+}
+
+class _FailingStore implements AppLockStore {
+  @override
+  Future<bool> readEnabled() async => false;
+
+  @override
+  Future<void> writeEnabled(bool value) async =>
+      throw StateError('storage unavailable');
 }
 
 void main() {
@@ -173,5 +195,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(lock.enabled, isTrue);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
+
+  test('a session rebuilt for the same user starts locked again', () async {
+    final lock = controller(stored: true);
+    await lock.load();
+    lock.startSession(fresh: true);
+    expect(lock.showLock, isFalse);
+
+    lock.endSession();
+    lock.startSession(fresh: false);
+    expect(lock.showLock, isTrue);
+  });
+
+  test('time away during an unanswered prompt still relocks', () async {
+    // The owner opens the prompt to turn the lock off, then leaves the phone.
+    final completer = Completer<bool>();
+    final pending = AppLockController(
+      authenticator: _PendingAuthenticator(completer),
+      store: _MemoryStore(true),
+      clock: () => now,
+    );
+    await pending.load();
+    pending.startSession(fresh: true);
+    final change = pending.setEnabled(false);
+    pending.didChangeAppLifecycleState(AppLifecycleState.paused);
+    now = now.add(const Duration(minutes: 10));
+    pending.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    completer.complete(false);
+
+    expect(await change, AppLockChange.cancelled);
+    expect(pending.showLock, isTrue);
+  });
+
+  test('a setting that cannot be saved is reported as unchanged', () async {
+    final lock = AppLockController(
+      authenticator: auth,
+      store: _FailingStore(),
+      clock: () => now,
+    );
+    await lock.load();
+    expect(await lock.setEnabled(true), AppLockChange.cancelled);
+    expect(lock.enabled, isFalse);
+    expect(lock.authenticating, isFalse);
   });
 }

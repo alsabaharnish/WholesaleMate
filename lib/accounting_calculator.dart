@@ -62,6 +62,14 @@ class AccountingCalculator {
   CalculatorOperation? _pendingOperation;
   bool _awaitingOperand = false;
   bool _completed = false;
+
+  /// The expression behind a completed result, shown above it.
+  String? _completedExpression;
+
+  /// The entry holds a computed value (after `%`, or `±` on a result) rather
+  /// than typed digits, so the next digit starts a new number instead of
+  /// being appended to it.
+  bool _entryIsResult = false;
   _CalculatorError? _error;
 
   double get value => double.tryParse(_entry) ?? 0;
@@ -92,9 +100,8 @@ class AccountingCalculator {
     if (operation != null && accumulator != null) {
       return '${formatNumber(accumulator)} ${operation.symbol}';
     }
-    if (_completed && _history.isNotEmpty) {
-      return '${_history.first.expression} =';
-    }
+    final completed = _completedExpression;
+    if (_completed && completed != null) return '$completed =';
     return L10n.current.calcCurrentAmount;
   }
 
@@ -127,6 +134,7 @@ class AccountingCalculator {
       _completed = false;
       _accumulator = null;
       _pendingOperation = null;
+      _entryIsResult = true;
     }
     if (_awaitingOperand) {
       _entry = '-0';
@@ -151,16 +159,23 @@ class AccountingCalculator {
     final current = value;
     final operation = _pendingOperation;
     final accumulator = _accumulator;
-    final percentage = accumulator != null &&
-            (operation == CalculatorOperation.add ||
-                operation == CalculatorOperation.subtract)
-        ? accumulator * current / 100
-        : current / 100;
+    final ofAccumulator = accumulator != null &&
+        (operation == CalculatorOperation.add ||
+            operation == CalculatorOperation.subtract);
+    final percentage =
+        ofAccumulator ? accumulator * current / 100 : current / 100;
     if (!percentage.isFinite) {
       _setError(_CalculatorError.tooLarge);
       return;
     }
-    _entry = _rawResult(_normalise(percentage));
+    // Dividing by 100 adds exactly two decimal places to the operands'.
+    final places = ofAccumulator
+        ? _sumPlaces(_decimalPlaces(accumulator), _decimalPlaces(current))
+        : _decimalPlaces(current);
+    _entry = _rawResult(
+      _roundTo(percentage, places == null ? null : places + 2),
+    );
+    _entryIsResult = true;
   }
 
   void chooseOperation(CalculatorOperation operation) {
@@ -189,6 +204,7 @@ class AccountingCalculator {
     _pendingOperation = operation;
     _awaitingOperand = true;
     _completed = false;
+    _entryIsResult = false;
   }
 
   void calculate() {
@@ -202,12 +218,13 @@ class AccountingCalculator {
     final result = _apply(left, operation, right);
     if (result == null) return;
 
-    _record(left, operation, right, result);
+    _completedExpression = _record(left, operation, right, result);
     _entry = _rawResult(result);
     _accumulator = null;
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = true;
+    _entryIsResult = false;
   }
 
   void backspace() {
@@ -221,6 +238,8 @@ class AccountingCalculator {
       _accumulator = null;
       _pendingOperation = null;
     }
+    // Editing a computed value makes it the user's own entry again.
+    _entryIsResult = false;
 
     // Scientific notation is a formatted result, not editable input. Cutting
     // an exponent digit could turn 1e-14 into 1e-1. Start a fresh entry instead.
@@ -243,6 +262,8 @@ class AccountingCalculator {
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = false;
+    _completedExpression = null;
+    _entryIsResult = false;
     _error = null;
   }
 
@@ -252,6 +273,8 @@ class AccountingCalculator {
     clear();
     _entry = _rawResult(entry.result);
     _completed = true;
+    // Show the chosen calculation, not whichever one happens to be newest.
+    _completedExpression = entry.expression;
   }
 
   double? _apply(
@@ -274,24 +297,60 @@ class AccountingCalculator {
       _setError(_CalculatorError.tooLarge);
       return null;
     }
-    return _normalise(raw);
+    // Binary floating point turns 1050.3 − 1000.1 into 50.19999999999993.
+    // A sum or difference has no more decimal places than its operands, and a
+    // product no more than both together, so rounding to that count gives the
+    // exact decimal answer. A quotient has no such bound.
+    final leftPlaces = _decimalPlaces(left);
+    final rightPlaces = _decimalPlaces(right);
+    final places = switch (operation) {
+      CalculatorOperation.add ||
+      CalculatorOperation.subtract =>
+        leftPlaces == null || rightPlaces == null
+            ? null
+            : (leftPlaces > rightPlaces ? leftPlaces : rightPlaces),
+      CalculatorOperation.multiply => _sumPlaces(leftPlaces, rightPlaces),
+      CalculatorOperation.divide => null,
+    };
+    return _roundTo(raw, places);
   }
 
-  void _record(
+  /// Decimal places in [value]'s shortest exact representation, or null for
+  /// values only written in scientific notation.
+  static int? _decimalPlaces(double value) {
+    final text = value.abs().toString();
+    if (text.contains('e')) return null;
+    final point = text.indexOf('.');
+    if (point < 0) return 0;
+    final fraction = text.substring(point + 1);
+    return fraction == '0' ? 0 : fraction.length;
+  }
+
+  static int? _sumPlaces(int? a, int? b) =>
+      a == null || b == null ? null : a + b;
+
+  /// Rounds [value] to [places] decimals when that is meaningful, and falls
+  /// back to [_normalise] otherwise.
+  static double _roundTo(double value, int? places) {
+    if (places == null || places > 15) return _normalise(value);
+    final rounded = double.parse(value.toStringAsFixed(places));
+    return rounded == 0 ? 0 : rounded;
+  }
+
+  String _record(
     double left,
     CalculatorOperation operation,
     double right,
     double result,
   ) {
+    final expression =
+        '${formatNumber(left)} ${operation.symbol} ${formatNumber(right)}';
     _history.insert(
       0,
-      CalculatorHistoryEntry(
-        expression:
-            '${formatNumber(left)} ${operation.symbol} ${formatNumber(right)}',
-        result: result,
-      ),
+      CalculatorHistoryEntry(expression: expression, result: result),
     );
     if (_history.length > historyLimit) _history.removeLast();
+    return expression;
   }
 
   void _prepareForInput() {
@@ -302,9 +361,12 @@ class AccountingCalculator {
       _pendingOperation = null;
       _completed = false;
     }
-    if (_awaitingOperand || _entry.toLowerCase().contains('e')) {
+    if (_awaitingOperand ||
+        _entryIsResult ||
+        _entry.toLowerCase().contains('e')) {
       _entry = '0';
       _awaitingOperand = false;
+      _entryIsResult = false;
     }
   }
 
@@ -314,6 +376,8 @@ class AccountingCalculator {
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = false;
+    _completedExpression = null;
+    _entryIsResult = false;
     _error = error;
   }
 

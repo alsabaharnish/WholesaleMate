@@ -293,17 +293,40 @@ Widget? _hiddenCounter(
 }) =>
     null;
 
-/// How a stored payment method is shown. The stored value (for example
-/// 'Cash') never changes; only its label is translated. Brand names and
-/// methods saved by older versions are shown as they were saved.
-String _paymentMethodLabel(AppLocalizations l10n, String method) =>
-    switch (method) {
-      'Cash' => l10n.dialogPaymentMethodCash,
-      'Bank transfer' => l10n.dialogPaymentMethodBankTransfer,
-      'Cheque' => l10n.dialogPaymentMethodCheque,
-      'Other' => l10n.dialogPaymentMethodOther,
-      _ => method,
+/// Length as the Firestore rules count it.
+///
+/// The rules' `size()` counts Unicode code points, while a field's
+/// `maxLength` counts what a reader sees as one letter: the Bangla conjunct
+/// "ক্ষ" is one letter but three code points. Text that fits the field can
+/// therefore still be too long for the server, so every field with a rule
+/// limit also validates with this. Values are trimmed before they are saved.
+int ruleLength(String? value) => (value ?? '').trim().runes.length;
+
+/// Null when [value] fits a rule limit of [max]; otherwise the error to show.
+String? _ruleTooLong(BuildContext context, String? value, int max) =>
+    ruleLength(value) > max ? context.l10n.dialogTextTooLong(max) : null;
+
+/// A character counter for long free-text fields that counts like the rules,
+/// so it agrees with the validator rather than with the letter count.
+InputCounterWidgetBuilder _ruleCounter(TextEditingController controller) => (
+      BuildContext context, {
+      required int currentLength,
+      required int? maxLength,
+      required bool isFocused,
+    }) {
+      final used = ruleLength(controller.text);
+      final over = maxLength != null && used > maxLength;
+      return Text(
+        '${formatCount(used)}/${formatCount(maxLength ?? 0)}',
+        style: context.texts.bodySmall?.copyWith(
+          color: over ? context.colors.error : context.palette.subtle,
+        ),
+      );
     };
+
+/// At most two decimal places. ".5" and "5." are accepted, as the amount
+/// parser accepts them; only a third decimal digit is refused.
+final _twoDecimals = RegExp(r'^\d*(\.\d{0,2})?$');
 
 /// Lays fields out in one or two columns depending on the available width.
 class _FieldGrid extends StatelessWidget {
@@ -380,9 +403,9 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
   }
 
   String? _required(String? value, String label, {int max = 160, int min = 1}) {
-    final text = value?.trim() ?? '';
-    if (text.length < min) return context.l10n.dialogFieldRequired(label);
-    if (text.length > max) return context.l10n.dialogFieldTooLong(label, max);
+    final length = ruleLength(value);
+    if (length < min) return context.l10n.dialogFieldRequired(label);
+    if (length > max) return context.l10n.dialogFieldTooLong(label, max);
     return null;
   }
 
@@ -503,13 +526,18 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
+                      maxLength: 32,
+                      buildCounter: _hiddenCounter,
+                      // Same handling as a customer's number: Bangla digits
+                      // are stored as 0–9 and letters cannot be typed.
+                      inputFormatters: [DigitInputFormatter.phone],
                       decoration: InputDecoration(
                         labelText: '${l10n.dialogStoreMobileNumber} *',
                         prefixIcon: const Icon(Icons.call_outlined, size: 19),
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
-                        if (text.length < 7) {
+                        if (text.replaceAll(RegExp(r'\D'), '').length < 7) {
                           return l10n.dialogInvalidMobileNumber;
                         }
                         if (text.length > 32) return l10n.dialogNumberTooLong;
@@ -523,12 +551,14 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                   controller: _notes,
                   maxLines: 3,
                   maxLength: 2000,
+                  buildCounter: _ruleCounter(_notes),
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     labelText: l10n.dialogStoreRequestNotes,
                     alignLabelWithHint: true,
                   ),
+                  validator: (value) => _ruleTooLong(context, value, 2000),
                 ),
               ],
             ),
@@ -581,6 +611,7 @@ class CustomerFormDialog extends StatefulWidget {
   final Map<String, StoreCustomer> accounts;
 
   /// Stores pre-ticked when adding a customer, normally the one in view.
+  /// Ignored when editing, where the customer's own accounts decide.
   final Set<String> initialStoreIds;
 
   @override
@@ -633,9 +664,14 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       // When editing, the customer belongs to a store if it has an active
       // account there. A deactivated account is an intentional removal, so it
       // starts unticked and its opening balance is kept in case it returns.
+      // The store in view is only a suggestion for a new customer: ticking it
+      // while editing would quietly open an account the wholesaler never
+      // asked for.
       final belongs = account != null
           ? account.isActive
-          : store.acceptsWrites && widget.initialStoreIds.contains(store.id);
+          : !_editing &&
+              store.acceptsWrites &&
+              widget.initialStoreIds.contains(store.id);
       if (belongs) _selectedStoreIds.add(store.id);
     }
     // With a single store the picker is hidden, so there is no way to tick it
@@ -682,10 +718,15 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
     super.dispose();
   }
 
-  String? _required(String? value, String label) =>
-      value == null || value.trim().isEmpty
-          ? context.l10n.dialogFieldRequired(label)
-          : null;
+  String? _required(String? value, String label, {int max = 160}) {
+    if (value == null || value.trim().isEmpty) {
+      return context.l10n.dialogFieldRequired(label);
+    }
+    if (ruleLength(value) > max) {
+      return context.l10n.dialogFieldTooLong(label, max);
+    }
+    return null;
+  }
 
   double _openingFor(String storeId) =>
       double.tryParse(_openingByStore[storeId]?.text.trim() ?? '') ?? 0;
@@ -758,12 +799,15 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       ),
       enabled: store.acceptsWrites,
       validator: (value) {
+        // A suspended store's balance cannot be edited or saved here, so a
+        // legacy value must not block the rest of the form.
+        if (!store.acceptsWrites) return null;
         if (value == null || value.trim().isEmpty) return null;
         final text = value.trim();
         final amount = double.tryParse(text);
         if (amount == null || amount < 0) return l10n.dialogInvalidAmount;
         if (amount > 100000000) return l10n.dialogAmountTooLarge;
-        if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)) {
+        if (!_twoDecimals.hasMatch(text)) {
           return l10n.dialogTooManyDecimals;
         }
         return null;
@@ -921,7 +965,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                               const Icon(Icons.person_outline, size: 19),
                         ),
                         validator: (value) =>
-                            _required(value, l10n.dialogOwnerName),
+                            _required(value, l10n.dialogOwnerName, max: 120),
                       ),
                       TextFormField(
                         maxLength: 300,
@@ -935,8 +979,11 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                           prefixIcon:
                               const Icon(Icons.place_outlined, size: 19),
                         ),
-                        validator: (value) =>
-                            _required(value, l10n.dialogBusinessLocation),
+                        validator: (value) => _required(
+                          value,
+                          l10n.dialogBusinessLocation,
+                          max: 300,
+                        ),
                       ),
                       TextFormField(
                         maxLength: 32,
@@ -1020,6 +1067,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                           prefixIcon:
                               const Icon(Icons.badge_outlined, size: 19),
                         ),
+                        validator: (value) => _ruleTooLong(context, value, 80),
                       ),
                     ],
                   ),
@@ -1030,6 +1078,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                   const SizedBox(height: 14),
                   TextFormField(
                     maxLength: 2000,
+                    buildCounter: _ruleCounter(_notes),
                     controller: _notes,
                     maxLines: 3,
                     textCapitalization: TextCapitalization.sentences,
@@ -1038,6 +1087,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                       labelText: l10n.dialogNotesOptional,
                       alignLabelWithHint: true,
                     ),
+                    validator: (value) => _ruleTooLong(context, value, 2000),
                   ),
                 ],
               ),
@@ -1182,6 +1232,10 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   final _formKey = GlobalKey<FormState>();
   final _description = TextEditingController();
   final _amount = TextEditingController();
+
+  /// The customer picker's text. Typing into it filters the list without
+  /// changing [_customerId], so the two are compared before saving.
+  final _customerText = TextEditingController();
   late TransactionType _type;
   String? _customerId;
   late DateTime _date;
@@ -1250,6 +1304,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   void dispose() {
     _description.dispose();
     _amount.dispose();
+    _customerText.dispose();
     super.dispose();
   }
 
@@ -1285,10 +1340,30 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     if (picked != null && mounted) setState(() => _date = picked);
   }
 
+  /// Whether the picker still shows the selected customer. A name typed over
+  /// it but never picked from the list must not save the entry against the
+  /// customer that was selected before.
+  bool get _pickerShowsSelection {
+    final id = _customerId;
+    if (id == null) return false;
+    for (final customer in widget.customers) {
+      if (customer.id == id) {
+        return _customerText.text ==
+            _CustomerPicker.labelFor(context.l10n, customer);
+      }
+    }
+    return false;
+  }
+
   void _submit() {
     final validForm = _formKey.currentState!.validate();
-    final hasCustomer = _customerId != null;
-    if (!hasCustomer) setState(() => _customerMissing = true);
+    final hasCustomer = _pickerShowsSelection;
+    if (!hasCustomer) {
+      setState(() {
+        _customerId = null;
+        _customerMissing = true;
+      });
+    }
     if (!validForm || !hasCustomer) return;
 
     Navigator.pop(
@@ -1393,6 +1468,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                 ),
                 const SizedBox(height: 18),
                 _CustomerPicker(
+                  controller: _customerText,
                   customers: widget.customers,
                   selectedId: _customerId,
                   hasError: _customerMissing && _customerId == null,
@@ -1497,7 +1573,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                     if (amount > 100000000) {
                       return l10n.dialogAmountTooLarge;
                     }
-                    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value!.trim())) {
+                    if (!_twoDecimals.hasMatch(value!.trim())) {
                       return l10n.dialogTooManyDecimals;
                     }
                     return null;
@@ -1545,6 +1621,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                 TextFormField(
                   controller: _description,
                   maxLength: 200,
+                  buildCounter: _ruleCounter(_description),
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
@@ -1558,7 +1635,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
                       ? l10n.dialogFieldRequired(l10n.dialogDescription)
-                      : null,
+                      : _ruleTooLong(context, value, 200),
                 ),
                 if (!isSell) ...[
                   const SizedBox(height: 16),
@@ -1582,7 +1659,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                         DropdownMenuItem(
                           value: method,
                           child: Text(
-                            _paymentMethodLabel(l10n, method),
+                            paymentMethodLabel(l10n, method),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1666,16 +1743,24 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
 /// only a handful of customers.
 class _CustomerPicker extends StatelessWidget {
   const _CustomerPicker({
+    required this.controller,
     required this.customers,
     required this.selectedId,
     required this.hasError,
     required this.onSelected,
   });
 
+  final TextEditingController controller;
   final List<Customer> customers;
   final String? selectedId;
   final bool hasError;
   final ValueChanged<String> onSelected;
+
+  /// The text shown for [customer], in the list and in the field.
+  static String labelFor(AppLocalizations l10n, Customer customer) =>
+      customer.isActive
+          ? customer.shopName
+          : l10n.dialogInactiveCustomer(customer.shopName);
 
   @override
   Widget build(BuildContext context) {
@@ -1686,6 +1771,7 @@ class _CustomerPicker extends StatelessWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) => DropdownMenu<String>(
+            controller: controller,
             width: constraints.maxWidth,
             initialSelection: selectedId,
             enableFilter: customers.length > 6,
@@ -1702,9 +1788,7 @@ class _CustomerPicker extends StatelessWidget {
               for (final customer in customers)
                 DropdownMenuEntry(
                   value: customer.id,
-                  label: customer.isActive
-                      ? customer.shopName
-                      : l10n.dialogInactiveCustomer(customer.shopName),
+                  label: labelFor(l10n, customer),
                   leadingIcon: Icon(
                     Icons.circle,
                     size: 9,
@@ -1723,18 +1807,45 @@ class _CustomerPicker extends StatelessWidget {
 ///
 /// A running balance only means anything inside one store's books, so rather
 /// than blending them the wholesaler picks a store and sees that store's real
-/// figures. Each option shows what is outstanding there.
+/// figures. Each option shows the customer's signed balance there: a due, an
+/// advance, or settled.
 Future<String?> pickStoreForLedger(
   BuildContext context, {
   required String customerName,
-  required List<({Store store, double due})> options,
+  required List<({Store store, double? balance})> options,
+}) =>
+    pickStore(
+      context,
+      title: customerName,
+      message: context.l10n.dialogPickStoreMessage(options.length),
+      options: options,
+    );
+
+/// A bottom sheet listing [options], returning the chosen store's id.
+///
+/// A null balance shows the store without a figure. The list scrolls, so
+/// any number of stores stays reachable on a short phone screen.
+Future<String?> pickStore(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required List<({Store store, double? balance})> options,
 }) {
   return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (sheetContext) {
       final palette = sheetContext.palette;
       final l10n = sheetContext.l10n;
+      String? describe(Store store, double? balance) {
+        if (!store.isActive) return l10n.dialogStoreSuspendedReadOnly;
+        if (balance == null) return null;
+        if (balance > 0) return l10n.dialogDueAmount(formatMoney(balance));
+        if (balance < 0) return l10n.dialogAdvanceAmount(formatMoney(-balance));
+        return l10n.commonSettled;
+      }
+
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1742,38 +1853,45 @@ Future<String?> pickStoreForLedger(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(customerName, style: sheetContext.texts.titleLarge),
+              Text(title, style: sheetContext.texts.titleLarge),
               const SizedBox(height: 6),
               Text(
-                l10n.dialogPickStoreMessage(options.length),
+                message,
                 style: sheetContext.texts.bodySmall?.copyWith(
                   color: palette.subtle,
                 ),
               ),
               const SizedBox(height: 14),
-              for (final option in options)
-                ListTile(
-                  leading: Icon(
-                    option.store.isActive
-                        ? Icons.storefront_outlined
-                        : Icons.pause_circle_outline,
-                    color:
-                        option.store.isActive ? palette.brand : palette.warning,
-                  ),
-                  title: Text(
-                    option.store.storeName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    option.store.isActive
-                        ? (option.due > 0
-                            ? l10n.dialogDueAmount(formatMoney(option.due))
-                            : l10n.commonSettled)
-                        : l10n.dialogStoreSuspendedReadOnly,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(sheetContext, option.store.id),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final option in options)
+                      ListTile(
+                        leading: Icon(
+                          option.store.isActive
+                              ? Icons.storefront_outlined
+                              : Icons.pause_circle_outline,
+                          color: option.store.isActive
+                              ? palette.brand
+                              : palette.warning,
+                        ),
+                        title: Text(
+                          option.store.storeName,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: switch (
+                            describe(option.store, option.balance)) {
+                          final text? => Text(text),
+                          null => null,
+                        },
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () =>
+                            Navigator.pop(sheetContext, option.store.id),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
@@ -1825,15 +1943,12 @@ class LedgerDialog extends StatelessWidget {
     final palette = context.palette;
     final items = [...transactions]..sort(LedgerTransaction.byNewest);
 
-    var sales = 0.0;
-    var payments = 0.0;
-    for (final item in items) {
-      if (item.isSell) {
-        sales += item.amount;
-      } else {
-        payments += item.amount;
-      }
-    }
+    final sales = sumMoneyAmounts(
+      items.where((item) => item.isSell).map((item) => item.amount),
+    );
+    final payments = sumMoneyAmounts(
+      items.where((item) => !item.isSell).map((item) => item.amount),
+    );
 
     // Running balance is computed oldest-first, then displayed newest-first.
     final running = <String, double>{};
@@ -2166,7 +2281,7 @@ class LedgerDialog extends StatelessWidget {
                           style: context.texts.titleMedium,
                         ),
                         Text(
-                          '(${items.length})',
+                          '(${formatCount(items.length)})',
                           style: context.texts.bodySmall
                               ?.copyWith(color: palette.subtle),
                         ),
@@ -2234,9 +2349,12 @@ class _LedgerRow extends StatelessWidget {
     final color = item.isSell ? palette.sell : palette.payment;
     final signedAmount =
         '${item.isSell ? '+' : '−'}${formatMoney(item.amount)}';
+    // Worded like the statement, so a cleared balance reads "Settled".
     final balanceLabel = runningBalance < 0
         ? l10n.dialogAdvanceAmount(formatMoney(-runningBalance))
-        : l10n.dialogDueAmount(formatMoney(runningBalance));
+        : runningBalance > 0
+            ? l10n.dialogDueAmount(formatMoney(runningBalance))
+            : l10n.commonSettled;
 
     final icon = Container(
       width: 40,
@@ -2265,7 +2383,7 @@ class _LedgerRow extends StatelessWidget {
           [
             formatDate(item.date),
             if (item.paymentMethod.isNotEmpty)
-              _paymentMethodLabel(l10n, item.paymentMethod),
+              paymentMethodLabel(l10n, item.paymentMethod),
           ].join(' • '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

@@ -293,4 +293,77 @@ void main() {
     expect(find.text('2 + 3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('AccountingCalculator decimal results', () {
+    test('sums and differences of money come out exact', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '1050.3');
+      calculator.chooseOperation(CalculatorOperation.subtract);
+      _enter(calculator, '1000.1');
+      calculator.calculate();
+      expect(calculator.value, 50.2);
+      expect(calculator.rawEntry, '50.2');
+
+      calculator.clear();
+      _enter(calculator, '5000.75');
+      calculator.chooseOperation(CalculatorOperation.subtract);
+      _enter(calculator, '4999.9');
+      calculator.calculate();
+      expect(calculator.value, 0.85);
+    });
+
+    test('products and percentages come out exact', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '0.1');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      _enter(calculator, '3');
+      calculator.calculate();
+      expect(calculator.value, 0.3);
+
+      calculator.clear();
+      _enter(calculator, '1050.3');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '7');
+      calculator.applyPercent();
+      expect(calculator.value, 73.521);
+    });
+
+    test('a digit after % or ± on a result starts a new number', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '200');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '10');
+      calculator.applyPercent();
+      expect(calculator.value, 20);
+      calculator.inputDigit('5');
+      expect(calculator.value, 5);
+
+      calculator.clear();
+      _enter(calculator, '12');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '3');
+      calculator.calculate();
+      calculator.toggleSign();
+      expect(calculator.value, -15);
+      calculator.inputDigit('4');
+      expect(calculator.value, 4);
+    });
+
+    test('a chosen history row shows its own calculation', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '2');
+      calculator.chooseOperation(CalculatorOperation.add);
+      _enter(calculator, '3');
+      calculator.calculate();
+      _enter(calculator, '10');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      _enter(calculator, '4');
+      calculator.calculate();
+
+      final older = calculator.history.last;
+      calculator.useHistoryResult(older);
+      expect(calculator.value, 5);
+      expect(calculator.expressionText, '${older.expression} =');
+    });
+  });
 }

@@ -19,16 +19,12 @@ import 'theme.dart';
 import 'widgets.dart';
 
 enum AppSection {
-  dashboard('Dashboard', Icons.dashboard_outlined, Icons.dashboard),
-  customers('Customers', Icons.people_outline, Icons.people),
-  transactions('Entries', Icons.receipt_long_outlined, Icons.receipt_long),
-  dues(
-    'Dues',
-    Icons.account_balance_wallet_outlined,
-    Icons.account_balance_wallet,
-  ),
-  reports('Reports', Icons.insights_outlined, Icons.insights),
-  calculator('Calculator', Icons.calculate_outlined, Icons.calculate);
+  dashboard(Icons.dashboard_outlined, Icons.dashboard),
+  customers(Icons.people_outline, Icons.people),
+  transactions(Icons.receipt_long_outlined, Icons.receipt_long),
+  dues(Icons.account_balance_wallet_outlined, Icons.account_balance_wallet),
+  reports(Icons.insights_outlined, Icons.insights),
+  calculator(Icons.calculate_outlined, Icons.calculate);
 
   /// Sections in the phone bottom bar. The calculator opens as its own
   /// screen there, keeping the bar to the five destinations it can fit.
@@ -37,11 +33,8 @@ enum AppSection {
       if (section != AppSection.calculator) section,
   ];
 
-  const AppSection(this.label, this.icon, this.selectedIcon);
+  const AppSection(this.icon, this.selectedIcon);
 
-  /// English name, independent of the app language. Use [localizedLabel] for
-  /// anything shown on screen.
-  final String label;
   final IconData icon;
   final IconData selectedIcon;
 
@@ -137,9 +130,21 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Store> get _activeStores =>
       (_stores ?? const <Store>[]).where((store) => store.isActive).toList();
 
-  /// The store currently selected in the switcher, or null in combined view.
+  /// The store the workspace is scoped to: the one chosen in the switcher,
+  /// or — for a wholesaler with a single store — that store, even while it is
+  /// suspended. A suspended store stays readable, and the combined view only
+  /// spans active stores, so without this a lone suspended store would hide
+  /// every due it is owed. Null means the combined view.
+  String? get _scopeStoreId {
+    final chosen = _activeStoreId;
+    if (chosen != null) return chosen;
+    final stores = _stores ?? const <Store>[];
+    return stores.length == 1 ? stores.single.id : null;
+  }
+
+  /// The store in view, or null in combined view.
   Store? get _selectedStore {
-    final id = _activeStoreId;
+    final id = _scopeStoreId;
     if (id == null) return null;
     for (final store in _stores ?? const <Store>[]) {
       if (store.id == id) return store;
@@ -193,7 +198,8 @@ class _HomeScreenState extends State<HomeScreen> {
       (business) {
         if (mounted) setState(() => _business = business);
       },
-      onError: (_) {},
+      onError: (Object error) =>
+          debugPrint('Business profile stream failed: $error'),
     );
 
     _storeSubscription?.cancel();
@@ -208,8 +214,9 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() {
           _stores = stores;
           _storeError = null;
-          // A store that was suspended or removed from under the current
-          // selection must not leave the workspace pointing at nothing.
+          // A store removed from under the current selection must not leave
+          // the workspace pointing at nothing. A suspended one stays selected:
+          // it is still readable.
           if (_activeStoreId != null &&
               !stores.any((store) => store.id == _activeStoreId)) {
             _activeStoreId = null;
@@ -241,7 +248,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (mounted) setState(() => _storeRequests = requests);
       },
       // Losing this only hides the request banner, never the ledger.
-      onError: (_) {},
+      onError: (Object error) =>
+          debugPrint('Store request stream failed: $error'),
     );
 
     _lateWriteErrorSubscription?.cancel();
@@ -322,9 +330,24 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  /// A wide layout shows the calculator as a section; a phone opens it as a
+  /// screen of its own and has no bottom-bar slot for it. When the window
+  /// narrows while it is showing, hand over to that screen, so the bar never
+  /// highlights a section other than the one on screen.
+  void _showCalculatorAsScreen() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _section != AppSection.calculator) return;
+      setState(() => _section = AppSection.dashboard);
+      _openCalculator();
+    });
+  }
+
   void _syncSectionPage() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_sectionController.hasClients) return;
+      // A section change from [_goTo] is still animating towards its page;
+      // jumping now would cut that animation short.
+      if (_sectionController.position.isScrollingNotifier.value) return;
       final page = _sectionController.page?.round();
       if (page != _section.index) {
         _sectionController.jumpToPage(_section.index);
@@ -339,36 +362,27 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
-  /// Works out which store a new entry for [customer] should land in.
+  /// The store a new entry should land in.
   ///
-  /// In the combined view the switcher cannot answer this, but the customer
-  /// usually can: if they hold one writable account in scope, that is the
-  /// store. With several, the wholesaler picks one — which beats refusing the
-  /// action and telling them to go and change the switcher first.
-  ///
-  /// Returns null when the customer has no usable account, leaving the caller
-  /// to fall back to the switcher's own target.
-  Future<Store?> _storeForCustomer(LedgerView view, Customer customer) async {
-    final options = <({Store store, double due})>[];
-    for (final account in view.accountsFor(customer.id)) {
-      if (!account.isActive) continue;
-      final store = _storeById(account.storeId);
-      if (store == null || !store.acceptsWrites) continue;
-      options.add((
-        store: store,
-        due: view.balances.dueOfAccount(store.id, customer.id),
-      ));
+  /// The combined view spans several stores, and an entry belongs to exactly
+  /// one of them, so the wholesaler is asked which — rather than refused and
+  /// sent to change the switcher first. Returns null when there is no usable
+  /// store or the choice was dismissed; any problem has already been shown.
+  Future<Store?> _chooseWriteTarget() async {
+    final active = _activeStores;
+    if (_selectedStore == null && active.length > 1) {
+      final l10n = context.l10n;
+      final storeId = await pickStore(
+        context,
+        title: l10n.homeNewLedgerEntry,
+        message: l10n.homeChooseStoreForEntry,
+        options: [for (final store in active) (store: store, balance: null)],
+      );
+      if (storeId == null || !mounted) return null;
+      final store = _storeById(storeId);
+      return store != null && store.acceptsWrites ? store : null;
     }
-    if (options.isEmpty) return null;
-    if (options.length == 1) return options.first.store;
-
-    final storeId = await pickStoreForLedger(
-      context,
-      customerName: customer.shopName,
-      options: options,
-    );
-    if (storeId == null || !mounted) return null;
-    return _storeById(storeId);
+    return _requireWriteTarget();
   }
 
   /// Records a payment against a store account that actually holds a due.
@@ -377,7 +391,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// it to another store where they happen to be active would leave the due
   /// untouched and invent an advance there instead.
   Future<void> _collectDue(LedgerView view, Customer customer) async {
-    final owing = <({Store store, double due})>[];
+    final owing = <({Store store, double? balance})>[];
     final paused = <String>[];
     for (final account in view.accountsFor(customer.id)) {
       final due = view.balances.dueOfAccount(account.storeId, customer.id);
@@ -385,7 +399,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final store = _storeById(account.storeId);
       if (store == null) continue;
       if (account.isActive && store.acceptsWrites) {
-        owing.add((store: store, due: due));
+        owing.add((store: store, balance: due));
       } else {
         paused.add(store.storeName);
       }
@@ -399,7 +413,10 @@ class _HomeScreenState extends State<HomeScreen> {
             : l10n.homeDuePausedAtStores(customer.shopName, paused.join(', ')),
         tone: MessageTone.danger,
         actionLabel: l10n.homeLedgerAction,
-        onAction: () => _openLedger(customer, view),
+        // Messages outlive this screen; the action must not.
+        onAction: () {
+          if (mounted) _openLedger(customer, view);
+        },
       );
       return;
     }
@@ -755,7 +772,9 @@ class _HomeScreenState extends State<HomeScreen> {
         tone: MessageTone.success,
         duration: const Duration(seconds: 2),
         actionLabel: l10n.homeUndo,
-        onAction: () => _restoreCustomerStatus(customer, !active),
+        onAction: () {
+          if (mounted) _restoreCustomerStatus(customer, !active);
+        },
       );
     } catch (error) {
       if (!mounted) return;
@@ -874,19 +893,8 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         store = inStore;
       } else {
-        // Collecting from the combined dues list names a customer but no
-        // store. Ask the customer's own accounts before falling back to the
-        // switcher, which cannot answer it in a combined view.
-        final byCustomer = customer == null || _writeTargetStore != null
-            ? null
-            : await _storeForCustomer(view, customer);
-        if (!mounted) return;
-        if (byCustomer != null) {
-          store = byCustomer;
-        } else {
-          store = _requireWriteTarget();
-          if (store == null) return;
-        }
+        store = await _chooseWriteTarget();
+        if (store == null || !mounted) return;
       }
     } else {
       store = _storeById(existing.storeId);
@@ -908,7 +916,9 @@ class _HomeScreenState extends State<HomeScreen> {
         context.l10n.homeReactivateBeforeEntry(customer.shopName),
         tone: MessageTone.danger,
         actionLabel: context.l10n.homeSectionCustomers,
-        onAction: () => _goTo(AppSection.customers),
+        onAction: () {
+          if (mounted) _goTo(AppSection.customers);
+        },
       );
       return;
     }
@@ -930,9 +940,10 @@ class _HomeScreenState extends State<HomeScreen> {
         actionLabel: customers.isEmpty
             ? context.l10n.homeAdd
             : context.l10n.homeSectionCustomers,
-        onAction: customers.isEmpty
-            ? _saveCustomer
-            : () => _goTo(AppSection.customers),
+        onAction: () {
+          if (!mounted) return;
+          customers.isEmpty ? _saveCustomer() : _goTo(AppSection.customers);
+        },
       );
       return;
     }
@@ -1043,13 +1054,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (accounts.length == 1) {
       account = accounts.first;
     } else {
-      final options = <({Store store, double due})>[];
+      final options = <({Store store, double? balance})>[];
       for (final candidate in accounts) {
         final store = _storeById(candidate.storeId);
         if (store == null) continue;
         options.add((
           store: store,
-          due: view.balances.dueOfAccount(store.id, customer.id),
+          balance: view.balances.balanceOfAccount(store.id, customer.id),
         ));
       }
       if (options.isEmpty) return;
@@ -1162,7 +1173,9 @@ class _HomeScreenState extends State<HomeScreen> {
         context.l10n.homeNoWhatsAppNumber,
         tone: MessageTone.danger,
         actionLabel: context.l10n.commonEdit,
-        onAction: () => _saveCustomer(customer),
+        onAction: () {
+          if (mounted) _saveCustomer(customer);
+        },
       );
       return;
     }
@@ -1218,8 +1231,15 @@ class _HomeScreenState extends State<HomeScreen> {
         return StreamBuilder<List<LedgerTransaction>>(
           stream: _transactionStream,
           builder: (context, transactionSnapshot) {
-            final error = customerSnapshot.error ??
-                transactionSnapshot.error ??
+            // After Retry the streams are new but a snapshot keeps its old
+            // error until fresh data arrives. While reconnecting, show the
+            // loading state instead of an error that no longer applies.
+            Object? current(AsyncSnapshot<Object?> snapshot) =>
+                snapshot.connectionState == ConnectionState.waiting
+                    ? null
+                    : snapshot.error;
+            final error = current(customerSnapshot) ??
+                current(transactionSnapshot) ??
                 _workspaceError;
             final customers = customerSnapshot.data;
             final transactions = transactionSnapshot.data;
@@ -1240,7 +1260,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     customers: customers!,
                     accounts: accounts!,
                     transactions: transactions!,
-                    storeId: _activeStoreId,
+                    storeId: _scopeStoreId,
                   );
 
             return LayoutBuilder(
@@ -1248,6 +1268,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 final width = constraints.maxWidth;
                 final compact = width < Breakpoints.compact;
                 final extended = width >= Breakpoints.expanded;
+                if (compact && _section == AppSection.calculator) {
+                  _showCalculatorAsScreen();
+                }
 
                 final Widget content;
                 if (error == null && !loading) {
@@ -1263,7 +1286,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       for (final section in AppSection.values)
                         _KeepAliveSection(
                           key: PageStorageKey(section.name),
-                          child: _buildSection(section, view!),
+                          child: _buildSection(
+                            section,
+                            view!,
+                            allTransactions: transactions!,
+                          ),
                         ),
                     ],
                   );
@@ -1298,7 +1325,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           // rather than crowding the actions.
                           title: _StoreSwitcher(
                             stores: storeList,
-                            activeStoreId: _activeStoreId,
+                            activeStoreId: _scopeStoreId,
                             onChanged: _selectStore,
                             onRequestStore: _requestStore,
                             pendingRequest: _pendingRequest,
@@ -1331,7 +1358,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           onChanged: _goTo,
                           onSignOut: _signOut,
                           stores: storeList,
-                          activeStoreId: _activeStoreId,
+                          activeStoreId: _scopeStoreId,
                           onStoreChanged: _selectStore,
                           onRequestStore: _requestStore,
                           pendingRequest: _pendingRequest,
@@ -1370,7 +1397,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? NavigationBar(
                           selectedIndex: AppSection.compactNavigation
                               .indexOf(_section)
-                              .clamp(0, AppSection.compactNavigation.length),
+                              .clamp(
+                                  0, AppSection.compactNavigation.length - 1),
                           onDestinationSelected: (index) =>
                               _goTo(AppSection.compactNavigation[index]),
                           destinations: [
@@ -1400,10 +1428,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // floating button would just duplicate them.
     if (!compact) return null;
     // Nothing can be recorded without a writable store, and a button that only
-    // ever produces an error message is worse than no button.
-    if (_activeStores.isEmpty && _selectedStore?.acceptsWrites != true) {
-      return null;
-    }
+    // ever produces an error message is worse than no button. A customer can
+    // still be added to another store while a suspended one is in view.
+    if (_activeStores.isEmpty) return null;
+    final selected = _selectedStore;
+    final canRecord = selected == null || selected.acceptsWrites;
     switch (_section) {
       case AppSection.customers:
         return FloatingActionButton.extended(
@@ -1413,6 +1442,7 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       case AppSection.dashboard:
       case AppSection.transactions:
+        if (!canRecord) return null;
         return FloatingActionButton.extended(
           onPressed: () => _chooseTransactionType(view),
           icon: const Icon(Icons.add),
@@ -1476,7 +1506,29 @@ class _HomeScreenState extends State<HomeScreen> {
     return null;
   }
 
-  Widget _buildSection(AppSection section, LedgerView view) {
+  /// What [customer] holds across every store, whatever the switcher shows.
+  /// The active flag is shared by all of a customer's store accounts, so a
+  /// warning before changing it has to count all of them too.
+  ({double due, double advance}) _heldEverywhere(
+    Customer customer,
+    List<LedgerTransaction> allTransactions,
+  ) {
+    final balances = LedgerBalances(
+      (_accounts ?? const <StoreCustomer>[])
+          .where((account) => account.customerId == customer.id),
+      allTransactions.where((item) => item.customerId == customer.id),
+    );
+    return (
+      due: balances.dueOf(customer.id),
+      advance: balances.advanceOf(customer.id),
+    );
+  }
+
+  Widget _buildSection(
+    AppSection section,
+    LedgerView view, {
+    required List<LedgerTransaction> allTransactions,
+  }) {
     final l10n = context.l10n;
     final balances = view.balances;
     void openLedger(Customer customer) => _openLedger(customer, view);
@@ -1485,15 +1537,27 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final store in _stores ?? const <Store>[]) store.id: store.storeName,
     };
     final scopeLabel = _selectedStore?.storeName ?? l10n.homeAllStores;
+    final scopeId = _scopeStoreId;
     // Rows are tagged with their store only when the view actually spans more
     // than one, so a single-store workspace looks exactly as it did before.
+    // A customer is tagged with the stores they currently buy from, and a
+    // due with the stores actually owed money.
     final spansStores = view.stores.length > 1;
     final storeNamesByCustomer = <String, List<String>>{};
+    final owedStoreNamesByCustomer = <String, List<String>>{};
     if (spansStores) {
       for (final account in view.accounts) {
-        storeNamesByCustomer
-            .putIfAbsent(account.customerId, () => <String>[])
-            .add(storeNames[account.storeId] ?? l10n.homeUnknownStore);
+        final name = storeNames[account.storeId] ?? l10n.homeUnknownStore;
+        if (account.isActive) {
+          storeNamesByCustomer
+              .putIfAbsent(account.customerId, () => <String>[])
+              .add(name);
+        }
+        if (balances.dueOfAccount(account.storeId, account.customerId) > 0) {
+          owedStoreNamesByCustomer
+              .putIfAbsent(account.customerId, () => <String>[])
+              .add(name);
+        }
       }
     }
 
@@ -1522,9 +1586,13 @@ class _HomeScreenState extends State<HomeScreen> {
           storePerformance: active.storePerformance,
           storeNames: storeNames,
           scopeLabel: scopeLabel,
+          storeName: _selectedStore?.storeName,
           notice: _storeRequestNotice(),
           onAddCustomer: _saveCustomer,
-          onAddTransaction: (type) => _saveTransaction(view, type),
+          // Recording into a suspended store only ever ends in an error.
+          onAddTransaction: readOnlyReason != null
+              ? null
+              : (type) => _saveTransaction(view, type),
           onOpenLedger: openLedger,
           onOpenSection: _goTo,
           onOpenCalculator: () => _goTo(AppSection.calculator),
@@ -1534,16 +1602,20 @@ class _HomeScreenState extends State<HomeScreen> {
           customers: view.customers,
           balances: balances,
           searchController: _customerSearch,
+          scopeId: scopeId,
           storeNamesByCustomer: storeNamesByCustomer,
           readOnlyReason: readOnlyReason,
           onOpenLedger: openLedger,
           onEdit: _saveCustomer,
-          onSetActive: (customer, active) => _setCustomerActive(
-            customer,
-            active,
-            due: balances.dueOf(customer.id),
-            advance: balances.advanceOf(customer.id),
-          ),
+          onSetActive: (customer, active) {
+            final held = _heldEverywhere(customer, allTransactions);
+            _setCustomerActive(
+              customer,
+              active,
+              due: held.due,
+              advance: held.advance,
+            );
+          },
           onAdd: _saveCustomer,
           onExport: (items) => shareCsvFile(
             context,
@@ -1566,6 +1638,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return TransactionsPage(
           customers: view.customers,
           transactions: view.transactions,
+          scopeId: scopeId,
           storeNames: spansStores ? storeNames : const {},
           readOnlyReason: readOnlyReason,
           onAdd: (type) => _saveTransaction(view, type),
@@ -1584,7 +1657,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return DuesPage(
           customers: view.customers,
           balances: balances,
-          storeNamesByCustomer: storeNamesByCustomer,
+          scopeId: scopeId,
+          storeNamesByCustomer: owedStoreNamesByCustomer,
           readOnlyReason: readOnlyReason,
           onOpenLedger: openLedger,
           onReminder: _sendReminder,
@@ -1673,9 +1747,8 @@ class _BrandMark extends StatelessWidget {
 
 /// Switches the workspace between one store and the combined view.
 ///
-/// Deliberately absent when the wholesaler runs a single store: there is
-/// nothing to switch between, and showing a one-entry menu would just add
-/// chrome to the screen every existing account still sees.
+/// With a single store there is nothing to combine, so the menu offers no
+/// "All stores" entry: it names the store and offers a request for another.
 class _StoreSwitcher extends StatelessWidget {
   const _StoreSwitcher({
     required this.stores,
@@ -2490,6 +2563,7 @@ class DashboardPage extends StatelessWidget {
     required this.storePerformance,
     required this.storeNames,
     required this.scopeLabel,
+    this.storeName,
     this.notice,
     required this.onAddCustomer,
     required this.onAddTransaction,
@@ -2515,11 +2589,16 @@ class DashboardPage extends StatelessWidget {
   /// What the figures on this page cover: a store name, or "All stores".
   final String scopeLabel;
 
+  /// The single store in view, or null when the figures combine stores.
+  final String? storeName;
+
   /// Optional banner shown above the figures, used for store-request news the
   /// wholesaler has not acted on yet.
   final Widget? notice;
   final VoidCallback onAddCustomer;
-  final ValueChanged<TransactionType> onAddTransaction;
+
+  /// Null while the store in view cannot take new entries.
+  final ValueChanged<TransactionType>? onAddTransaction;
   final ValueChanged<Customer> onOpenLedger;
   final ValueChanged<AppSection> onOpenSection;
   final VoidCallback onOpenCalculator;
@@ -2529,20 +2608,15 @@ class DashboardPage extends StatelessWidget {
     final palette = context.palette;
     final today = DateTime.now();
 
-    var totalSales = 0.0;
-    var totalPayments = 0.0;
-    var todaySales = 0.0;
-    var todayPayments = 0.0;
-    for (final item in transactions) {
-      final isToday = _sameDay(item.date, today);
-      if (item.isSell) {
-        totalSales += item.amount;
-        if (isToday) todaySales += item.amount;
-      } else {
-        totalPayments += item.amount;
-        if (isToday) todayPayments += item.amount;
-      }
-    }
+    double sum(bool Function(LedgerTransaction item) test) => sumMoneyAmounts(
+          transactions.where(test).map((item) => item.amount),
+        );
+    final totalSales = sum((item) => item.isSell);
+    final totalPayments = sum((item) => !item.isSell);
+    final todaySales = sum((item) => item.isSell && _sameDay(item.date, today));
+    final todayPayments =
+        sum((item) => !item.isSell && _sameDay(item.date, today));
+    final addTransaction = onAddTransaction;
 
     final totalDue = balances.totalDue;
     // Store accounts owing money, which is what the due list actually shows.
@@ -2579,7 +2653,9 @@ class DashboardPage extends StatelessWidget {
           label: Text(l10n.homeAddCustomer),
         ),
         FilledButton.icon(
-          onPressed: () => onAddTransaction(TransactionType.sell),
+          onPressed: addTransaction == null
+              ? null
+              : () => addTransaction(TransactionType.sell),
           icon: const Icon(Icons.add, size: 18),
           label: Text(l10n.homeNewEntry),
         ),
@@ -2592,7 +2668,8 @@ class DashboardPage extends StatelessWidget {
             const SizedBox(height: 16),
           ],
           _QuickEntryCard(
-            businessName: shop,
+            // Figures for one store are that store's receivables.
+            businessName: storeName ?? shop,
             totalDue: totalDue,
             dueCount: dueCount,
             todaySales: todaySales,
@@ -2609,7 +2686,7 @@ class DashboardPage extends StatelessWidget {
                 label: l10n.homeTotalCustomers,
                 value: formatCount(customers.length),
                 helper: customers.isEmpty
-                    ? l10n.homeAddFirstStore
+                    ? l10n.homeAddFirstCustomer
                     : l10n.homeCustomersWithOpenBalance(dueCustomerCount),
                 icon: Icons.people_outline,
                 color: palette.brand,
@@ -2708,8 +2785,15 @@ class _QuickEntryCard extends StatelessWidget {
   final int dueCount;
   final double todaySales;
   final double todayPayments;
-  final ValueChanged<TransactionType> onAddTransaction;
+
+  /// Null while the store in view cannot take new entries.
+  final ValueChanged<TransactionType>? onAddTransaction;
   final VoidCallback onOpenCalculator;
+
+  VoidCallback? _record(TransactionType type) {
+    final add = onAddTransaction;
+    return add == null ? null : () => add(type);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2878,16 +2962,14 @@ class _QuickEntryCard extends StatelessWidget {
                             label: l10n.homeRecordSale,
                             icon: Icons.add_shopping_cart_outlined,
                             color: palette.sell,
-                            onPressed: () =>
-                                onAddTransaction(TransactionType.sell),
+                            onPressed: _record(TransactionType.sell),
                           ),
                           const SizedBox(height: 10),
                           _QuickButton(
                             label: l10n.homeRecordPayment,
                             icon: Icons.payments_outlined,
                             color: palette.payment,
-                            onPressed: () =>
-                                onAddTransaction(TransactionType.payment),
+                            onPressed: _record(TransactionType.payment),
                           ),
                           const SizedBox(height: 10),
                           OutlinedButton.icon(
@@ -2914,8 +2996,7 @@ class _QuickEntryCard extends StatelessWidget {
                               label: l10n.commonSale,
                               icon: Icons.add_shopping_cart_outlined,
                               color: palette.sell,
-                              onPressed: () =>
-                                  onAddTransaction(TransactionType.sell),
+                              onPressed: _record(TransactionType.sell),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -2924,8 +3005,7 @@ class _QuickEntryCard extends StatelessWidget {
                               label: l10n.commonPayment,
                               icon: Icons.payments_outlined,
                               color: palette.payment,
-                              onPressed: () =>
-                                  onAddTransaction(TransactionType.payment),
+                              onPressed: _record(TransactionType.payment),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -3051,7 +3131,7 @@ class _QuickButton extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color color;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -3085,7 +3165,7 @@ class _StoreBreakdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final totalDue = rows.fold<double>(0, (total, row) => total + row.due);
+    final totalDue = sumMoneyAmounts(rows.map((row) => row.due));
 
     return Card(
       child: Padding(
@@ -3638,7 +3718,8 @@ class _TransactionRow extends StatelessWidget {
             [
               item.description,
               formatDayLabel(item.date),
-              if (item.paymentMethod.isNotEmpty) item.paymentMethod,
+              if (item.paymentMethod.isNotEmpty)
+                paymentMethodLabel(context.l10n, item.paymentMethod),
             ].join(' • '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -3680,6 +3761,7 @@ class CustomersPage extends StatefulWidget {
     required this.onEdit,
     required this.onSetActive,
     required this.onAdd,
+    this.scopeId,
     this.storeNamesByCustomer = const {},
     this.readOnlyReason,
     this.onExport,
@@ -3690,6 +3772,10 @@ class CustomersPage extends StatefulWidget {
   /// several stores. A shop buying from two stores shows both.
   final Map<String, List<String>> storeNamesByCustomer;
   final String? readOnlyReason;
+
+  /// The store in view, or null for the combined view. A search typed for
+  /// one store is dropped when this changes.
+  final String? scopeId;
 
   final List<Customer> customers;
   final LedgerBalances balances;
@@ -3739,7 +3825,18 @@ class _CustomersPageState extends State<CustomersPage> {
   @override
   void initState() {
     super.initState();
-    _query = widget.searchController.text.trim().toLowerCase();
+    _query = normalizeSearchQuery(widget.searchController.text);
+  }
+
+  @override
+  void didUpdateWidget(CustomersPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The workspace clears the search box when the store changes, but the
+    // box may not be on screen to report it (an empty store hides it), which
+    // would leave this list filtered by a search nobody can see.
+    if (oldWidget.scopeId != widget.scopeId) {
+      _query = normalizeSearchQuery(widget.searchController.text);
+    }
   }
 
   List<Customer> get _visible {
@@ -3804,7 +3901,7 @@ class _CustomersPageState extends State<CustomersPage> {
                         ? l10n.homeSearchCustomers
                         : l10n.homeSearchCustomersHint,
                     onChanged: (value) => setState(
-                      () => _query = value.trim().toLowerCase(),
+                      () => _query = normalizeSearchQuery(value),
                     ),
                   ),
                 ),
@@ -4260,6 +4357,7 @@ class TransactionsPage extends StatefulWidget {
     required this.transactions,
     required this.onAdd,
     required this.onEdit,
+    this.scopeId,
     this.storeNames = const {},
     this.readOnlyReason,
     this.onExport,
@@ -4268,6 +4366,10 @@ class TransactionsPage extends StatefulWidget {
 
   /// Exports the entries currently listed, after search and filters.
   final ValueChanged<List<LedgerTransaction>>? onExport;
+
+  /// The store in view, or null for the combined view. A search typed for
+  /// one store is dropped when this changes.
+  final String? scopeId;
 
   final List<Customer> customers;
   final List<LedgerTransaction> transactions;
@@ -4290,6 +4392,25 @@ class _TransactionsPageState extends State<TransactionsPage> {
   TransactionType? _filter;
   String _query = '';
 
+  /// Owned here rather than by the search field, which is removed while the
+  /// list is empty: the visible text and [_query] must never disagree.
+  final _search = TextEditingController();
+
+  @override
+  void didUpdateWidget(TransactionsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scopeId != widget.scopeId) {
+      _query = '';
+      _search.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   /// Business-date filter; null shows every date.
   ReportPeriod? _period;
   DayRange? _customRange;
@@ -4302,9 +4423,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
     final range = _range;
     if (_period == null || range == null) return context.l10n.homeAnyDate;
     if (_period != ReportPeriod.custom) return _period!.label;
-    return range.start == range.end
-        ? formatDate(range.start)
-        : '${formatDate(range.start)} – ${formatDate(range.end)}';
+    return formatDateRange(range.start, range.end);
   }
 
   Future<void> _chooseCustomRange() async {
@@ -4332,26 +4451,29 @@ class _TransactionsPageState extends State<TransactionsPage> {
     final customers = {for (final c in widget.customers) c.id: c};
     final range = _range;
 
+    final l10n = context.l10n;
     final items = widget.transactions.where((item) {
       if (_filter != null && item.type != _filter) return false;
       if (range != null && !range.contains(item.date)) return false;
       if (_query.isEmpty) return true;
       final shop = customers[item.customerId]?.shopName ?? '';
+      // A method is found by its stored name or by the label on screen, so
+      // "নগদ" finds cash payments in Bangla.
       return shop.toLowerCase().contains(_query) ||
           item.description.toLowerCase().contains(_query) ||
-          item.paymentMethod.toLowerCase().contains(_query);
+          item.paymentMethod.toLowerCase().contains(_query) ||
+          (item.paymentMethod.isNotEmpty &&
+              paymentMethodLabel(l10n, item.paymentMethod)
+                  .toLowerCase()
+                  .contains(_query));
     }).toList();
 
-    final sales = items.where((i) => i.isSell).fold<double>(
-          0,
-          (total, item) => total + item.amount,
-        );
-    final payments = items.where((i) => !i.isSell).fold<double>(
-          0,
-          (total, item) => total + item.amount,
-        );
-
-    final l10n = context.l10n;
+    final sales = sumMoneyAmounts(
+      items.where((item) => item.isSell).map((item) => item.amount),
+    );
+    final payments = sumMoneyAmounts(
+      items.where((item) => !item.isSell).map((item) => item.amount),
+    );
 
     return _Page(
       title: l10n.homeTransactionsTitle,
@@ -4377,11 +4499,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
         children: [
           if (widget.transactions.isNotEmpty) ...[
             AppSearchField(
+              controller: _search,
               hintText: context.isCompact
                   ? l10n.homeSearchEntries
                   : l10n.homeSearchEntriesHint,
               onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
+                  setState(() => _query = normalizeSearchQuery(value)),
             ),
             const SizedBox(height: 12),
             Row(
@@ -4760,7 +4883,8 @@ class _GroupedTransactionList extends StatelessWidget {
                         : '${customer.shopName} • ${context.l10n.homeInactive}',
                 subtitleOverride: [
                   item.description,
-                  if (item.paymentMethod.isNotEmpty) item.paymentMethod,
+                  if (item.paymentMethod.isNotEmpty)
+                    paymentMethodLabel(context.l10n, item.paymentMethod),
                 ].join(' • '),
                 storeName: storeNames[item.storeId],
                 onEdit: onEdit == null ? null : () => onEdit!(item),
@@ -4792,6 +4916,7 @@ class DuesPage extends StatefulWidget {
     required this.onReminder,
     required this.onCall,
     required this.onCollect,
+    this.scopeId,
     this.storeNamesByCustomer = const {},
     this.readOnlyReason,
     super.key,
@@ -4800,6 +4925,10 @@ class DuesPage extends StatefulWidget {
   /// Store names each customer owes money to, when the view spans stores.
   final Map<String, List<String>> storeNamesByCustomer;
   final String? readOnlyReason;
+
+  /// The store in view, or null for the combined view. A search typed for
+  /// one store is dropped when this changes.
+  final String? scopeId;
 
   final List<Customer> customers;
   final LedgerBalances balances;
@@ -4816,6 +4945,25 @@ class _DuesPageState extends State<DuesPage> {
   DueSort _sort = DueSort.highest;
   String _query = '';
   bool _includeInactive = false;
+
+  /// Owned here rather than by the search field, which is removed while
+  /// nothing is owed: the visible text and [_query] must never disagree.
+  final _search = TextEditingController();
+
+  @override
+  void didUpdateWidget(DuesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scopeId != widget.scopeId) {
+      _query = '';
+      _search.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4849,13 +4997,11 @@ class _DuesPageState extends State<DuesPage> {
         break;
     }
 
-    final totalDue = withDue.fold<double>(
-      0,
-      (total, customer) => total + balances.dueOf(customer.id),
+    final totalDue = sumMoneyAmounts(
+      withDue.map((customer) => balances.dueOf(customer.id)),
     );
-    final shownDue = items.fold<double>(
-      0,
-      (total, customer) => total + balances.dueOf(customer.id),
+    final shownDue = sumMoneyAmounts(
+      items.map((customer) => balances.dueOf(customer.id)),
     );
 
     final l10n = context.l10n;
@@ -4899,11 +5045,12 @@ class _DuesPageState extends State<DuesPage> {
               children: [
                 Expanded(
                   child: AppSearchField(
+                    controller: _search,
                     hintText: context.isCompact
                         ? l10n.homeSearchDuesCompact
                         : l10n.homeSearchDuesHint,
                     onChanged: (value) => setState(
-                      () => _query = value.trim().toLowerCase(),
+                      () => _query = normalizeSearchQuery(value),
                     ),
                   ),
                 ),
@@ -5165,7 +5312,7 @@ class _DueCard extends StatelessWidget {
               const SizedBox(height: 12),
               Semantics(
                 label: l10n.homeDueShareSemantics(
-                  (share * 100).toStringAsFixed(0),
+                  localizeDigits((share * 100).toStringAsFixed(0)),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -5182,7 +5329,9 @@ class _DueCard extends StatelessWidget {
                 builder: (context, constraints) {
                   final percentage = Text(
                     l10n.homeDueSharePercent(
-                      (share * 100).toStringAsFixed(share >= 0.1 ? 0 : 1),
+                      localizeDigits(
+                        (share * 100).toStringAsFixed(share >= 0.1 ? 0 : 1),
+                      ),
                     ),
                     style: context.texts.bodySmall?.copyWith(
                       color: palette.subtle,

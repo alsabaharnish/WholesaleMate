@@ -224,7 +224,6 @@
   "commonCancel": "Cancel",
   "commonClose": "Close",
   "commonCollected": "Collected",
-  "commonDone": "Done",
   "commonDue": "Due",
   "commonEdit": "Edit",
   "commonOff": "Off",
@@ -233,7 +232,6 @@
   "commonPayments": "Payments",
   "commonSale": "Sale",
   "commonSales": "Sales",
-  "commonSave": "Save",
   "commonSettled": "Settled",
   "commonSignOut": "Sign out",
   "commonToday": "Today",
@@ -248,7 +246,7 @@
       }
     }
   },
-  "controllerAccountsMatch": "{shown} of {total} accounts match this view.",
+  "controllerAccountsMatch": "{shown} of {total, plural, =1{1 account matches} other{{total} accounts match}} this view.",
   "@controllerAccountsMatch": {
     "placeholders": {
       "shown": {
@@ -321,7 +319,7 @@
   "controllerCancelInviteTitle": "Cancel invitation?",
   "controllerCombinedDue": "Combined outstanding due",
   "controllerCreateInvite": "Create invitation",
-  "controllerCustomersAcrossStores": "{customers} active retail customers across {stores} stores",
+  "controllerCustomersAcrossStores": "{customers, plural, =1{1 active retail customer} other{{customers} active retail customers}} across {stores, plural, =1{1 store} other{{stores} stores}}",
   "@controllerCustomersAcrossStores": {
     "placeholders": {
       "customers": {
@@ -839,6 +837,15 @@
   "dialogStoreSuspendedReadOnly": "Suspended • read only",
   "dialogStoresSection": "Stores",
   "dialogStoresSectionSubtitle": "Which of your stores does this customer buy from? Each store keeps its own ledger, dues and history.",
+  "dialogTextTooLong": "This must be under {max} characters.",
+  "@dialogTextTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "dialogTooManyDecimals": "Use no more than 2 decimal places.",
   "dialogTotalReceived": "Total received",
   "dialogTotalSales": "Total sales",
@@ -945,7 +952,6 @@
   "homeAddCustomer": "Add customer",
   "homeAddCustomerFirst": "Add a customer before recording a transaction.",
   "homeAddFirstCustomer": "Add your first customer",
-  "homeAddFirstStore": "Add your first store",
   "homeAddsToBalance": "Adds to the customer balance",
   "homeAll": "All",
   "homeAllBalancesSettled": "All active customer balances are settled",
@@ -985,6 +991,7 @@
   },
   "homeChooseAllHint": "Choose All to return to your complete customer list.",
   "homeChooseStoreFirst": "Choose which store this belongs to first.",
+  "homeChooseStoreForEntry": "Each store keeps its own ledger. Choose the store this entry belongs to.",
   "homeChooseWhatToRecord": "Choose what you want to record.",
   "homeClearFilters": "Clear filters",
   "homeCollect": "Collect",
@@ -1335,8 +1342,8 @@
   },
   "homeLiveSnapshot": "LIVE SNAPSHOT",
   "homeMarkInactive": "Mark inactive",
-  "homeMarkInactiveMessage": "They will be removed from dashboard totals and activity. You can reactivate them anytime from Customers.",
-  "homeMarkInactiveMessageWithBalance": "They will be removed from dashboard totals and activity. Their {balances} and full history will be kept. You can reactivate them anytime from Customers.",
+  "homeMarkInactiveMessage": "They will be removed from dashboard totals and activity in every store. You can reactivate them anytime from Customers.",
+  "homeMarkInactiveMessageWithBalance": "They will be removed from dashboard totals and activity in every store. Their {balances} and full history will be kept. You can reactivate them anytime from Customers.",
   "@homeMarkInactiveMessageWithBalance": {
     "placeholders": {
       "balances": {
@@ -2013,7 +2020,7 @@
   "svcTooManyVerificationEmails": "Too many verification emails were requested. Please wait and try again.",
   "svcUpdateWholesalerFailed": "Could not update wholesaler.",
   "svcVerificationCheckFailed": "Could not check email verification. Please try again.",
-  "svcVerificationEmailNotSent": "Your account was created, but the verification email could not be sent. Return to sign in and choose Resend verification email.",
+  "svcVerificationEmailNotSent": "Your account was created, but the verification email could not be sent. Choose Resend verification email to try again.",
   "svcWholesalerExists": "A wholesaler account already exists for this email.",
   "svcWholesalerIdMissing": "The wholesaler id is missing.",
   "svcWriteBusy": "{fallback} The service is busy right now. Please try again later.",

@@ -20,6 +20,14 @@
       }
     }
   },
+  "dialogTextTooLong": "This must be under {max} characters.",
+  "@dialogTextTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "dialogFixHighlightedFields": "Please fix the highlighted fields.",
   "dialogStoreRequestTitle": "Request a new store",
   "dialogStoreRequestSubtitle": "Your controller reviews this before the store opens.",

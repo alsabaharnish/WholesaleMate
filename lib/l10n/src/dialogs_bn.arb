@@ -2,6 +2,7 @@
   "dialogCloseDialog": "ডায়ালগ বন্ধ করুন",
   "dialogFieldRequired": "{field} আবশ্যক।",
   "dialogFieldTooLong": "{field} {max} অক্ষরের মধ্যে হতে হবে।",
+  "dialogTextTooLong": "এটি {max} অক্ষরের মধ্যে হতে হবে।",
   "dialogFixHighlightedFields": "চিহ্নিত ঘরগুলো ঠিক করুন।",
   "dialogStoreRequestTitle": "নতুন স্টোরের অনুরোধ",
   "dialogStoreRequestSubtitle": "স্টোর চালুর আগে আপনার কন্ট্রোলার এটি যাচাই করবেন।",

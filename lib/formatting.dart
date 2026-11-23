@@ -7,7 +7,8 @@ import 'l10n/l10n.dart';
 // English output never depends on Intl.defaultLocale, which follows the app
 // language. English dates use en_US, whose symbols are built into intl.
 final NumberFormat _whole = NumberFormat('#,##0', 'en');
-final NumberFormat _fractional = NumberFormat('#,##0.##', 'en');
+// Money with a fractional part always shows both poisha digits, as in Bangla.
+final NumberFormat _fractional = NumberFormat('#,##0.00', 'en');
 final NumberFormat _compact = NumberFormat.compact(locale: 'en');
 
 // Bangla uses Bengali digits and the Bangladeshi lakh/crore grouping, e.g.
@@ -19,6 +20,25 @@ final NumberFormat _bnCompact = NumberFormat('#,##,##0.#', 'bn');
 const String taka = '৳';
 
 const int _bengaliZero = 0x09E6;
+
+/// Writes Bengali digits (০–৯) in [text] as ASCII digits (0–9).
+///
+/// Numbers are stored with ASCII digits, so anything typed or pasted from a
+/// Bangla keyboard is converted before it is compared or saved.
+String asciiDigits(String text) {
+  final out = StringBuffer();
+  for (final unit in text.codeUnits) {
+    out.writeCharCode(unit >= _bengaliZero && unit <= _bengaliZero + 9
+        ? 0x30 + unit - _bengaliZero
+        : unit);
+  }
+  return out.toString();
+}
+
+/// A search box's text as the list filters expect it: trimmed, lower-cased
+/// and with ASCII digits, so "০১৭১১" finds a number saved as "01711".
+String normalizeSearchQuery(String text) =>
+    asciiDigits(text.trim().toLowerCase());
 
 /// Writes ASCII digits in [text] as Bengali digits (০–৯) when the app is in
 /// Bangla; otherwise returns [text] unchanged. For counts, percentages and
@@ -152,6 +172,18 @@ String composeDueReminder({
   return l10n.fmtDueReminder(ownerName.trim(), formatMoney(due), closing);
 }
 
+/// How a stored payment method is shown. The stored value (for example
+/// 'Cash') never changes; only its label is translated. Brand names and
+/// methods saved by older versions are shown as they were saved.
+String paymentMethodLabel(AppLocalizations l10n, String method) =>
+    switch (method.trim()) {
+      'Cash' => l10n.dialogPaymentMethodCash,
+      'Bank transfer' => l10n.dialogPaymentMethodBankTransfer,
+      'Cheque' => l10n.dialogPaymentMethodCheque,
+      'Other' => l10n.dialogPaymentMethodOther,
+      final other => other,
+    };
+
 /// The first letter used for avatars, safe for empty names.
 String initialOf(String value) {
   final trimmed = value.trim();
@@ -183,19 +215,24 @@ class DigitInputFormatter extends TextInputFormatter {
     var base = selection.baseOffset;
     var extent = selection.extentOffset;
     final out = StringBuffer();
+    var changed = false;
     for (var i = 0; i < text.length; i++) {
       var unit = text.codeUnitAt(i);
       if (unit >= _bengaliZero && unit <= _bengaliZero + 9) {
         unit = 0x30 + unit - _bengaliZero;
+        changed = true;
       }
       final char = String.fromCharCode(unit);
       if (allowed.hasMatch(char)) {
         out.write(char);
         continue;
       }
+      changed = true;
       if (i < selection.baseOffset) base--;
       if (i < selection.extentOffset) extent--;
     }
+    // Leave untouched input alone, including the keyboard's composing range.
+    if (!changed) return newValue;
     return TextEditingValue(
       text: out.toString(),
       selection: selection.isValid

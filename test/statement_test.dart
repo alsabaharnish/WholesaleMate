@@ -100,7 +100,7 @@ void main() {
       expect(text, contains('*Account statement — বন্ধন স্টোর*'));
       expect(text, contains('Khan Trade · Khan Glass'));
       expect(text, contains('Brought forward: ৳500 due'));
-      expect(text, contains('*Balance: ৳749.7 advance*'));
+      expect(text, contains('*Balance: ৳749.70 advance*'));
       expect(text, contains('Latest 2 of 6 entries:'));
       expect('→'.allMatches(text), hasLength(2));
     });
@@ -154,12 +154,12 @@ void main() {
   });
 
   test('rendered pages become a multi-page PDF', () async {
-    final white = Uint8List.fromList(List.filled(4 * 4 * 4, 255));
+    // A 4×4 white PNG, the format pages are captured in.
+    final white = base64.decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAD0lEQVR4nGP4jwYYSBcAAHg8P8FY7imoAAAAAElFTkSuQmCC',
+    );
     final bytes = await buildStatementPdf((
-      pages: [
-        (rgba: white, width: 4, height: 4),
-        (rgba: white, width: 4, height: 4),
-      ],
+      pages: [white, white],
       title: 'Statement',
       author: 'Khan Trade',
     ));

@@ -428,9 +428,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get commonCollected => 'আদায়';
 
   @override
-  String get commonDone => 'সম্পন্ন';
-
-  @override
   String get commonDue => 'বাকি';
 
   @override
@@ -453,9 +450,6 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get commonSales => 'বিক্রি';
-
-  @override
-  String get commonSave => 'সংরক্ষণ';
 
   @override
   String get commonSettled => 'পরিশোধিত';
@@ -1301,6 +1295,15 @@ class AppLocalizationsBn extends AppLocalizations {
       'এই গ্রাহক আপনার কোন কোন স্টোর থেকে কেনেন? প্রতিটি স্টোরের খাতা, বাকি ও ইতিহাস আলাদা থাকে।';
 
   @override
+  String dialogTextTooLong(int max) {
+    final intl.NumberFormat maxNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String maxString = maxNumberFormat.format(max);
+
+    return 'এটি $maxString অক্ষরের মধ্যে হতে হবে।';
+  }
+
+  @override
   String get dialogTooManyDecimals => 'দশমিকের পরে ২ ঘরের বেশি দেবেন না।';
 
   @override
@@ -1414,9 +1417,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get homeAddFirstCustomer => 'প্রথম গ্রাহক যোগ করুন';
 
   @override
-  String get homeAddFirstStore => 'আপনার প্রথম স্টোর যোগ করুন';
-
-  @override
   String get homeAddsToBalance => 'গ্রাহকের ব্যালেন্সে যোগ হয়';
 
   @override
@@ -1474,6 +1474,10 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get homeChooseStoreFirst => 'আগে বেছে নিন এটি কোন স্টোরের।';
+
+  @override
+  String get homeChooseStoreForEntry =>
+      'প্রতিটি স্টোরের খাতা আলাদা। এই লেনদেনটি কোন স্টোরের, বেছে নিন।';
 
   @override
   String get homeChooseWhatToRecord => 'কী লিখতে চান, বেছে নিন।';
@@ -1831,11 +1835,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get homeMarkInactiveMessage =>
-      'ড্যাশবোর্ডের মোট হিসাব ও কার্যকলাপ থেকে তাকে সরিয়ে দেওয়া হবে। গ্রাহক পাতা থেকে যেকোনো সময় আবার সক্রিয় করতে পারবেন।';
+      'সব স্টোরের ড্যাশবোর্ডের মোট হিসাব ও কার্যকলাপ থেকে তাকে সরিয়ে দেওয়া হবে। গ্রাহক পাতা থেকে যেকোনো সময় আবার সক্রিয় করতে পারবেন।';
 
   @override
   String homeMarkInactiveMessageWithBalance(String balances) {
-    return 'ড্যাশবোর্ডের মোট হিসাব ও কার্যকলাপ থেকে তাকে সরিয়ে দেওয়া হবে। তার $balances এবং পুরো লেনদেনের ইতিহাস রাখা থাকবে। গ্রাহক পাতা থেকে যেকোনো সময় আবার সক্রিয় করতে পারবেন।';
+    return 'সব স্টোরের ড্যাশবোর্ডের মোট হিসাব ও কার্যকলাপ থেকে তাকে সরিয়ে দেওয়া হবে। তার $balances এবং পুরো লেনদেনের ইতিহাস রাখা থাকবে। গ্রাহক পাতা থেকে যেকোনো সময় আবার সক্রিয় করতে পারবেন।';
   }
 
   @override
@@ -2888,7 +2892,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get svcVerificationEmailNotSent =>
-      'আপনার অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু যাচাইয়ের ইমেইল পাঠানো যায়নি। সাইন ইনে ফিরে গিয়ে যাচাইয়ের ইমেইল আবার পাঠান।';
+      'আপনার অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু যাচাইয়ের ইমেইল পাঠানো যায়নি। আবার চেষ্টা করতে \"যাচাইকরণ ইমেইল আবার পাঠান\" বেছে নিন।';
 
   @override
   String get svcWholesalerExists =>

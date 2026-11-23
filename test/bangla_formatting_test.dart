@@ -194,7 +194,7 @@ void main() {
     await initializeDateFormatting('bn');
     L10n.use(const Locale('bn'));
     L10n.use(const Locale('en'));
-    expect(formatMoney(1234567.5), '৳1,234,567.5');
+    expect(formatMoney(1234567.5), '৳1,234,567.50');
     expect(formatCompactMoney(1200000), '৳1.2M');
     expect(formatDate(DateTime(2026, 11, 3)), '03 Nov 2026');
     expect(ReportPeriod.thisMonth.label, 'This month');

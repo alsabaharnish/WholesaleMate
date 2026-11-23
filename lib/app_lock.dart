@@ -123,11 +123,21 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Re-checks whether the phone has a screen lock, which the owner may have
+  /// added or removed since the app started.
+  Future<void> refreshAvailability() async {
+    final available = await _authenticator.isAvailable();
+    if (available == _available) return;
+    _available = available;
+    notifyListeners();
+  }
+
   /// Called when a signed-in workspace appears. [fresh] is true right after
-  /// the user typed their password.
+  /// the user typed their password; any other session starts locked, even
+  /// one rebuilt for the same user after [endSession].
   void startSession({required bool fresh}) {
     _sessionActive = true;
-    if (fresh) _locked = false;
+    _locked = _enabled && !fresh;
     _notifySoon();
   }
 
@@ -143,12 +153,7 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<bool> unlock() async {
     if (_authenticating) return false;
-    _authenticating = true;
-    notifyListeners();
-    final ok = await _authenticator.authenticate(
-      L10n.current.lockReasonUnlock,
-    );
-    _authenticating = false;
+    final ok = await _authenticate(L10n.current.lockReasonUnlock);
     if (ok) {
       _locked = false;
       _backgroundedAt = null;
@@ -161,25 +166,46 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     if (enabled == _enabled) return AppLockChange.changed;
     if (enabled && !_available) return AppLockChange.unavailable;
     if (_authenticating) return AppLockChange.cancelled;
-    _authenticating = true;
-    notifyListeners();
-    final ok = await _authenticator.authenticate(
+    var ok = await _authenticate(
       enabled ? L10n.current.lockReasonTurnOn : L10n.current.lockReasonTurnOff,
     );
-    _authenticating = false;
     if (ok) {
-      await _store.writeEnabled(enabled);
-      _enabled = enabled;
-      _locked = false;
+      try {
+        await _store.writeEnabled(enabled);
+        _enabled = enabled;
+        _locked = false;
+        _backgroundedAt = null;
+      } catch (error) {
+        // Keep the setting as it was rather than claim a change that will
+        // not survive the next launch.
+        if (kDebugMode) debugPrint('Saving the lock setting failed: $error');
+        ok = false;
+      }
     }
     notifyListeners();
     return ok ? AppLockChange.changed : AppLockChange.cancelled;
   }
 
+  Future<bool> _authenticate(String reason) async {
+    _authenticating = true;
+    notifyListeners();
+    try {
+      return await _authenticator.authenticate(reason);
+    } catch (error) {
+      if (kDebugMode) debugPrint('Device authentication failed: $error');
+      return false;
+    } finally {
+      _authenticating = false;
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // The system unlock screen itself sends the app to the background.
-    if (_authenticating) return;
+    // The system unlock prompt itself sends the app to the background, so the
+    // time away is still recorded while it is open: a prompt left waiting
+    // for longer than [relockAfter] must not leave the app unlocked if it is
+    // then cancelled. A prompt answered promptly stays well inside the limit,
+    // and a successful one clears the timer.
     switch (state) {
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
@@ -275,10 +301,14 @@ class _AppLockOverlayState extends State<AppLockOverlay> {
         fit: StackFit.expand,
         children: [
           // Hidden content stays mounted, so unlocking returns to the same
-          // screen, but it is excluded from accessibility and input.
+          // screen, but it is excluded from accessibility, touch and the
+          // keyboard: a field focused before locking must not keep typing.
           ExcludeSemantics(
             excluding: locked,
-            child: IgnorePointer(ignoring: locked, child: widget.child),
+            child: ExcludeFocus(
+              excluding: locked,
+              child: IgnorePointer(ignoring: locked, child: widget.child),
+            ),
           ),
           if (locked)
             _LockScreen(
@@ -292,7 +322,7 @@ class _AppLockOverlayState extends State<AppLockOverlay> {
   }
 }
 
-class _LockScreen extends StatelessWidget {
+class _LockScreen extends StatefulWidget {
   const _LockScreen({
     required this.busy,
     required this.onUnlock,
@@ -304,9 +334,34 @@ class _LockScreen extends StatelessWidget {
   final Future<void> Function() onSignOut;
 
   @override
+  State<_LockScreen> createState() => _LockScreenState();
+}
+
+class _LockScreenState extends State<_LockScreen> {
+  bool _signingOut = false;
+  String? _error;
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() {
+      _signingOut = true;
+      _error = null;
+    });
+    try {
+      await widget.onSignOut();
+    } catch (error) {
+      if (kDebugMode) debugPrint('Lock screen sign-out failed: $error');
+      if (mounted) setState(() => _error = context.l10n.authSignOutFailed);
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
+    final busy = widget.busy || _signingOut;
     return Material(
       color: palette.canvas,
       child: SafeArea(
@@ -346,17 +401,28 @@ class _LockScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 26),
+                  if (_error != null) ...[
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: context.texts.bodySmall?.copyWith(
+                        color: context.colors.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   FilledButton.icon(
-                    onPressed: busy ? null : onUnlock,
+                    onPressed: busy ? null : widget.onUnlock,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
                     ),
                     icon: const Icon(Icons.fingerprint),
-                    label: Text(busy ? l10n.lockWaiting : l10n.lockUnlock),
+                    label:
+                        Text(widget.busy ? l10n.lockWaiting : l10n.lockUnlock),
                   ),
                   const SizedBox(height: 8),
                   TextButton(
-                    onPressed: busy ? null : onSignOut,
+                    onPressed: busy ? null : _signOut,
                     child: Text(l10n.lockSignOutInstead),
                   ),
                 ],
@@ -369,10 +435,34 @@ class _LockScreen extends StatelessWidget {
   }
 }
 
+/// Opens the lock settings; renders nothing on a phone without a screen lock.
+///
+/// Its own widget so that only this button, not the screen around it,
+/// rebuilds whenever the lock changes state.
+class AppLockSettingsButton extends StatelessWidget {
+  const AppLockSettingsButton({required this.tooltip, super.key});
+
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!(AppLockScope.maybeOf(context)?.available ?? false)) {
+      return const SizedBox.shrink();
+    }
+    return IconButton(
+      onPressed: () => showAppLockSettings(context),
+      tooltip: tooltip,
+      icon: const Icon(Icons.lock_outline),
+    );
+  }
+}
+
 /// The on/off switch and its explanation, as a bottom sheet.
 Future<void> showAppLockSettings(BuildContext context) {
   final controller = AppLockScope.maybeOf(context);
   if (controller == null) return Future.value();
+  // The owner may have set up a screen lock since the app started.
+  unawaited(controller.refreshAvailability());
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,

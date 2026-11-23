@@ -130,11 +130,17 @@ class _StatementScreenState extends State<StatementScreen> {
     });
   }
 
-  // File names stay ASCII and English whatever the app language.
-  String get _fileStem => '${widget.customer.shopName}-statement-'
-          '${DateFormat('dd MMM yyyy', 'en_US').format(_now)}'
-      .replaceAll(RegExp(r'[^\w\-]+'), '-')
-      .replaceAll(RegExp(r'-+'), '-');
+  // File names stay ASCII and English whatever the app language. A shop name
+  // written only in Bangla has no ASCII left, so it falls back to a word
+  // rather than leaving the name to start with a hyphen.
+  String get _fileStem {
+    final name = widget.customer.shopName
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final date =
+        DateFormat('dd MMM yyyy', 'en_US').format(_now).replaceAll(' ', '-');
+    return '${name.isEmpty ? 'customer' : name}-statement-$date';
+  }
 
   Future<void> _run(Future<void> Function() task, String failure) async {
     if (_busy) return;
@@ -154,19 +160,22 @@ class _StatementScreenState extends State<StatementScreen> {
   Future<void> _sharePdf(CustomerStatement statement) => _run(() async {
         final l10n = context.l10n;
         await WidgetsBinding.instance.endOfFrame;
-        final pages = <({Uint8List rgba, int width, int height})>[];
-        for (final key in _pageKeys) {
+        // Each page is compressed as soon as it is captured. Raw pixels are
+        // about 8 MB a page, so holding a long statement uncompressed — and
+        // copying it again into the PDF isolate — could exhaust a phone's
+        // memory. The period chips are disabled while this runs, so the keys
+        // cannot change underneath the loop.
+        final pages = <Uint8List>[];
+        for (final key in List.of(_pageKeys)) {
           final boundary =
               key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final image = await boundary.toImage(pixelRatio: 2);
-          final data =
-              await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-          pages.add((
-            rgba: data!.buffer.asUint8List(),
-            width: image.width,
-            height: image.height,
-          ));
-          image.dispose();
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            pages.add(data!.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
         }
         final bytes = await compute(
           buildStatementPdf,
@@ -273,7 +282,9 @@ class _StatementScreenState extends State<StatementScreen> {
                   ChoiceChip(
                     label: Text(label),
                     selected: _period == period,
-                    onSelected: (_) => _choose(period),
+                    // Changing the period mid-export would mix pages from
+                    // two statements in one PDF.
+                    onSelected: _busy ? null : (_) => _choose(period),
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -359,7 +370,7 @@ class _StatementScreenState extends State<StatementScreen> {
 @visibleForTesting
 Future<Uint8List> buildStatementPdf(
   ({
-    List<({Uint8List rgba, int width, int height})> pages,
+    List<Uint8List> pages,
     String title,
     String author,
   }) input,
@@ -369,12 +380,8 @@ Future<Uint8List> buildStatementPdf(
     author: input.author,
     creator: 'WholesaleMate',
   );
-  for (final page in input.pages) {
-    final image = pw.RawImage(
-      bytes: page.rgba,
-      width: page.width,
-      height: page.height,
-    );
+  for (final png in input.pages) {
+    final image = pw.MemoryImage(png);
     document.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,
       margin: pw.EdgeInsets.zero,
@@ -571,7 +578,7 @@ class StatementPage extends StatelessWidget {
                     details: [
                       line.entry.description,
                       if (line.entry.paymentMethod.trim().isNotEmpty)
-                        line.entry.paymentMethod,
+                        paymentMethodLabel(l10n, line.entry.paymentMethod),
                     ].join(' · '),
                     sale:
                         line.entry.isSell ? formatMoney(line.entry.amount) : '',

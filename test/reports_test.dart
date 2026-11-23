@@ -141,8 +141,11 @@ void main() {
       expect([glass.sales, glass.collections, glass.due], [1000, 350, 650]);
       expect(
           [musical.sales, musical.collections, musical.due], [400, 100, 300]);
-      expect(report.collectionsByMethod,
-          {'bKash': 300.0, 'Cash': 100.0, 'Not specified': 50.0});
+      expect(report.collectionsByMethod, {
+        'bKash': 300.0,
+        'Cash': 100.0,
+        LedgerReport.unspecifiedMethod: 50.0
+      });
       expect(report.topBuyers.map((r) => r.customer.id), ['a', 'b']);
       expect(report.topBuyers.first.entries, 1);
     });
@@ -218,6 +221,38 @@ void main() {
       expect(report.isEmpty, isTrue);
       expect(report.collectionRate, isNull);
       expect(report.trend.every((b) => b.sales == 0), isTrue);
+    });
+
+    test('a payment at one store does not hide a stale debt at another', () {
+      final now = DateTime(2026, 11, 23);
+      final report = _report(
+        range: range,
+        now: now,
+        customers: [_customer('bondon')],
+        accounts: const [
+          StoreCustomer(storeId: 'glass', customerId: 'bondon'),
+          StoreCustomer(storeId: 'musical', customerId: 'bondon'),
+        ],
+        entries: [
+          // Owes Khan Musical and last paid there 90 days ago...
+          _entry(
+              '1', 'bondon', TransactionType.sell, 9000, DateTime(2026, 7, 1),
+              storeId: 'musical'),
+          _entry('2', 'bondon', TransactionType.payment, 1000,
+              DateTime(2026, 8, 25),
+              storeId: 'musical'),
+          // ...but paid Khan Glass five days ago.
+          _entry(
+              '3', 'bondon', TransactionType.sell, 700, DateTime(2026, 11, 1)),
+          _entry('4', 'bondon', TransactionType.payment, 500,
+              DateTime(2026, 11, 18)),
+        ],
+      );
+      expect(report.followUps, hasLength(1));
+      final row = report.followUps.single;
+      expect(row.due, 8000, reason: 'only the overdue store counts');
+      expect(row.lastPayment, DateTime(2026, 8, 25));
+      expect(row.daysSincePayment, 90);
     });
   });
 }

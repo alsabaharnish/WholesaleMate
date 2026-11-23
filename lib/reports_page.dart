@@ -720,6 +720,7 @@ class _MethodBreakdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Column(
       children: [
         for (final entry in methods.entries)
@@ -732,7 +733,9 @@ class _MethodBreakdown extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        entry.key,
+                        entry.key == LedgerReport.unspecifiedMethod
+                            ? l10n.reportMethodNotSpecified
+                            : paymentMethodLabel(l10n, entry.key),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),

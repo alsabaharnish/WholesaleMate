@@ -507,13 +507,18 @@ async function main() {
   if (!args.commit) {
     console.log('\nDry run complete. Re-run with --commit to apply.');
   } else if (!args.stripLegacy) {
+    // Must match the ORDER MATTERS steps in the header: rules before the
+    // build, or every wholesaler on the new build loses access to stores.
     console.log(
       '\nStep 1 done. Both the old and the new app read correct dues right ' +
-        'now.\nNext: deploy the Flutter build, then re-run with ' +
-        '--strip-legacy-balances, then deploy firestore.rules.'
+        'now.\nNext: deploy firestore.rules (step 2), then the Flutter ' +
+        'build (step 3), then re-run with --strip-legacy-balances (step 4).'
     );
   } else {
-    console.log('\nStep 3 done. Now deploy firestore.rules.');
+    console.log(
+      '\nStep 4 done. Customer profiles can be edited again; the migration ' +
+        'is complete.'
+    );
   }
 }
 

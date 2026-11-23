@@ -106,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sales'), findsWidgets);
-    expect(find.text('৳1,234,567.5'), findsWidgets);
+    expect(find.text('৳1,234,567.50'), findsWidgets);
     expect(find.text('৳200,000'), findsWidgets);
     expect(find.text('16%'), findsOneWidget);
 

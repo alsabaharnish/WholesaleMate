@@ -842,12 +842,6 @@ abstract class AppLocalizations {
   /// **'Collected'**
   String get commonCollected;
 
-  /// No description provided for @commonDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get commonDone;
-
   /// No description provided for @commonDue.
   ///
   /// In en, this message translates to:
@@ -896,12 +890,6 @@ abstract class AppLocalizations {
   /// **'Sales'**
   String get commonSales;
 
-  /// No description provided for @commonSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Save'**
-  String get commonSave;
-
   /// No description provided for @commonSettled.
   ///
   /// In en, this message translates to:
@@ -941,7 +929,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerAccountsMatch.
   ///
   /// In en, this message translates to:
-  /// **'{shown} of {total} accounts match this view.'**
+  /// **'{shown} of {total, plural, =1{1 account matches} other{{total} accounts match}} this view.'**
   String controllerAccountsMatch(int shown, int total);
 
   /// No description provided for @controllerAccountsSubtitle.
@@ -1061,7 +1049,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerCustomersAcrossStores.
   ///
   /// In en, this message translates to:
-  /// **'{customers} active retail customers across {stores} stores'**
+  /// **'{customers, plural, =1{1 active retail customer} other{{customers} active retail customers}} across {stores, plural, =1{1 store} other{{stores} stores}}'**
   String controllerCustomersAcrossStores(int customers, int stores);
 
   /// No description provided for @controllerEditDialogTitle.
@@ -2234,6 +2222,12 @@ abstract class AppLocalizations {
   /// **'Which of your stores does this customer buy from? Each store keeps its own ledger, dues and history.'**
   String get dialogStoresSectionSubtitle;
 
+  /// No description provided for @dialogTextTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This must be under {max} characters.'**
+  String dialogTextTooLong(int max);
+
   /// No description provided for @dialogTooManyDecimals.
   ///
   /// In en, this message translates to:
@@ -2378,12 +2372,6 @@ abstract class AppLocalizations {
   /// **'Add your first customer'**
   String get homeAddFirstCustomer;
 
-  /// No description provided for @homeAddFirstStore.
-  ///
-  /// In en, this message translates to:
-  /// **'Add your first store'**
-  String get homeAddFirstStore;
-
   /// No description provided for @homeAddsToBalance.
   ///
   /// In en, this message translates to:
@@ -2485,6 +2473,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose which store this belongs to first.'**
   String get homeChooseStoreFirst;
+
+  /// No description provided for @homeChooseStoreForEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Each store keeps its own ledger. Choose the store this entry belongs to.'**
+  String get homeChooseStoreForEntry;
 
   /// No description provided for @homeChooseWhatToRecord.
   ///
@@ -2951,13 +2945,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeMarkInactiveMessage.
   ///
   /// In en, this message translates to:
-  /// **'They will be removed from dashboard totals and activity. You can reactivate them anytime from Customers.'**
+  /// **'They will be removed from dashboard totals and activity in every store. You can reactivate them anytime from Customers.'**
   String get homeMarkInactiveMessage;
 
   /// No description provided for @homeMarkInactiveMessageWithBalance.
   ///
   /// In en, this message translates to:
-  /// **'They will be removed from dashboard totals and activity. Their {balances} and full history will be kept. You can reactivate them anytime from Customers.'**
+  /// **'They will be removed from dashboard totals and activity in every store. Their {balances} and full history will be kept. You can reactivate them anytime from Customers.'**
   String homeMarkInactiveMessageWithBalance(String balances);
 
   /// No description provided for @homeMarkInactiveTitle.
@@ -4673,7 +4667,7 @@ abstract class AppLocalizations {
   /// No description provided for @svcVerificationEmailNotSent.
   ///
   /// In en, this message translates to:
-  /// **'Your account was created, but the verification email could not be sent. Return to sign in and choose Resend verification email.'**
+  /// **'Your account was created, but the verification email could not be sent. Choose Resend verification email to try again.'**
   String get svcVerificationEmailNotSent;
 
   /// No description provided for @svcWholesalerExists.

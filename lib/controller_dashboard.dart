@@ -431,12 +431,9 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                               ),
                             ),
                           PrivacyMenuButton(accountEmail: widget.profile.email),
-                          if (AppLockScope.maybeOf(context)?.available ?? false)
-                            IconButton(
-                              onPressed: () => showAppLockSettings(context),
-                              tooltip: context.l10n.controllerAppLock,
-                              icon: const Icon(Icons.lock_outline),
-                            ),
+                          AppLockSettingsButton(
+                            tooltip: context.l10n.controllerAppLock,
+                          ),
                           IconButton(
                             onPressed: () => showLanguageSettings(context),
                             tooltip: context.l10n.languageTitle,
@@ -571,7 +568,7 @@ class _ControllerBody extends StatelessWidget {
     );
     final totalDue = serviceLedger.balances.totalDue;
 
-    final normalized = query.trim().toLowerCase();
+    final normalized = normalizeSearchQuery(query);
     final filtered = businesses
         .where((business) => business.matches(normalized))
         .where(
@@ -1390,7 +1387,7 @@ class _BusinessMetrics extends StatelessWidget {
       _InlineMetric(
         label: l10n.controllerMetricStores,
         value: activeStoreCount == storeCount
-            ? '$storeCount'
+            ? formatCount(storeCount)
             : l10n.controllerActiveOfTotal(activeStoreCount, storeCount),
       ),
       _InlineMetric(

@@ -24,7 +24,7 @@
   "svcInvitedEmailInvalid": "Enter a valid invited email address.",
   "svcCreateAccountFailed": "Could not create the account. Please try again.",
   "svcAccountNotCreated": "Firebase did not create the account.",
-  "svcVerificationEmailNotSent": "Your account was created, but the verification email could not be sent. Return to sign in and choose Resend verification email.",
+  "svcVerificationEmailNotSent": "Your account was created, but the verification email could not be sent. Choose Resend verification email to try again.",
   "svcSignInToVerify": "Sign in again to verify your email.",
   "svcTooManyVerificationEmails": "Too many verification emails were requested. Please wait and try again.",
   "svcResendVerificationFailed": "Could not resend the verification email. Please try again.",

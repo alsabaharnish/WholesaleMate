@@ -244,7 +244,9 @@ class AppTheme {
     return base.copyWith(
       extensions: <ThemeExtension<dynamic>>[palette],
       scaffoldBackgroundColor: palette.canvas,
-      splashFactory: InkSparkle.splashFactory,
+      // No splash override: Material 3 already picks the sparkle on Android
+      // and the cheaper ripple on the web and desktop, where the sparkle's
+      // shader is unsupported or costly.
       visualDensity: VisualDensity.standard,
       dividerTheme: DividerThemeData(
         color: palette.hairline,

@@ -139,7 +139,8 @@ class CustomerSalesRow {
   final int entries;
 }
 
-/// A customer who owes money and has not paid recently.
+/// A customer who owes money at one or more stores and has not paid there
+/// recently.
 class FollowUpRow {
   const FollowUpRow({
     required this.customer,
@@ -149,12 +150,16 @@ class FollowUpRow {
   });
 
   final Customer customer;
+
+  /// What the customer owes at the stores where a payment is overdue.
   final double due;
 
-  /// Date of the most recent payment, or null if they have never paid.
+  /// The most recent payment at the most overdue store, or null if they have
+  /// never paid there.
   final DateTime? lastPayment;
 
-  /// Days since [lastPayment], or since their first entry if never paid.
+  /// Days since [lastPayment], or since that store's first entry if the
+  /// customer never paid there.
   final int daysSincePayment;
 }
 
@@ -201,9 +206,6 @@ class LedgerReport {
     final buyerSales = <String, int>{};
     final buyerEntries = <String, int>{};
 
-    // Payments without a method are grouped under a label for display, in
-    // the app language at the time the report is built.
-    final unspecified = L10n.current.reportMethodNotSpecified;
     for (final item in inRange) {
       final amount = _poisha(item.amount);
       if (item.isSell) {
@@ -219,9 +221,8 @@ class LedgerReport {
         paymentCount++;
         storeCollections.update(item.storeId, (v) => v + amount,
             ifAbsent: () => amount);
-        final method = item.paymentMethod.trim().isEmpty
-            ? unspecified
-            : item.paymentMethod.trim();
+        // Keyed by the stored value; the screen translates it.
+        final method = item.paymentMethod.trim();
         methods.update(method, (v) => v + amount, ifAbsent: () => amount);
       }
     }
@@ -275,8 +276,12 @@ class LedgerReport {
   final List<ReportBucket> trend;
   final List<StoreReportRow> stores;
 
-  /// Collections per payment method, largest first.
+  /// Collections per stored payment method, largest first. Payments saved
+  /// without a method are under [unspecifiedMethod].
   final Map<String, double> collectionsByMethod;
+
+  /// The [collectionsByMethod] key for payments saved without a method.
+  static const unspecifiedMethod = '';
   final List<CustomerSalesRow> topBuyers;
   final List<FollowUpRow> followUps;
 
@@ -331,38 +336,54 @@ class LedgerReport {
     DateTime now,
   ) {
     final today = DateTime(now.year, now.month, now.day);
+    // Keyed by store account: each store keeps its own books, so a recent
+    // payment at one store says nothing about a debt gone stale at another.
     final lastPayment = <String, DateTime>{};
     final firstEntry = <String, DateTime>{};
     for (final item in all) {
-      final first = firstEntry[item.customerId];
+      final account = StoreCustomer.idFor(item.storeId, item.customerId);
+      final first = firstEntry[account];
       if (first == null || item.date.isBefore(first)) {
-        firstEntry[item.customerId] = item.date;
+        firstEntry[account] = item.date;
       }
       if (item.isSell) continue;
-      final last = lastPayment[item.customerId];
+      final last = lastPayment[account];
       if (last == null || item.date.isAfter(last)) {
-        lastPayment[item.customerId] = item.date;
+        lastPayment[account] = item.date;
       }
     }
 
     final rows = <FollowUpRow>[];
     for (final customer in customersById.values) {
       if (!customer.isActive) continue;
-      final due = balances.dueOf(customer.id);
-      if (due <= 0) continue;
-      final paid = lastPayment[customer.id];
-      final since = paid ?? firstEntry[customer.id];
-      final days = since == null
-          ? followUpAfterDays
-          : DayRange(since, today.isBefore(since) ? since : today).dayCount - 1;
-      // A recent first sale is not overdue yet; an opening balance with no
-      // entries at all has never been followed up, so it always qualifies.
-      if (days < followUpAfterDays) continue;
+      final overdue = <double>[];
+      DateTime? stalestPayment;
+      var stalestDays = -1;
+      for (final storeId in balances.storeIdsOf(customer.id)) {
+        final due = balances.dueOfAccount(storeId, customer.id);
+        if (due <= 0) continue;
+        final account = StoreCustomer.idFor(storeId, customer.id);
+        final paid = lastPayment[account];
+        final since = paid ?? firstEntry[account];
+        final days = since == null
+            ? followUpAfterDays
+            : DayRange(since, today.isBefore(since) ? since : today).dayCount -
+                1;
+        // A recent first sale is not overdue yet; an opening balance with no
+        // entries at all has never been followed up, so it always qualifies.
+        if (days < followUpAfterDays) continue;
+        overdue.add(due);
+        if (days > stalestDays) {
+          stalestDays = days;
+          stalestPayment = paid;
+        }
+      }
+      if (overdue.isEmpty) continue;
       rows.add(FollowUpRow(
         customer: customer,
-        due: due,
-        lastPayment: paid,
-        daysSincePayment: days,
+        due: sumMoneyAmounts(overdue),
+        lastPayment: stalestPayment,
+        daysSincePayment: stalestDays,
       ));
     }
     rows.sort((a, b) => b.due.compareTo(a.due));

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -59,10 +61,13 @@ class WholesaleMateApp extends StatefulWidget {
 class _WholesaleMateAppState extends State<WholesaleMateApp> {
   late final AuthService _authService = AuthService();
   late final LocaleController _language = widget.language ?? LocaleController();
+  final WorkspaceRoutes _workspaceRoutes = WorkspaceRoutes();
+  late final List<NavigatorObserver> _navigatorObservers = [_workspaceRoutes];
   late final Widget _home = AuthGate(
     authService: _authService,
     profileService: ProfileService(),
     registrationService: InvitationRegistrationService(),
+    workspaceRoutes: _workspaceRoutes,
   );
 
   @override
@@ -79,6 +84,7 @@ class _WholesaleMateAppState extends State<WholesaleMateApp> {
         locale: _language.locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: appLocalizationsDelegates,
+        navigatorObservers: _navigatorObservers,
         builder: (context, child) {
           // Services and formatting have no BuildContext; keep their
           // language in step with the one on screen.
@@ -99,22 +105,85 @@ class _WholesaleMateAppState extends State<WholesaleMateApp> {
   }
 }
 
-class AuthGate extends StatelessWidget {
+/// Screens opened on top of the signed-in workspace: statements, the phone
+/// calculator, dialogs and bottom sheets.
+///
+/// They belong to the session that opened them. When that session ends — a
+/// sign-out (including "Sign out instead" on the lock screen), a suspended
+/// account, or another user signing in — they are removed with it. Otherwise
+/// a customer statement opened before the phone was put down would stay on
+/// screen, shareable, after the lock had gone.
+class WorkspaceRoutes extends NavigatorObserver {
+  final List<Route<dynamic>> _routes = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _routes.add(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _routes.remove(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _routes.remove(route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (index < 0) return;
+    if (newRoute == null) {
+      _routes.removeAt(index);
+    } else {
+      _routes[index] = newRoute;
+    }
+  }
+
+  /// Removes every route above the home page at once, without an exit
+  /// animation that would briefly show what they contained.
+  void closeAll() {
+    final navigator = this.navigator;
+    if (navigator == null) return;
+    for (final route in _routes.reversed.toList()) {
+      if (route.isFirst || !route.isActive) continue;
+      navigator.removeRoute(route);
+    }
+  }
+
+  /// [closeAll] once the current frame has finished; the navigator cannot
+  /// change while the widget tree is being built or torn down.
+  void closeAllSoon() => scheduleMicrotask(closeAll);
+}
+
+class AuthGate extends StatefulWidget {
   const AuthGate({
     required this.authService,
     required this.profileService,
     required this.registrationService,
+    this.workspaceRoutes,
     super.key,
   });
 
   final AuthService authService;
   final ProfileService profileService;
   final InvitationRegistrationService registrationService;
+  final WorkspaceRoutes? workspaceRoutes;
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  /// Created once: a new stream on every rebuild would resubscribe, flash the
+  /// splash screen and tear the signed-in workspace down.
+  late final Stream<User?> _authChanges = widget.authService.authChanges;
 
   @override
   Widget build(BuildContext context) {
+    final authService = widget.authService;
+    final registrationService = widget.registrationService;
     return StreamBuilder<User?>(
-      stream: authService.authChanges,
+      stream: _authChanges,
       builder: (context, authSnapshot) {
         if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const SplashScreen();
@@ -139,8 +208,9 @@ class AuthGate extends StatelessWidget {
           key: ValueKey(user.uid),
           user: user,
           authService: authService,
-          profileService: profileService,
+          profileService: widget.profileService,
           registrationService: registrationService,
+          workspaceRoutes: widget.workspaceRoutes,
         );
       },
     );
@@ -156,6 +226,7 @@ class _RoleGate extends StatefulWidget {
     required this.authService,
     required this.profileService,
     required this.registrationService,
+    this.workspaceRoutes,
     super.key,
   });
 
@@ -163,6 +234,7 @@ class _RoleGate extends StatefulWidget {
   final AuthService authService;
   final ProfileService profileService;
   final InvitationRegistrationService registrationService;
+  final WorkspaceRoutes? workspaceRoutes;
 
   @override
   State<_RoleGate> createState() => _RoleGateState();
@@ -176,6 +248,10 @@ class _RoleGateState extends State<_RoleGate> {
   FirestoreService? _firestoreService;
   AppLockController? _appLock;
 
+  /// Which workspace is on screen — the controller's, or one business's — or
+  /// null when the profile shows an access screen instead.
+  String? _workspace;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -183,13 +259,21 @@ class _RoleGateState extends State<_RoleGate> {
     if (appLock == null || identical(appLock, _appLock)) return;
     _appLock = appLock;
     // A password typed moments ago is proof enough; a restored session is
-    // not, so it stays behind the lock.
+    // not, so it stays behind the lock. The window matches the relock delay,
+    // so reopening the app later than that never skips the lock.
     final signedInAt = widget.user.metadata.lastSignInTime;
     appLock.startSession(
       fresh: signedInAt != null &&
-          DateTime.now().difference(signedInAt).abs() <
-              const Duration(minutes: 2),
+          DateTime.now().difference(signedInAt).abs() < appLock.relockAfter,
     );
+  }
+
+  /// Screens opened from a workspace must not outlive it.
+  void _showWorkspace(String? workspace) {
+    if (_workspace != null && _workspace != workspace) {
+      widget.workspaceRoutes?.closeAllSoon();
+    }
+    _workspace = workspace;
   }
 
   FirestoreService _firestoreFor(String businessId) {
@@ -201,6 +285,9 @@ class _RoleGateState extends State<_RoleGate> {
 
   @override
   void dispose() {
+    // Scheduled before the lock is released, so the next frame shows neither
+    // the lock nor anything the session had open.
+    _showWorkspace(null);
     _appLock?.endSession();
     _firestoreService?.dispose();
     super.dispose();
@@ -211,76 +298,89 @@ class _RoleGateState extends State<_RoleGate> {
     return StreamBuilder<AppUserProfile?>(
       stream: _profile,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const SplashScreen();
-        }
-        if (snapshot.hasError) {
-          return AccessStateScreen(
-            icon: Icons.gpp_bad_outlined,
-            title: context.l10n.authProfileErrorTitle,
-            message: context.l10n.authProfileErrorMessage,
-            authService: widget.authService,
-            tone: AccessTone.danger,
-          );
-        }
-        final profile = snapshot.data;
-        if (profile == null) {
-          return InvitationVerificationScreen(
-            email: widget.user.email ?? '',
-            authService: widget.authService,
-            registrationService: widget.registrationService,
-            completeInvitation: true,
-          );
-        }
-        if (profile.isWholesaler && !widget.user.emailVerified) {
-          return InvitationVerificationScreen(
-            email: widget.user.email ?? profile.email,
-            authService: widget.authService,
-            registrationService: widget.registrationService,
-            completeInvitation: false,
-          );
-        }
-        if (profile.isPending) {
-          return AccessStateScreen(
-            icon: Icons.hourglass_top_outlined,
-            title: context.l10n.authPendingTitle,
-            message: context.l10n.authPendingMessage,
-            authService: widget.authService,
-            tone: AccessTone.warning,
-          );
-        }
-        if (!profile.active || profile.isSuspended) {
-          return AccessStateScreen(
-            icon: Icons.pause_circle_outline,
-            title: context.l10n.authSuspendedTitle,
-            message: context.l10n.authSuspendedMessage,
-            authService: widget.authService,
-            tone: AccessTone.danger,
-          );
-        }
-        if (profile.isController) {
-          return ControllerDashboard(
-            profile: profile,
-            authService: widget.authService,
-            controllerService: _controllerService,
-          );
-        }
-        if (profile.businessId.isEmpty) {
-          return AccessStateScreen(
-            icon: Icons.storefront_outlined,
-            title: context.l10n.authIncompleteTitle,
-            message: context.l10n.authIncompleteMessage,
-            authService: widget.authService,
-            tone: AccessTone.danger,
-          );
-        }
-        return HomeScreen(
-          key: ValueKey(profile.businessId),
-          profile: profile,
-          authService: widget.authService,
-          firestoreService: _firestoreFor(profile.businessId),
-        );
+        final screen = _screenFor(context, snapshot);
+        _showWorkspace(switch (screen) {
+          ControllerDashboard() => 'controller',
+          HomeScreen(:final profile) => 'business:${profile.businessId}',
+          _ => null,
+        });
+        return screen;
       },
+    );
+  }
+
+  Widget _screenFor(
+    BuildContext context,
+    AsyncSnapshot<AppUserProfile?> snapshot,
+  ) {
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return const SplashScreen();
+    }
+    if (snapshot.hasError) {
+      return AccessStateScreen(
+        icon: Icons.gpp_bad_outlined,
+        title: context.l10n.authProfileErrorTitle,
+        message: context.l10n.authProfileErrorMessage,
+        authService: widget.authService,
+        tone: AccessTone.danger,
+      );
+    }
+    final profile = snapshot.data;
+    if (profile == null) {
+      return InvitationVerificationScreen(
+        email: widget.user.email ?? '',
+        authService: widget.authService,
+        registrationService: widget.registrationService,
+        completeInvitation: true,
+      );
+    }
+    if (profile.isWholesaler && !widget.user.emailVerified) {
+      return InvitationVerificationScreen(
+        email: widget.user.email ?? profile.email,
+        authService: widget.authService,
+        registrationService: widget.registrationService,
+        completeInvitation: false,
+      );
+    }
+    if (profile.isPending) {
+      return AccessStateScreen(
+        icon: Icons.hourglass_top_outlined,
+        title: context.l10n.authPendingTitle,
+        message: context.l10n.authPendingMessage,
+        authService: widget.authService,
+        tone: AccessTone.warning,
+      );
+    }
+    if (!profile.active || profile.isSuspended) {
+      return AccessStateScreen(
+        icon: Icons.pause_circle_outline,
+        title: context.l10n.authSuspendedTitle,
+        message: context.l10n.authSuspendedMessage,
+        authService: widget.authService,
+        tone: AccessTone.danger,
+      );
+    }
+    if (profile.isController) {
+      return ControllerDashboard(
+        profile: profile,
+        authService: widget.authService,
+        controllerService: _controllerService,
+      );
+    }
+    if (profile.businessId.isEmpty) {
+      return AccessStateScreen(
+        icon: Icons.storefront_outlined,
+        title: context.l10n.authIncompleteTitle,
+        message: context.l10n.authIncompleteMessage,
+        authService: widget.authService,
+        tone: AccessTone.danger,
+      );
+    }
+    return HomeScreen(
+      key: ValueKey(profile.businessId),
+      profile: profile,
+      authService: widget.authService,
+      firestoreService: _firestoreFor(profile.businessId),
     );
   }
 }
