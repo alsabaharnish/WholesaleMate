@@ -8,6 +8,8 @@ import 'dialogs.dart';
 import 'formatting.dart';
 import 'models.dart';
 import 'privacy_screen.dart';
+import 'reports.dart';
+import 'reports_page.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -21,7 +23,15 @@ enum AppSection {
     Icons.account_balance_wallet_outlined,
     Icons.account_balance_wallet,
   ),
+  reports('Reports', Icons.insights_outlined, Icons.insights),
   calculator('Calculator', Icons.calculate_outlined, Icons.calculate);
+
+  /// Sections in the phone bottom bar. The calculator opens as its own
+  /// screen there, keeping the bar to the five destinations it can fit.
+  static final compactNavigation = [
+    for (final section in values)
+      if (section != AppSection.calculator) section,
+  ];
 
   const AppSection(this.label, this.icon, this.selectedIcon);
 
@@ -250,6 +260,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _goTo(AppSection section) {
+    if (section == AppSection.calculator && context.isCompact) {
+      _openCalculator();
+      return;
+    }
     if (_section == section) return;
     setState(() => _section = section);
     if (_sectionController.hasClients) {
@@ -259,6 +273,23 @@ class _HomeScreenState extends State<HomeScreen> {
         curve: Curves.easeOutCubic,
       );
     }
+  }
+
+  /// The calculator as a full screen on phones, sharing the same in-memory
+  /// calculation and history as the wide-layout section.
+  void _openCalculator() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+        ),
+        extendBodyBehindAppBar: true,
+        body: SafeArea(
+          child: AccountingCalculatorPage(calculator: _calculator),
+        ),
+      ),
+    ));
   }
 
   /// Switches the workspace to one store, or to the combined view when null.
@@ -1236,8 +1267,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             compact: true,
                           ),
                           actions: [
-                            PrivacyMenuButton(
-                                accountEmail: widget.profile.email),
+                            IconButton(
+                              onPressed: _openCalculator,
+                              tooltip: 'Calculator',
+                              icon: const Icon(Icons.calculate_outlined),
+                            ),
                             _MobileProfileMenu(
                               businessName: _businessName,
                               email: widget.profile.email,
@@ -1296,18 +1330,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   bottomNavigationBar: compact
                       ? NavigationBar(
-                          selectedIndex: _section.index,
+                          selectedIndex: AppSection.compactNavigation
+                              .indexOf(_section)
+                              .clamp(0, AppSection.compactNavigation.length),
                           onDestinationSelected: (index) =>
-                              _goTo(AppSection.values[index]),
+                              _goTo(AppSection.compactNavigation[index]),
                           destinations: [
-                            for (final section in AppSection.values)
+                            for (final section in AppSection.compactNavigation)
                               NavigationDestination(
                                 icon: Icon(section.icon),
                                 selectedIcon: Icon(section.selectedIcon),
-                                label: width < 380 &&
-                                        section == AppSection.calculator
-                                    ? 'Calc'
-                                    : section.label,
+                                label: section.label,
                               ),
                           ],
                         )
@@ -1348,6 +1381,7 @@ class _HomeScreenState extends State<HomeScreen> {
           label: const Text('New entry'),
         );
       case AppSection.dues:
+      case AppSection.reports:
       case AppSection.calculator:
         return null;
     }
@@ -1497,6 +1531,18 @@ class _HomeScreenState extends State<HomeScreen> {
           onReminder: _sendReminder,
           onCall: (customer) => _call(customer.phone),
           onCollect: (customer) => _collectDue(view, customer),
+        );
+      case AppSection.reports:
+        return _Page(
+          title: 'Reports',
+          subtitle: '$scopeLabel · sales, collections and follow-ups',
+          child: ReportsView(
+            transactions: view.transactions,
+            customers: view.customers,
+            stores: view.stores,
+            balances: balances,
+            onOpenLedger: openLedger,
+          ),
         );
       case AppSection.calculator:
         return AccountingCalculatorPage(calculator: _calculator);
@@ -4062,13 +4108,51 @@ class _TransactionsPageState extends State<TransactionsPage> {
   TransactionType? _filter;
   String _query = '';
 
+  /// Business-date filter; null shows every date.
+  ReportPeriod? _period;
+  DayRange? _customRange;
+
+  DayRange? get _range => _period == ReportPeriod.custom
+      ? _customRange
+      : _period?.rangeAt(DateTime.now());
+
+  String get _dateLabel {
+    final range = _range;
+    if (_period == null || range == null) return 'Any date';
+    if (_period != ReportPeriod.custom) return _period!.label;
+    return range.start == range.end
+        ? formatDate(range.start)
+        : '${formatDate(range.start)} – ${formatDate(range.end)}';
+  }
+
+  Future<void> _chooseCustomRange() async {
+    final now = DateTime.now();
+    final current = _range;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: current == null
+          ? null
+          : DateTimeRange(start: current.start, end: current.end),
+      helpText: 'Show entries dated',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _customRange = DayRange(picked.start, picked.end);
+      _period = ReportPeriod.custom;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final customers = {for (final c in widget.customers) c.id: c};
+    final range = _range;
 
     final items = widget.transactions.where((item) {
       if (_filter != null && item.type != _filter) return false;
+      if (range != null && !range.contains(item.date)) return false;
       if (_query.isEmpty) return true;
       final shop = customers[item.customerId]?.shopName ?? '';
       return shop.toLowerCase().contains(_query) ||
@@ -4145,6 +4229,38 @@ class _TransactionsPageState extends State<TransactionsPage> {
                             () => _filter = TransactionType.payment,
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        MenuAnchor(
+                          menuChildren: [
+                            MenuItemButton(
+                              leadingIcon: const Icon(Icons.all_inclusive),
+                              onPressed: () => setState(() => _period = null),
+                              child: const Text('Any date'),
+                            ),
+                            for (final option in ReportPeriod.values)
+                              if (option != ReportPeriod.custom)
+                                MenuItemButton(
+                                  leadingIcon: const Icon(Icons.event_outlined),
+                                  onPressed: () =>
+                                      setState(() => _period = option),
+                                  child: Text(option.label),
+                                ),
+                            MenuItemButton(
+                              leadingIcon:
+                                  const Icon(Icons.date_range_outlined),
+                              onPressed: _chooseCustomRange,
+                              child: const Text('Custom range…'),
+                            ),
+                          ],
+                          builder: (context, controller, _) => _FilterChip(
+                            label: _dateLabel,
+                            icon: Icons.calendar_today_outlined,
+                            selected: _period != null,
+                            onSelected: () => controller.isOpen
+                                ? controller.close()
+                                : controller.open(),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -4156,7 +4272,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
               sales: sales,
               payments: payments,
               count: items.length,
-              filtered: _filter != null || _query.isNotEmpty,
+              filtered: _filter != null || _query.isNotEmpty || _period != null,
             ),
             const SizedBox(height: 12),
           ],
@@ -4207,17 +4323,26 @@ class _FilterChip extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.color,
+    this.icon,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onSelected;
   final Color? color;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final accent = color ?? context.palette.brand;
     return ChoiceChip(
+      avatar: icon == null
+          ? null
+          : Icon(
+              icon,
+              size: 16,
+              color: selected ? accent : context.palette.subtle,
+            ),
       label: Text(label),
       selected: selected,
       onSelected: (_) => onSelected(),
