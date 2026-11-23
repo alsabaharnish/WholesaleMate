@@ -1742,6 +1742,7 @@ class LedgerDialog extends StatelessWidget {
     required this.balance,
     required this.onCall,
     required this.onWhatsApp,
+    this.onStatement,
     this.canRecord = true,
     this.canEditEntries = true,
     this.readOnlyReason,
@@ -1762,6 +1763,10 @@ class LedgerDialog extends StatelessWidget {
   final double balance;
   final VoidCallback onCall;
   final VoidCallback onWhatsApp;
+
+  /// Opens a shareable statement of this ledger. Available even when the
+  /// ledger is read-only, since it never changes any records.
+  final VoidCallback? onStatement;
   final bool canRecord;
   final bool canEditEntries;
   final String? readOnlyReason;
@@ -1834,12 +1839,25 @@ class LedgerDialog extends StatelessWidget {
                     onCall();
                   } else if (value == 'message') {
                     onWhatsApp();
+                  } else if (value == 'statement') {
+                    onStatement?.call();
                   } else if (value == 'edit') {
                     Navigator.pop(context, const LedgerActionEdit());
                   }
                 },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
+                itemBuilder: (context) => [
+                  if (onStatement != null)
+                    const PopupMenuItem(
+                      value: 'statement',
+                      child: Row(
+                        children: [
+                          Icon(Icons.description_outlined, size: 19),
+                          SizedBox(width: 12),
+                          Text('Share statement'),
+                        ],
+                      ),
+                    ),
+                  const PopupMenuItem(
                     value: 'call',
                     child: Row(
                       children: [
@@ -1849,7 +1867,7 @@ class LedgerDialog extends StatelessWidget {
                       ],
                     ),
                   ),
-                  PopupMenuItem(
+                  const PopupMenuItem(
                     value: 'message',
                     child: Row(
                       children: [
@@ -1859,7 +1877,7 @@ class LedgerDialog extends StatelessWidget {
                       ],
                     ),
                   ),
-                  PopupMenuItem(
+                  const PopupMenuItem(
                     value: 'edit',
                     child: Row(
                       children: [
@@ -1872,6 +1890,12 @@ class LedgerDialog extends StatelessWidget {
                 ],
               )
             else ...[
+              if (onStatement != null)
+                IconButton(
+                  onPressed: onStatement,
+                  tooltip: 'Share statement',
+                  icon: const Icon(Icons.description_outlined),
+                ),
               IconButton(
                 onPressed: onCall,
                 tooltip: 'Call',

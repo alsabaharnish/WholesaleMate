@@ -1,0 +1,704 @@
+import 'dart:convert';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'formatting.dart';
+import 'models.dart';
+import 'reports.dart';
+import 'statement.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Shares a CSV export as a file through the system share sheet.
+Future<void> shareCsvFile(
+  BuildContext context, {
+  required String kind,
+  required String csv,
+}) async {
+  final name = exportFileName(kind, DateTime.now(), 'csv');
+  try {
+    await SharePlus.instance.share(ShareParams(
+      files: [
+        XFile.fromData(
+          Uint8List.fromList(utf8.encode(csv)),
+          mimeType: 'text/csv',
+          name: name,
+        ),
+      ],
+      fileNameOverrides: [name],
+      subject: 'WholesaleMate $kind export',
+    ));
+  } catch (error) {
+    if (kDebugMode) debugPrint('CSV export failed: $error');
+    if (context.mounted) {
+      showAppMessage(
+        context,
+        'Could not export the file. Please try again.',
+        tone: MessageTone.danger,
+      );
+    }
+  }
+}
+
+/// A4 in PDF points; statement pages are laid out at this logical size.
+const _pageSize = Size(595, 842);
+const _firstPageRows = 20;
+const _pageRows = 31;
+
+/// Splits statement lines into printed pages.
+@visibleForTesting
+List<List<StatementLine>> paginateStatement(List<StatementLine> lines) {
+  if (lines.length <= _firstPageRows) return [lines];
+  final pages = [lines.sublist(0, _firstPageRows)];
+  for (var start = _firstPageRows; start < lines.length; start += _pageRows) {
+    pages.add(lines.sublist(start, (start + _pageRows).clamp(0, lines.length)));
+  }
+  return pages;
+}
+
+/// Preview and share a customer's statement at one store.
+class StatementScreen extends StatefulWidget {
+  const StatementScreen({
+    required this.customer,
+    required this.store,
+    required this.businessName,
+    required this.openingBalance,
+    required this.transactions,
+    this.now,
+    super.key,
+  });
+
+  final Customer customer;
+  final Store store;
+  final String businessName;
+  final double openingBalance;
+  final List<LedgerTransaction> transactions;
+  final DateTime Function()? now;
+
+  @override
+  State<StatementScreen> createState() => _StatementScreenState();
+}
+
+class _StatementScreenState extends State<StatementScreen> {
+  /// Null shows the whole account history.
+  ReportPeriod? _period;
+  DayRange? _custom;
+  bool _busy = false;
+  final _pageKeys = <GlobalKey>[];
+
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+
+  DayRange? get _range =>
+      _period == ReportPeriod.custom ? _custom : _period?.rangeAt(_now);
+
+  CustomerStatement get _statement => CustomerStatement.build(
+        customer: widget.customer,
+        store: widget.store,
+        businessName: widget.businessName,
+        openingBalance: widget.openingBalance,
+        transactions: widget.transactions,
+        generatedAt: _now,
+        range: _range,
+      );
+
+  Future<void> _choose(ReportPeriod? period) async {
+    if (period != ReportPeriod.custom) {
+      setState(() => _period = period);
+      return;
+    }
+    final now = _now;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year, now.month, now.day),
+      helpText: 'Statement period',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _custom = DayRange(picked.start, picked.end);
+      _period = ReportPeriod.custom;
+    });
+  }
+
+  String get _fileStem =>
+      '${widget.customer.shopName}-statement-${formatDate(_now)}'
+          .replaceAll(RegExp(r'[^\w\-]+'), '-')
+          .replaceAll(RegExp(r'-+'), '-');
+
+  Future<void> _run(Future<void> Function() task, String failure) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await task();
+    } catch (error) {
+      if (kDebugMode) debugPrint('Statement share failed: $error');
+      if (mounted) {
+        showAppMessage(context, failure, tone: MessageTone.danger);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sharePdf(CustomerStatement statement) => _run(() async {
+        await WidgetsBinding.instance.endOfFrame;
+        final pages = <({Uint8List rgba, int width, int height})>[];
+        for (final key in _pageKeys) {
+          final boundary =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          final data =
+              await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          pages.add((
+            rgba: data!.buffer.asUint8List(),
+            width: image.width,
+            height: image.height,
+          ));
+          image.dispose();
+        }
+        final bytes = await compute(
+          buildStatementPdf,
+          (
+            pages: pages,
+            title: 'Statement — ${statement.customer.shopName}',
+            author: statement.businessName,
+          ),
+        );
+        await SharePlus.instance.share(ShareParams(
+          files: [
+            XFile.fromData(
+              bytes,
+              mimeType: 'application/pdf',
+              name: '$_fileStem.pdf',
+            ),
+          ],
+          fileNameOverrides: ['$_fileStem.pdf'],
+          subject: 'Account statement — ${statement.customer.shopName}',
+          sharePositionOrigin: _shareOrigin(),
+        ));
+      }, 'Could not create the PDF. Please try again.');
+
+  Future<void> _shareText(CustomerStatement statement) => _run(
+        () => SharePlus.instance.share(ShareParams(
+          text: statement.toText(),
+          subject: 'Account statement — ${statement.customer.shopName}',
+          sharePositionOrigin: _shareOrigin(),
+        )),
+        'Could not open the share sheet.',
+      );
+
+  Future<void> _sendWhatsApp(CustomerStatement statement) async {
+    final customer = statement.customer;
+    final phone = normalizeBangladeshPhone(
+      customer.whatsappNumber.trim().isEmpty
+          ? customer.phone
+          : customer.whatsappNumber,
+    );
+    if (phone.isEmpty) {
+      showAppMessage(
+        context,
+        'No WhatsApp number saved for this customer. Use Share text instead.',
+        tone: MessageTone.danger,
+      );
+      return;
+    }
+    final text = Uri.encodeComponent(statement.toText(maxEntries: 10));
+    var launched = false;
+    try {
+      launched = await launchUrl(
+        Uri.parse('https://wa.me/$phone?text=$text'),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && mounted) {
+      showAppMessage(context, 'Could not open WhatsApp.',
+          tone: MessageTone.danger);
+    }
+  }
+
+  Rect? _shareOrigin() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final statement = _statement;
+    final pages = paginateStatement(statement.lines);
+    while (_pageKeys.length < pages.length) {
+      _pageKeys.add(GlobalKey());
+    }
+    _pageKeys.length = pages.length;
+
+    final periods = <(ReportPeriod?, String)>[
+      (null, 'All entries'),
+      for (final period in ReportPeriod.values)
+        if (period != ReportPeriod.today)
+          (period, period == ReportPeriod.custom ? 'Custom…' : period.label),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Account statement'),
+      ),
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                for (final (period, label) in periods) ...[
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _period == period,
+                    onSelected: (_) => _choose(period),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+          Expanded(
+            child: ColoredBox(
+              color: context.palette.canvas,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints:
+                        BoxConstraints(maxWidth: _pageSize.width * 1.2),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < pages.length; i++) ...[
+                          Material(
+                            elevation: 2,
+                            child: FittedBox(
+                              child: RepaintBoundary(
+                                key: _pageKeys[i],
+                                child: StatementPage(
+                                  statement: statement,
+                                  lines: pages[i],
+                                  pageNumber: i + 1,
+                                  pageCount: pages.length,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _sharePdf(statement),
+                    icon: _busy
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Share PDF'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _shareText(statement),
+                    icon: const Icon(Icons.ios_share),
+                    label: const Text('Share text'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _sendWhatsApp(statement),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: const Text('Send on WhatsApp'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Builds the PDF from rendered page images. Runs off the UI thread through
+/// `compute`, so it only takes sendable data.
+@visibleForTesting
+Future<Uint8List> buildStatementPdf(
+  ({
+    List<({Uint8List rgba, int width, int height})> pages,
+    String title,
+    String author,
+  }) input,
+) async {
+  final document = pw.Document(
+    title: input.title,
+    author: input.author,
+    creator: 'WholesaleMate',
+  );
+  for (final page in input.pages) {
+    final image = pw.RawImage(
+      bytes: page.rgba,
+      width: page.width,
+      height: page.height,
+    );
+    document.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: pw.EdgeInsets.zero,
+      build: (_) => pw.Image(image, fit: pw.BoxFit.fill),
+    ));
+  }
+  return document.save();
+}
+
+/// One printed A4 page, always in the light paper style and at a fixed text
+/// size so every phone produces the same document.
+class StatementPage extends StatelessWidget {
+  const StatementPage({
+    required this.statement,
+    required this.lines,
+    required this.pageNumber,
+    required this.pageCount,
+    super.key,
+  });
+
+  final CustomerStatement statement;
+  final List<StatementLine> lines;
+  final int pageNumber;
+  final int pageCount;
+
+  static const _ink = Color(0xFF17213A);
+  static const _muted = Color(0xFF5B6478);
+  static const _rule = Color(0xFFDCE0EA);
+  static const _sale = Color(0xFFB4283A);
+  static const _payment = Color(0xFF0E7352);
+
+  @override
+  Widget build(BuildContext context) {
+    final first = pageNumber == 1;
+    final last = pageNumber == pageCount;
+    final store = statement.store;
+    final customer = statement.customer;
+
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: Theme(
+        data: AppTheme.light(),
+        child: DefaultTextStyle(
+          style: const TextStyle(fontSize: 9, color: _ink, height: 1.3),
+          child: Container(
+            width: _pageSize.width,
+            height: _pageSize.height,
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(36, 34, 36, 26),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (first) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              statement.businessName.trim().isEmpty
+                                  ? store.storeName
+                                  : statement.businessName,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                store.storeName,
+                                store.location,
+                                store.phone,
+                              ].where((s) => s.trim().isNotEmpty).join(' · '),
+                              style: const TextStyle(color: _muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Text(
+                            'ACCOUNT STATEMENT',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: Color(0xFF493AC4),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(statement.periodLabel,
+                              style: const TextStyle(color: _muted)),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F6FA),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('STATEMENT FOR',
+                            style: TextStyle(
+                                fontSize: 7.5,
+                                color: _muted,
+                                fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 3),
+                        Text(customer.shopName,
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w800)),
+                        Text(
+                          [
+                            customer.ownerName,
+                            customer.phone,
+                            customer.location,
+                          ].where((s) => s.trim().isNotEmpty).join(' · '),
+                          style: const TextStyle(color: _muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _SummaryBox(
+                          'Brought forward',
+                          CustomerStatement.describeBalance(
+                              statement.broughtForward)),
+                      const SizedBox(width: 8),
+                      _SummaryBox('Sales', formatMoney(statement.sales)),
+                      const SizedBox(width: 8),
+                      _SummaryBox('Payments', formatMoney(statement.payments)),
+                      const SizedBox(width: 8),
+                      _SummaryBox(
+                        'Balance',
+                        CustomerStatement.describeBalance(statement.closing),
+                        strong: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ] else ...[
+                  Text(
+                    '${customer.shopName} · ${store.storeName} · '
+                    '${statement.periodLabel} (continued)',
+                    style: const TextStyle(color: _muted),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                const _TableRow(
+                  date: 'Date',
+                  details: 'Details',
+                  sale: 'Sale',
+                  payment: 'Payment',
+                  balance: 'Balance',
+                  header: true,
+                ),
+                if (first && statement.range != null)
+                  _TableRow(
+                    date: formatDate(statement.range!.start),
+                    details: 'Balance brought forward',
+                    sale: '',
+                    payment: '',
+                    balance: CustomerStatement.describeBalance(
+                        statement.broughtForward),
+                  ),
+                if (first && statement.range == null)
+                  _TableRow(
+                    date: '',
+                    details: 'Opening balance',
+                    sale: '',
+                    payment: '',
+                    balance: CustomerStatement.describeBalance(
+                        statement.broughtForward),
+                  ),
+                for (final line in lines)
+                  _TableRow(
+                    date: formatDate(line.entry.date),
+                    details: [
+                      line.entry.description,
+                      if (line.entry.paymentMethod.trim().isNotEmpty)
+                        line.entry.paymentMethod,
+                    ].join(' · '),
+                    sale:
+                        line.entry.isSell ? formatMoney(line.entry.amount) : '',
+                    payment:
+                        line.entry.isSell ? '' : formatMoney(line.entry.amount),
+                    balance: CustomerStatement.describeBalance(line.balance),
+                  ),
+                if (statement.lines.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('No entries in this period.',
+                        style: TextStyle(color: _muted)),
+                  ),
+                if (last)
+                  _TableRow(
+                    date: '',
+                    details: 'Closing balance',
+                    sale: formatMoney(statement.sales),
+                    payment: formatMoney(statement.payments),
+                    balance:
+                        CustomerStatement.describeBalance(statement.closing),
+                    header: true,
+                  ),
+                const Spacer(),
+                const Divider(color: _rule, height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Generated ${formatDate(statement.generatedAt)} with '
+                        'WholesaleMate. Please report any difference promptly.',
+                        style: const TextStyle(fontSize: 7.5, color: _muted),
+                      ),
+                    ),
+                    Text('Page $pageNumber of $pageCount',
+                        style: const TextStyle(fontSize: 7.5, color: _muted)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryBox extends StatelessWidget {
+  const _SummaryBox(this.label, this.value, {this.strong = false});
+
+  final String label;
+  final String value;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: strong ? const Color(0xFF493AC4) : StatementPage._rule,
+          ),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 7.5, color: StatementPage._muted)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TableRow extends StatelessWidget {
+  const _TableRow({
+    required this.date,
+    required this.details,
+    required this.sale,
+    required this.payment,
+    required this.balance,
+    this.header = false,
+  });
+
+  final String date;
+  final String details;
+  final String sale;
+  final String payment;
+  final String balance;
+  final bool header;
+
+  @override
+  Widget build(BuildContext context) {
+    final weight = header ? FontWeight.w800 : FontWeight.w400;
+    Widget cell(String text, int flex,
+            {TextAlign align = TextAlign.start, Color? color}) =>
+        Expanded(
+          flex: flex,
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: align,
+            style: TextStyle(fontWeight: weight, color: color),
+          ),
+        );
+    return Container(
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: header ? const Color(0xFFF5F6FA) : null,
+        border: const Border(
+          bottom: BorderSide(color: StatementPage._rule, width: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          cell(date, 14),
+          cell(details, 30),
+          cell(sale, 14,
+              align: TextAlign.end, color: header ? null : StatementPage._sale),
+          cell(payment, 14,
+              align: TextAlign.end,
+              color: header ? null : StatementPage._payment),
+          cell(balance, 18, align: TextAlign.end),
+        ],
+      ),
+    );
+  }
+}

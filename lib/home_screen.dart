@@ -11,6 +11,8 @@ import 'privacy_screen.dart';
 import 'reports.dart';
 import 'reports_page.dart';
 import 'services.dart';
+import 'statement.dart';
+import 'statement_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -1072,6 +1074,21 @@ class _HomeScreenState extends State<HomeScreen> {
           customer,
           balances.dueOfAccount(store.id, customer.id),
         ),
+        onStatement: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => StatementScreen(
+              customer: customer,
+              store: store,
+              businessName: _businessName,
+              openingBalance: account.openingBalance,
+              transactions: view.transactions
+                  .where((item) =>
+                      item.customerId == customer.id &&
+                      item.storeId == store.id)
+                  .toList(),
+            ),
+          ),
+        ),
       ),
     );
     if (action == null || !mounted) return;
@@ -1511,6 +1528,22 @@ class _HomeScreenState extends State<HomeScreen> {
             advance: balances.advanceOf(customer.id),
           ),
           onAdd: _saveCustomer,
+          onExport: (items) => shareCsvFile(
+            context,
+            kind: 'customers',
+            csv: customersCsv(
+              items,
+              balances: balances,
+              storeNamesByCustomer: storeNamesByCustomer.isEmpty
+                  ? {
+                      for (final account in view.accounts)
+                        account.customerId: [
+                          storeNames[account.storeId] ?? '',
+                        ],
+                    }
+                  : storeNamesByCustomer,
+            ),
+          ),
         );
       case AppSection.transactions:
         return TransactionsPage(
@@ -1520,6 +1553,15 @@ class _HomeScreenState extends State<HomeScreen> {
           readOnlyReason: readOnlyReason,
           onAdd: (type) => _saveTransaction(view, type),
           onEdit: (item) => _saveTransaction(view, item.type, existing: item),
+          onExport: (items) => shareCsvFile(
+            context,
+            kind: 'entries',
+            csv: entriesCsv(
+              items,
+              customers: {for (final c in view.customers) c.id: c},
+              storeNames: storeNames,
+            ),
+          ),
         );
       case AppSection.dues:
         return DuesPage(
@@ -3548,6 +3590,7 @@ class CustomersPage extends StatefulWidget {
     required this.onAdd,
     this.storeNamesByCustomer = const {},
     this.readOnlyReason,
+    this.onExport,
     super.key,
   });
 
@@ -3563,6 +3606,9 @@ class CustomersPage extends StatefulWidget {
   final ValueChanged<Customer> onEdit;
   final void Function(Customer customer, bool active) onSetActive;
   final VoidCallback onAdd;
+
+  /// Exports the customers currently listed, after search and filters.
+  final ValueChanged<List<Customer>>? onExport;
 
   @override
   State<CustomersPage> createState() => _CustomersPageState();
@@ -3656,6 +3702,13 @@ class _CustomersPageState extends State<CustomersPage> {
                     CustomerSort.name: 'Shop name',
                   },
                 ),
+                if (widget.onExport != null)
+                  IconButton(
+                    onPressed:
+                        items.isEmpty ? null : () => widget.onExport!(items),
+                    tooltip: 'Export customers as CSV',
+                    icon: const Icon(Icons.file_download_outlined),
+                  ),
               ],
             ),
           if (hasCustomers) const SizedBox(height: 14),
@@ -4084,8 +4137,12 @@ class TransactionsPage extends StatefulWidget {
     required this.onEdit,
     this.storeNames = const {},
     this.readOnlyReason,
+    this.onExport,
     super.key,
   });
+
+  /// Exports the entries currently listed, after search and filters.
+  final ValueChanged<List<LedgerTransaction>>? onExport;
 
   final List<Customer> customers;
   final List<LedgerTransaction> transactions;
@@ -4265,6 +4322,13 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     ),
                   ),
                 ),
+                if (widget.onExport != null)
+                  IconButton(
+                    onPressed:
+                        items.isEmpty ? null : () => widget.onExport!(items),
+                    tooltip: 'Export entries as CSV',
+                    icon: const Icon(Icons.file_download_outlined),
+                  ),
               ],
             ),
             const SizedBox(height: 10),

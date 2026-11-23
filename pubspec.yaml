@@ -16,6 +16,8 @@ dependencies:
   intl: ^0.20.2
   url_launcher: ^6.3.2
   firebase_crashlytics: ^5.2.6
+  share_plus: ^13.3.1
+  pdf: ^3.13.1
 
 dev_dependencies:
   flutter_test:
