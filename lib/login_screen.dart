@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'register_screen.dart';
+import 'privacy_screen.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -51,6 +52,10 @@ class _LoginScreenState extends State<LoginScreen> {
       // On success the auth stream swaps this screen out; nothing to do here.
     } on AuthFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not sign in. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -129,12 +134,20 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       showAppMessage(
         context,
-        'Reset email sent to $email. Check the inbox and spam folder.',
+        'If $email has an account, a reset link will arrive shortly. '
+        'Check the inbox and spam folder.',
         tone: MessageTone.success,
       );
     } on AuthFailure catch (error) {
       if (!mounted) return;
       showAppMessage(context, error.message, tone: MessageTone.danger);
+    } catch (_) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        'Could not send the reset email. Please try again.',
+        tone: MessageTone.danger,
+      );
     }
   }
 
@@ -327,6 +340,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    const PrivacyLinks(),
                   ],
                 ),
               ),
@@ -443,13 +458,14 @@ class _AmbientOrb extends StatelessWidget {
   }
 }
 
-/// Developer attribution. Tapping the name opens the user's mail client with a
-/// pre-addressed message; it never sends anything on its own.
+/// Company attribution: WholesaleMate is a product of Impact Sol. Tapping the
+/// name opens the user's mail client with a pre-addressed message; it never
+/// sends anything on its own.
 class DeveloperCredit extends StatelessWidget {
   const DeveloperCredit({this.light = false, super.key});
 
-  static const String developerName = 'AL SABAH ARNISH';
-  static const String developerEmail = 'arnish.cse.sdcs@gmail.com';
+  static const String developerName = 'Impact Sol';
+  static const String developerEmail = 'connect@impact-sol.com';
 
   final bool light;
 
@@ -514,7 +530,7 @@ class DeveloperCredit extends StatelessWidget {
                     runSpacing: 2,
                     children: [
                       Text(
-                        'Designed & developed by',
+                        'A product of',
                         style: TextStyle(color: mutedColor, fontSize: 12),
                       ),
                       Row(

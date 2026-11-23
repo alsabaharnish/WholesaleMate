@@ -7,6 +7,13 @@ WholesaleMate is a Flutter and Firebase wholesale ledger with two separated role
   store's retailer customers, editable sales and payments, ledgers, dues,
   inactive customer records and an in-app accounting calculator.
 
+For Google Play preparation, see [Android release builds](docs/ANDROID_RELEASE.md),
+the [submission handoff](docs/PLAY_STORE_SUBMISSION.md) and the
+[readiness review](docs/PLAY_STORE_READINESS.md), which lists the remaining
+blockers. Production submission
+requires a private upload signing key, live privacy/deletion URLs, accurate Play
+declarations and device testing. Unsigned verification bundles cannot be uploaded.
+
 ## Multi-store model
 
 A wholesaler account is an umbrella that owns one or more stores:
@@ -55,8 +62,6 @@ The controller cannot directly choose another user's password on the Spark plan.
 ## Local validation
 
 ```bash
-flutterfire configure --project=wholesalemate-24327 --platforms=web
-flutter clean
 flutter pub get
 flutter analyze
 flutter test

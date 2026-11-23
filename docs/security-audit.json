@@ -1,0 +1,81 @@
+{
+  "score": 5,
+  "summary": "Local audit of Firestore rules: strict tenant ownership, controller ACLs, immutable financial identity, bounded schemas, verified-email invitation claims that must consume the invite, and active-customer checks on new entries passed 16 emulator regression tests. This is a scoped code and emulator assessment, not a certification of deployed rules or production Firebase settings.",
+  "findings": [
+    {
+      "check": "Quota and cost exhaustion",
+      "severity": "medium",
+      "issue": "On the Spark plan the controller dashboard listens to every tenant's documents, and the rules cannot cap how many documents a tenant creates. Growth or a scripted client can exhaust the project-wide daily free quota for all tenants.",
+      "recommendation": "Enable Firebase App Check (Play Integrity) with Firestore enforcement, and move controller totals to aggregate or paginated queries before the data grows large.",
+      "status": "open"
+    },
+    {
+      "check": "Controller login domain",
+      "severity": "high if applicable",
+      "issue": "A bare username signs in as <username>@wholesalemate.app. That domain had no DNS name servers when checked; whoever controls its mail would receive password-reset links for such accounts.",
+      "recommendation": "Use a real, owner-controlled mailbox for every controller login, or confirm ownership of wholesalemate.app and its MX records.",
+      "status": "owner to confirm"
+    }
+  ],
+  "resolved_findings": [
+    {
+      "check": "Type safety and monetary integrity",
+      "severity": "minor",
+      "issue": "Transactions and opening balances accepted fractions smaller than one poisha even though app forms allow at most two decimal places. A direct client write of 1.005 succeeded before the fix.",
+      "recommendation": "Enforce an exact two-decimal round trip on both create and update validators; matching client service validation now rejects invalid writes before they are queued.",
+      "status": "fixed and verified locally"
+    },
+    {
+      "check": "Invitation consumption",
+      "severity": "minor",
+      "issue": "users/{uid} and businesses/{uid} could be created from a waiting invite without marking it registered in the same batch, leaving the invite reusable.",
+      "recommendation": "Registration creates now require getAfter() to show the invite registered to the caller, and the invite claim requires both documents to exist after the batch.",
+      "status": "fixed and verified locally (23 November 2026)"
+    },
+    {
+      "check": "Inactive customer entries",
+      "severity": "minor",
+      "issue": "Direct client writes could record a new entry for, or reassign an entry to, a customer marked inactive; only the app UI prevented it.",
+      "recommendation": "Transaction create and reassignment now require the customer to be active. Corrections to an inactive customer's existing history remain allowed.",
+      "status": "fixed and verified locally (23 November 2026)"
+    },
+    {
+      "check": "Rules document-lookup limit",
+      "severity": "minor",
+      "issue": "Creating or editing a customer with 10 or more new store links in one batch exceeded the 20-lookup limit and was denied.",
+      "recommendation": "The client now commits the customer with at most 8 store-link writes per batch; an emulator test covers 16 links in two batches.",
+      "status": "fixed and verified locally (23 November 2026)"
+    }
+  ],
+  "verification": {
+    "project": "demo-wholesalemate",
+    "emulator": "cloud-firestore-emulator-v1.22.0",
+    "edition": "STANDARD",
+    "test_count": 16,
+    "passed": 16,
+    "failed": 0,
+    "command": "firebase emulators:exec --config firebase.test.json --only firestore --project demo-wholesalemate 'npm test --prefix tool/security-tests'",
+    "executed_locally": "The cached emulator JAR was started directly with --host 127.0.0.1 --port 8085 --project_id demo-wholesalemate --rules firestore.rules --single_project_mode true --single_project_mode_error true, then npm test was run in tool/security-tests. The command above reproduces this using Firebase CLI.",
+    "coverage": [
+      "Anonymous read and write denial",
+      "Tenant-scoped queries and cross-tenant read denial",
+      "Self-promotion and unauthorized store creation denial",
+      "Controller administration without client controller bootstrapping",
+      "Atomic customer and first store account creation",
+      "Dangling and foreign account link denial",
+      "Suspended store read access and financial write denial",
+      "Suspended and unverified wholesaler access denial",
+      "Valid two-decimal currency acceptance including floating point edge cases",
+      "Invalid currency precision, non-finite values and range denial",
+      "Immutable transaction owner/store and financial delete denial",
+      "Update schema, type and field size validation",
+      "Verified invited-email registration batch"
+    ]
+  },
+  "limitations": [
+    "Production rules and Firebase project settings were not deployed or changed.",
+    "Firebase Authentication, IAM, App Check and billing configuration require separate account-level review.",
+    "Existing legacy monetary data with more than two decimal places is not rewritten. Such amounts must be explicitly corrected before the record can be saved under the new validators.",
+    "Controllers are trusted service operators with intentional cross-tenant read and administration privileges. Their profiles must be provisioned through a trusted administrator, not a client."
+  ]
+}

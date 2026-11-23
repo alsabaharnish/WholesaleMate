@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'formatting.dart';
 import 'models.dart';
+import 'privacy_screen.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -424,6 +425,7 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                                 ),
                               ),
                             ),
+                          PrivacyMenuButton(accountEmail: widget.profile.email),
                           IconButton(
                             onPressed: _signOut,
                             tooltip: 'Sign out',

@@ -2,8 +2,56 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import 'models.dart';
+
+/// Plain-language text for a failed write, starting with [fallback].
+///
+/// Backend and exception text is for developers: it is logged in debug builds
+/// and never shown to the person using the app.
+String friendlyWriteError(Object error, String fallback) {
+  if (kDebugMode) debugPrint('Write failed: $error');
+  final code = error is FirebaseException ? error.code : null;
+  return switch (code) {
+    'permission-denied' => '$fallback This change is not allowed right now. '
+        'Check that the store and customer are active, or ask your controller.',
+    'unavailable' ||
+    'deadline-exceeded' =>
+      '$fallback Check your internet connection and try again.',
+    'resource-exhausted' =>
+      '$fallback The service is busy right now. Please try again later.',
+    'unauthenticated' => '$fallback Sign in again, then retry.',
+    'not-found' => '$fallback The record no longer exists.',
+    _ => '$fallback Please try again.',
+  };
+}
+
+/// Keeps provider details out of sign-in screens while offering an action the
+/// account holder can take. Unknown provider errors use the caller's context.
+String authenticationErrorMessage(
+  FirebaseAuthException error, {
+  required String fallback,
+}) =>
+    switch (error.code) {
+      'invalid-credential' ||
+      'user-not-found' ||
+      'wrong-password' =>
+        'Incorrect username or password.',
+      'invalid-email' => 'Enter a valid email address.',
+      'email-already-in-use' =>
+        'An account already exists for this email. Use Sign in or Forgot password.',
+      'weak-password' => 'Use a stronger password.',
+      'user-disabled' => 'This login account has been disabled.',
+      'too-many-requests' =>
+        'Too many requests. Please wait a few minutes and try again.',
+      'network-request-failed' => 'Please check your internet connection.',
+      'requires-recent-login' ||
+      'user-token-expired' ||
+      'invalid-user-token' =>
+        'Your session has expired. Sign in again and try once more.',
+      _ => fallback,
+    };
 
 /// Whether a write reached the server or is still queued on this device.
 ///
@@ -29,6 +77,15 @@ enum WriteOutcome {
 /// still in Firestore's retry queue and will sync by itself. The error handler
 /// stays attached whether or not the timeout fired, so a late rejection is
 /// always observed rather than surfacing as an unhandled async error.
+/// Splits [items] into consecutive lists of at most [size] items.
+List<List<T>> chunked<T>(List<T> items, int size) {
+  if (size <= 0) throw ArgumentError.value(size, 'size', 'Must be positive.');
+  return [
+    for (var start = 0; start < items.length; start += size)
+      items.sublist(start, (start + size).clamp(0, items.length)),
+  ];
+}
+
 Future<WriteOutcome> acknowledgeWrite(
   Future<void> write, {
   required Duration timeout,
@@ -83,22 +140,10 @@ class AuthService {
         password: password,
       );
     } on FirebaseAuthException catch (error) {
-      switch (error.code) {
-        case 'invalid-credential':
-        case 'user-not-found':
-        case 'wrong-password':
-          throw const AuthFailure('Incorrect username or password.');
-        case 'user-disabled':
-          throw const AuthFailure('This login account has been disabled.');
-        case 'too-many-requests':
-          throw const AuthFailure(
-            'Too many unsuccessful attempts. Please wait and try again.',
-          );
-        case 'network-request-failed':
-          throw const AuthFailure('Please check your internet connection.');
-        default:
-          throw AuthFailure(error.message ?? 'Could not sign in.');
-      }
+      throw AuthFailure(authenticationErrorMessage(
+        error,
+        fallback: 'Could not sign in. Please try again.',
+      ));
     }
   }
 
@@ -106,7 +151,12 @@ class AuthService {
     try {
       await _auth.sendPasswordResetEmail(email: normalizeIdentity(email));
     } on FirebaseAuthException catch (error) {
-      throw AuthFailure(error.message ?? 'Could not send the reset email.');
+      // A reset request must not reveal whether the email has an account.
+      if (error.code == 'user-not-found') return;
+      throw AuthFailure(authenticationErrorMessage(
+        error,
+        fallback: 'Could not send the reset email. Please try again.',
+      ));
     }
   }
 
@@ -161,19 +211,10 @@ class InvitationRegistrationService {
         password: password,
       );
     } on FirebaseAuthException catch (error) {
-      switch (error.code) {
-        case 'email-already-in-use':
-          throw const RegistrationFailure(
-            'An account already exists for this email. Use Sign in or Forgot password.',
-          );
-        case 'weak-password':
-          throw const RegistrationFailure('Use a stronger password.');
-        case 'invalid-email':
-          throw const RegistrationFailure('Enter a valid email address.');
-        default:
-          throw RegistrationFailure(
-              error.message ?? 'Could not create account.');
-      }
+      throw RegistrationFailure(authenticationErrorMessage(
+        error,
+        fallback: 'Could not create the account. Please try again.',
+      ));
     }
 
     final user = credential.user;
@@ -183,10 +224,12 @@ class InvitationRegistrationService {
 
     try {
       await user.sendEmailVerification();
-    } on FirebaseAuthException catch (error) {
-      await _discardUnfinishedUser(user);
-      throw RegistrationFailure(
-        error.message ?? 'Could not send the verification email.',
+    } catch (_) {
+      // Account creation has already succeeded. A transient mail failure must
+      // not delete the account; the signed-in user can resend from verification.
+      throw const RegistrationFailure(
+        'Your account was created, but the verification email could not be '
+        'sent. Return to sign in and choose Resend verification email.',
       );
     }
   }
@@ -212,7 +255,11 @@ class InvitationRegistrationService {
         );
       }
       throw RegistrationFailure(
-        error.message ?? 'Could not resend the verification email.',
+        authenticationErrorMessage(
+          error,
+          fallback:
+              'Could not resend the verification email. Please try again.',
+        ),
       );
     }
   }
@@ -285,7 +332,11 @@ class InvitationRegistrationService {
       await batch.commit();
     } on FirebaseException catch (error) {
       throw RegistrationFailure(
-        error.message ?? 'Could not complete the verified invitation.',
+        error.code == 'permission-denied'
+            ? 'This invitation cannot be completed. Ask your controller to '
+                'check that the invitation is active and uses this email.'
+            : 'Could not complete the invitation. Check your connection and '
+                'try again.',
       );
     }
   }
@@ -312,16 +363,11 @@ class InvitationRegistrationService {
       return refreshed;
     } on FirebaseAuthException catch (error) {
       throw RegistrationFailure(
-        error.message ?? 'Could not refresh email verification.',
+        authenticationErrorMessage(
+          error,
+          fallback: 'Could not check email verification. Please try again.',
+        ),
       );
-    }
-  }
-
-  Future<void> _discardUnfinishedUser(User user) async {
-    try {
-      await user.delete();
-    } catch (_) {
-      await _auth.signOut();
     }
   }
 }
@@ -354,6 +400,35 @@ class FirestoreService {
   /// server. The UI listens to this for the lifetime of the workspace so a
   /// permission or validation rollback never happens silently.
   Stream<Object> get lateWriteErrors => _lateWriteErrors.stream;
+
+  /// Store-link writes per batch. Firestore rules may look up at most 20
+  /// documents per batched write and each new link costs two (its store and
+  /// its customer), so larger store sets are split. The first batch always
+  /// carries the customer write, so a customer never exists without links.
+  static const linkWritesPerBatch = 8;
+
+  Future<WriteOutcome> _commitWithLinks(
+    void Function(WriteBatch batch) customerWrite,
+    List<void Function(WriteBatch batch)> linkWrites,
+  ) {
+    final chunks = chunked(linkWrites, linkWritesPerBatch);
+    final commits = <Future<void>>[];
+    for (var i = 0; i < chunks.length || i == 0; i++) {
+      final batch = _firestore.batch();
+      if (i == 0) customerWrite(batch);
+      if (i < chunks.length) {
+        for (final write in chunks[i]) {
+          write(batch);
+        }
+      }
+      // Firestore applies queued batches in order, so later chunks always
+      // see the customer created by the first one.
+      commits.add(batch.commit());
+    }
+    return _acknowledge(
+      commits.length == 1 ? commits.single : Future.wait(commits),
+    );
+  }
 
   Future<WriteOutcome> _acknowledge(Future<void> write) => acknowledgeWrite(
         write,
@@ -462,8 +537,10 @@ class FirestoreService {
 
   /// Creates a shared customer identity together with its store accounts.
   ///
-  /// Both go in one batch, so a customer can never exist without the store
-  /// links that make them reachable, nor a link without its customer.
+  /// The customer and its first [linkWritesPerBatch] links go in one batch,
+  /// so a customer can never exist without a store link that makes them
+  /// reachable, nor a link without its customer. Larger store sets continue
+  /// in follow-up batches to stay inside the rules' document-lookup limit.
   /// [accounts] carry the per-store opening balance and notes; the new
   /// customer id is stamped onto each one here.
   Future<WriteOutcome> createCustomer(
@@ -477,23 +554,29 @@ class FirestoreService {
         'A customer must belong to at least one store.',
       );
     }
-    final batch = _firestore.batch();
-    final customerRef = _customers.doc();
-    batch.set(customerRef, customer.toCreateMap(ownerId: ownerId));
     for (final account in accounts) {
-      final link = StoreCustomer(
-        storeId: account.storeId,
-        customerId: customerRef.id,
-        openingBalance: account.openingBalance,
-        notes: account.notes,
-        active: account.active,
-      );
-      batch.set(
-        _storeCustomers.doc(link.id),
-        link.toCreateMap(ownerId: ownerId),
-      );
+      _requireMoney(account.openingBalance, 'openingBalance', allowZero: true);
     }
-    return _acknowledge(batch.commit());
+    final customerRef = _customers.doc();
+    return _commitWithLinks(
+      (batch) => batch.set(customerRef, customer.toCreateMap(ownerId: ownerId)),
+      [
+        for (final account in accounts)
+          (batch) {
+            final link = StoreCustomer(
+              storeId: account.storeId,
+              customerId: customerRef.id,
+              openingBalance: account.openingBalance,
+              notes: account.notes,
+              active: account.active,
+            );
+            batch.set(
+              _storeCustomers.doc(link.id),
+              link.toCreateMap(ownerId: ownerId),
+            );
+          },
+      ],
+    );
   }
 
   /// Updates a customer's shared identity and one store account together.
@@ -513,6 +596,9 @@ class FirestoreService {
       );
     }
     _requireLinkIdentity(account);
+    if (account.customerId != customer.id) {
+      throw ArgumentError('The store account belongs to a different customer.');
+    }
     final batch = _firestore.batch();
     batch.update(_customers.doc(customer.id), customer.toUpdateMap());
     batch.update(_storeCustomers.doc(account.id), account.toUpdateMap());
@@ -540,12 +626,11 @@ class FirestoreService {
     );
   }
 
-  /// Saves a customer's shared profile and their whole set of store accounts
-  /// in one batch.
+  /// Saves a customer's shared profile and their whole set of store accounts.
   ///
-  /// The store picker and the profile are one form, so they commit together:
-  /// landing half of it would leave a customer assigned to stores the
-  /// wholesaler did not confirm, or vice versa.
+  /// The store picker and the profile are one form, so they commit together
+  /// in one batch for up to [linkWritesPerBatch] store changes; larger sets
+  /// continue in follow-up batches to stay inside the rules' lookup limit.
   ///
   /// Unticking a store deactivates its account rather than removing it — the
   /// sales and payments recorded against that store have to survive, and the
@@ -570,26 +655,38 @@ class FirestoreService {
 
     final existingById = {for (final account in existing) account.id: account};
     final desiredById = {for (final account in desired) account.id: account};
-    final batch = _firestore.batch();
-    batch.update(_customers.doc(customer.id), customer.toUpdateMap());
-
+    for (final account in [...existingById.values, ...desiredById.values]) {
+      if (account.customerId != customer.id) {
+        throw ArgumentError(
+            'The store account belongs to a different customer.');
+      }
+    }
+    final linkWrites = <void Function(WriteBatch)>[];
     for (final account in desiredById.values) {
       _requireLinkIdentity(account);
       final ref = _storeCustomers.doc(account.id);
       if (existingById.containsKey(account.id)) {
-        batch.update(ref, account.toUpdateMap());
+        linkWrites.add((batch) => batch.update(ref, account.toUpdateMap()));
       } else {
-        batch.set(ref, account.toCreateMap(ownerId: ownerId));
+        linkWrites.add(
+          (batch) => batch.set(ref, account.toCreateMap(ownerId: ownerId)),
+        );
       }
     }
     for (final account in existingById.values) {
       if (desiredById.containsKey(account.id) || !account.isActive) continue;
-      batch.update(
-        _storeCustomers.doc(account.id),
-        account.copyWith(active: false).toUpdateMap(),
-      );
+      linkWrites.add((batch) => batch.update(
+            _storeCustomers.doc(account.id),
+            account.copyWith(active: false).toUpdateMap(),
+          ));
     }
-    return _acknowledge(batch.commit());
+    return _commitWithLinks(
+      (batch) => batch.update(
+        _customers.doc(customer.id),
+        customer.toUpdateMap(),
+      ),
+      linkWrites,
+    );
   }
 
   /// Applies the set of stores chosen for an existing customer.
@@ -639,6 +736,22 @@ class FirestoreService {
         'A store account needs both a store id and a customer id.',
       );
     }
+    _requireMoney(account.openingBalance, 'openingBalance', allowZero: true);
+  }
+
+  void _requireMoney(double amount, String field, {bool allowZero = false}) {
+    if (!amount.isFinite ||
+        amount < 0 ||
+        (!allowZero && amount == 0) ||
+        amount > 100000000 ||
+        amount != (amount * 100).round() / 100) {
+      throw ArgumentError.value(
+        amount,
+        field,
+        'Use ${allowZero ? 'zero or ' : ''}a positive amount up to '
+        '100,000,000 with at most two decimal places.',
+      );
+    }
   }
 
   Future<WriteOutcome> updateCustomer(Customer customer) async {
@@ -670,9 +783,12 @@ class FirestoreService {
     );
   }
 
-  Future<WriteOutcome> createTransaction(LedgerTransaction transaction) =>
-      _acknowledge(
-          _transactions.add(transaction.toCreateMap(ownerId: ownerId)));
+  Future<WriteOutcome> createTransaction(LedgerTransaction transaction) {
+    _requireMoney(transaction.amount, 'amount');
+    return _acknowledge(
+      _transactions.add(transaction.toCreateMap(ownerId: ownerId)),
+    );
+  }
 
   Future<WriteOutcome> updateTransaction(LedgerTransaction transaction) async {
     if (transaction.id.trim().isEmpty) {
@@ -682,6 +798,7 @@ class FirestoreService {
         'Transaction id must not be empty.',
       );
     }
+    _requireMoney(transaction.amount, 'amount');
     return _acknowledge(
       _transactions.doc(transaction.id).update(transaction.toUpdateMap()),
     );
@@ -799,7 +916,7 @@ class SystemControllerService {
       await batch.commit();
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not approve the store request.',
+        friendlyWriteError(error, 'Could not approve the store request.'),
       );
     }
   }
@@ -832,7 +949,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not reject the store request.',
+        friendlyWriteError(error, 'Could not reject the store request.'),
       );
     }
   }
@@ -852,7 +969,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not update the store status.',
+        friendlyWriteError(error, 'Could not update the store status.'),
       );
     }
   }
@@ -929,7 +1046,8 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not create the wholesaler invitation.',
+        friendlyWriteError(
+            error, 'Could not create the wholesaler invitation.'),
       );
     }
   }
@@ -946,7 +1064,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not cancel the invitation.',
+        friendlyWriteError(error, 'Could not cancel the invitation.'),
       );
     }
   }
@@ -993,7 +1111,8 @@ class SystemControllerService {
     try {
       await batch.commit();
     } on FirebaseException catch (error) {
-      throw ControllerFailure(error.message ?? 'Could not update wholesaler.');
+      throw ControllerFailure(
+          friendlyWriteError(error, 'Could not update wholesaler.'));
     }
   }
 
@@ -1019,7 +1138,7 @@ class SystemControllerService {
       await batch.commit();
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not update account status.',
+        friendlyWriteError(error, 'Could not update account status.'),
       );
     }
   }
@@ -1029,7 +1148,7 @@ class SystemControllerService {
       await _auth.sendPasswordResetEmail(email: _normalizeEmail(email));
     } on FirebaseAuthException catch (error) {
       throw ControllerFailure(
-        error.message ?? 'Could not send the password reset email.',
+        friendlyWriteError(error, 'Could not send the password reset email.'),
       );
     }
   }

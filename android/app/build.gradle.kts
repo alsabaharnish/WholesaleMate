@@ -1,15 +1,31 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
     id("com.google.gms.google-services")
+    // Injects the build ID the Crashlytics SDK requires and uploads R8 mappings.
+    id("com.google.firebase.crashlytics")
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val signingProperties = Properties()
+val signingPropertiesFile = rootProject.file("key.properties")
+if (signingPropertiesFile.isFile) {
+    signingPropertiesFile.inputStream().use { signingProperties.load(it) }
+}
+val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val hasReleaseSigning = signingKeys.all { !signingProperties.getProperty(it).isNullOrBlank() } &&
+    rootProject.file(signingProperties.getProperty("storeFile", "")).isFile
+// Explicit opt-in for build verification only. An unsigned bundle cannot be uploaded to Play.
+val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease").orNull == "true"
+
 android {
-    namespace = "com.alsabaharnish.wholesalemate"
-    compileSdk = flutter.compileSdkVersion
+    namespace = "com.impact_sol.wholesalemate"
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -18,23 +34,49 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.alsabaharnish.wholesalemate"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        applicationId = "com.impact_sol.wholesalemate"
+        // Pinned so a Flutter upgrade cannot silently drop supported devices.
+        minSdk = 24
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(signingProperties.getProperty("storeFile"))
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
         }
     }
+
+    buildTypes {
+        release {
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
+            // Unsigned verification builds (CI) never upload mapping files to Firebase.
+            configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = !allowUnsignedRelease
+            }
+        }
+    }
+}
+
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    doLast {
+        if (!hasReleaseSigning && !allowUnsignedRelease) {
+            throw GradleException(
+                "Release signing is not configured. Copy android/key.properties.example to " +
+                    "android/key.properties and supply your upload keystore. " +
+                    "See docs/ANDROID_RELEASE.md."
+            )
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(validateReleaseSigning)
 }
 
 kotlin {

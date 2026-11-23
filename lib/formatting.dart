@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:intl/intl.dart';
 
 final NumberFormat _whole = NumberFormat('#,##0', 'en');
@@ -77,5 +79,53 @@ String composeDueReminder({
 String initialOf(String value) {
   final trimmed = value.trim();
   if (trimmed.isEmpty) return '?';
-  return trimmed.substring(0, 1).toUpperCase();
+  return trimmed.characters.first.toUpperCase();
+}
+
+/// Keeps only [allowed] characters, first converting Bengali digits (০–৯) to
+/// 0–9 so numbers typed or pasted from a Bangla keyboard are not dropped.
+class DigitInputFormatter extends TextInputFormatter {
+  DigitInputFormatter(this.allowed);
+
+  /// Characters accepted after conversion, e.g. `RegExp(r'[0-9.]')`.
+  final RegExp allowed;
+
+  /// Amounts: digits and a decimal point.
+  static final amount = DigitInputFormatter(RegExp(r'[0-9.]'));
+
+  /// Phone numbers: digits, plus, hyphen and spaces.
+  static final phone = DigitInputFormatter(RegExp(r'[0-9+\-\s]'));
+
+  static const _bengaliZero = 0x09E6;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final text = newValue.text;
+    final selection = newValue.selection;
+    var base = selection.baseOffset;
+    var extent = selection.extentOffset;
+    final out = StringBuffer();
+    for (var i = 0; i < text.length; i++) {
+      var unit = text.codeUnitAt(i);
+      if (unit >= _bengaliZero && unit <= _bengaliZero + 9) {
+        unit = 0x30 + unit - _bengaliZero;
+      }
+      final char = String.fromCharCode(unit);
+      if (allowed.hasMatch(char)) {
+        out.write(char);
+        continue;
+      }
+      if (i < selection.baseOffset) base--;
+      if (i < selection.extentOffset) extent--;
+    }
+    return TextEditingValue(
+      text: out.toString(),
+      selection: selection.isValid
+          ? TextSelection(baseOffset: base, extentOffset: extent)
+          : selection,
+    );
+  }
 }

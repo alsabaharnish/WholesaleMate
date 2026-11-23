@@ -1,4 +1,4 @@
-package com.alsabaharnish.wholesalemate
+package com.impact_sol.wholesalemate
 
 import io.flutter.embedding.android.FlutterActivity
 

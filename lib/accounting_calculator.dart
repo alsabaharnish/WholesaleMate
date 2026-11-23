@@ -148,6 +148,10 @@ class AccountingCalculator {
                 operation == CalculatorOperation.subtract)
         ? accumulator * current / 100
         : current / 100;
+    if (!percentage.isFinite) {
+      _setError('Result is too large');
+      return;
+    }
     _entry = _rawResult(_normalise(percentage));
   }
 
@@ -212,6 +216,12 @@ class AccountingCalculator {
       _pendingOperation = null;
     }
 
+    // Scientific notation is a formatted result, not editable input. Cutting
+    // an exponent digit could turn 1e-14 into 1e-1. Start a fresh entry instead.
+    if (_entry.toLowerCase().contains('e')) {
+      _entry = '0';
+      return;
+    }
     if (_entry.length <= 1 || (_entry.startsWith('-') && _entry.length == 2)) {
       _entry = '0';
       return;
@@ -286,7 +296,7 @@ class AccountingCalculator {
       _pendingOperation = null;
       _completed = false;
     }
-    if (_awaitingOperand) {
+    if (_awaitingOperand || _entry.toLowerCase().contains('e')) {
       _entry = '0';
       _awaitingOperand = false;
     }
@@ -305,19 +315,23 @@ class AccountingCalculator {
       value.codeUnits.where((unit) => unit >= 48 && unit <= 57).length;
 
   static double _normalise(double value) {
-    if (value.abs() < 1e-12) return 0;
-    return double.parse(value.toStringAsPrecision(12));
+    if (value == 0) return 0;
+    // Keep all accepted input digits and exact integer results. Rounding to
+    // 12 significant digits silently changed large amounts even for × 1.
+    if (value == value.roundToDouble()) return value;
+    return double.parse(value.toStringAsPrecision(16));
   }
 
   static String _rawResult(double value) {
     if (value == 0) return '0';
     final magnitude = value.abs();
     if (magnitude >= 1e15 || magnitude < 1e-10) {
-      return value.toStringAsExponential(10);
+      return value.toStringAsExponential();
     }
-    var result = value.toStringAsFixed(10);
-    result = result.replaceFirst(RegExp(r'\.?0+$'), '');
-    return result == '-0' ? '0' : result;
+    final result = value.toString();
+    return result.endsWith('.0')
+        ? result.substring(0, result.length - 2)
+        : result;
   }
 
   static String _formatEditableEntry(String raw) {

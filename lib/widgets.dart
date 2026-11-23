@@ -206,7 +206,10 @@ class SectionHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        if (trailing != null) ...[
+          const SizedBox(width: 12),
+          Flexible(child: trailing!),
+        ],
       ],
     );
   }

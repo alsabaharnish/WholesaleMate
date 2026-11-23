@@ -1,0 +1,5 @@
+First release of WholesaleMate.
+
+Manage wholesale customers, store-wise sales and payments, ledger history and outstanding dues. Includes multiple stores, an accounting calculator and WhatsApp reminder drafts.
+
+Access requires a controller invitation, email verification and account approval.

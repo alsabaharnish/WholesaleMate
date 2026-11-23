@@ -1,13 +1,16 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'controller_dashboard.dart';
+import 'crash_reporting.dart';
 import 'firebase_options.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 import 'models.dart';
+import 'privacy_screen.dart';
 import 'services.dart';
 import 'theme.dart';
 
@@ -17,6 +20,7 @@ Future<void> main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    await CrashReporting.start();
     runApp(const WholesaleMateApp());
   } catch (error) {
     runApp(ConfigurationErrorApp(message: error.toString()));
@@ -124,6 +128,7 @@ class _RoleGateState extends State<_RoleGate> {
   FirestoreService _firestoreFor(String businessId) {
     final existing = _firestoreService;
     if (existing != null && existing.ownerId == businessId) return existing;
+    existing?.dispose();
     return _firestoreService = FirestoreService(ownerId: businessId);
   }
 
@@ -209,6 +214,7 @@ class _RoleGateState extends State<_RoleGate> {
           );
         }
         return HomeScreen(
+          key: ValueKey(profile.businessId),
           profile: profile,
           authService: widget.authService,
           firestoreService: _firestoreFor(profile.businessId),
@@ -250,7 +256,7 @@ class _InvitationVerificationScreenState
   String? _notice;
 
   Future<void> _continue() async {
-    if (_busy) return;
+    if (_busy || _resending) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -268,13 +274,18 @@ class _InvitationVerificationScreenState
           : 'Email verified. Refreshing your access…');
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not check verification. '
+            'Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _resend() async {
-    if (_resending) return;
+    if (_busy || _resending) return;
     setState(() {
       _resending = true;
       _error = null;
@@ -287,6 +298,11 @@ class _InvitationVerificationScreenState
       }
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not resend the verification email. '
+            'Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _resending = false);
     }
@@ -380,7 +396,7 @@ class _InvitationVerificationScreenState
                       ],
                       const SizedBox(height: 24),
                       FilledButton.icon(
-                        onPressed: _busy ? null : _continue,
+                        onPressed: _busy || _resending ? null : _continue,
                         icon: _busy
                             ? const SizedBox.square(
                                 dimension: 18,
@@ -398,7 +414,7 @@ class _InvitationVerificationScreenState
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
-                        onPressed: _resending ? null : _resend,
+                        onPressed: _busy || _resending ? null : _resend,
                         icon: const Icon(Icons.refresh_outlined, size: 19),
                         label: Text(
                           _resending
@@ -411,6 +427,7 @@ class _InvitationVerificationScreenState
                         onPressed: _signOut,
                         child: const Text('Use a different account'),
                       ),
+                      PrivacyLinks(accountEmail: widget.email),
                     ],
                   ),
                 ),
@@ -884,6 +901,7 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
                                   : 'Sign out',
                         ),
                       ),
+                      PrivacyLinks(accountEmail: email),
                     ],
                   ),
                 ),
@@ -922,6 +940,15 @@ class ConfigurationErrorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!kDebugMode) {
+      return MaterialApp(
+        title: 'WholesaleMate',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        home: StartupFailureScreen(onRetry: main),
+      );
+    }
     return MaterialApp(
       title: 'WholesaleMate setup',
       debugShowCheckedModeBanner: false,
@@ -1190,4 +1217,68 @@ class ConfigurationErrorApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Recovery for an installed app, without development commands or raw errors.
+class StartupFailureScreen extends StatefulWidget {
+  const StartupFailureScreen({required this.onRetry, super.key});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  State<StartupFailureScreen> createState() => _StartupFailureScreenState();
+}
+
+class _StartupFailureScreenState extends State<StartupFailureScreen> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    try {
+      await widget.onRetry();
+    } catch (_) {
+      // Keep recovery available when the cloud connection still cannot start.
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.cloud_off_outlined,
+                        size: 56, color: context.palette.brand),
+                    const SizedBox(height: 20),
+                    Text('WholesaleMate could not start',
+                        textAlign: TextAlign.center,
+                        style: context.texts.headlineSmall),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Check your internet connection and try again. '
+                      'If the problem continues, contact support.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 24),
+                    FilledButton(
+                      onPressed: _retrying ? null : _retry,
+                      child: Text(_retrying ? 'Starting…' : 'Try again'),
+                    ),
+                    const SizedBox(height: 16),
+                    const PrivacyLinks(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }

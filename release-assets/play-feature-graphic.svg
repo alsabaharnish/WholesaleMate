@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" role="img" aria-labelledby="title desc">
+  <title id="title">WholesaleMate feature graphic</title>
+  <desc id="desc">WholesaleMate: customers, sales, payments and dues. Your wholesale ledger, store by store. A white ledger icon appears on a violet panel.</desc>
+  <rect width="1024" height="500" fill="#F7F6FF"/>
+  <rect x="640" width="384" height="500" fill="#6559E8"/>
+  <rect x="56" y="100" width="46" height="5" rx="2.5" fill="#6559E8"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="56" y="146" fill="#6559E8" font-size="14" font-weight="700" letter-spacing="2">WHOLESALE BOOKKEEPING</text>
+    <text x="52" y="220" fill="#211B46" font-size="60" font-weight="700" letter-spacing="-2">WholesaleMate</text>
+    <text x="56" y="276" fill="#413B5D" font-size="24">Customers · Sales · Payments · Dues</text>
+    <text x="56" y="318" fill="#6B6583" font-size="22">Your wholesale ledger, store by store.</text>
+  </g>
+  <path d="M35,30 L69,30 Q74,30 74,35 L74,73 Q74,78 69,78 L35,78 Q30,78 30,73 L30,35 Q30,30 35,30 Z M37,30 L41,30 L41,78 L37,78 Z M47,41 L66,41 L66,45 L47,45 Z M47,51 L66,51 L66,55 L47,55 Z M47,61 L60,61 L60,65 L47,65 Z" fill="#FFFFFF" fill-rule="evenodd" transform="translate(572 -20) scale(5)"/>
+</svg>

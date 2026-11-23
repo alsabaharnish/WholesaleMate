@@ -130,6 +130,12 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/customers/$(customerId)).data.ownerId == ownerId;
     }
 
+    // Mirrors the app: an inactive customer keeps their history but cannot
+    // receive new entries until reactivated. Reuses the cached customer read.
+    function customerIsActive(customerId) {
+      return get(/databases/$(database)/documents/customers/$(customerId)).data.active == true;
+    }
+
     // `getAfter` sees the final state of an atomic batch. That lets a new
     // customer and its first store account be created together while still
     // rejecting a dangling account link.
@@ -148,6 +154,14 @@ service cloud.firestore {
 
     function matchingInvite() {
       return get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data;
+    }
+
+    // Registration and the invite claim must land in one batch: the profile
+    // and business can only be created when the same request marks the
+    // invite as registered to this uid, so one invite yields one business.
+    function claimsMatchingInviteInBatch() {
+      return getAfter(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.status == 'registered'
+        && getAfter(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.claimedBy == request.auth.uid;
     }
 
     // Domain validators are called on both create and update. They enforce a
@@ -355,6 +369,7 @@ service cloud.firestore {
         && data.openingBalance is number
         && data.openingBalance >= 0
         && data.openingBalance <= 100000000
+        && data.openingBalance == math.round(data.openingBalance * 100) / 100.0
         && data.notes is string
         && data.notes.size() <= 2000
         && data.active is bool
@@ -426,6 +441,7 @@ service cloud.firestore {
         && data.amount is number
         && data.amount > 0
         && data.amount <= 100000000
+        && data.amount == math.round(data.amount * 100) / 100.0
         && data.date is timestamp
         && data.date <= request.time
         && data.paymentMethod is string
@@ -467,6 +483,7 @@ service cloud.firestore {
     function validSelfUserRegistration(uid) {
       return isOwner(uid)
         && hasMatchingInvite()
+        && claimsMatchingInviteInBatch()
         && isValidUser(request.resource.data)
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName == matchingInvite().ownerName
@@ -481,6 +498,7 @@ service cloud.firestore {
     function validSelfBusinessRegistration(businessId) {
       return isOwner(businessId)
         && hasMatchingInvite()
+        && claimsMatchingInviteInBatch()
         && isValidBusiness(request.resource.data)
         && request.resource.data.businessName == matchingInvite().businessName
         && request.resource.data.ownerName == matchingInvite().ownerName
@@ -562,6 +580,8 @@ service cloud.firestore {
           && request.resource.data.claimedBy == request.auth.uid
           && request.resource.data.registeredAt == request.time
           && request.resource.data.updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          && existsAfter(/databases/$(database)/documents/businesses/$(request.auth.uid))
         );
       allow delete: if isController();
     }
@@ -707,6 +727,7 @@ service cloud.firestore {
           request.resource.data.customerId,
           request.resource.data.ownerId
         )
+        && customerIsActive(request.resource.data.customerId)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
@@ -729,9 +750,12 @@ service cloud.firestore {
         // requires the destination customer to be an active store member.
         && (
           request.resource.data.customerId == resource.data.customerId
-          || isActiveStoreMember(
-            resource.data.storeId,
-            request.resource.data.customerId
+          || (
+            isActiveStoreMember(
+              resource.data.storeId,
+              request.resource.data.customerId
+            )
+            && customerIsActive(request.resource.data.customerId)
           )
         )
         && customerBelongsToOwner(

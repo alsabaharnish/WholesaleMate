@@ -1,5 +1,61 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Sums stored decimal amounts without binary floating-point remainders.
+/// Existing records with more than two decimal places retain their value;
+/// new writes are separately validated to use at most two decimal places.
+double sumMoneyAmounts(Iterable<num> amounts) => amounts
+    .fold<_DecimalAmount>(
+      _DecimalAmount.zero,
+      (total, amount) => total + _DecimalAmount.from(amount),
+    )
+    .toDouble();
+
+/// Decimal coefficients keep both whole poisha and legacy fractional poisha
+/// exact while accumulating. Convert to double only at the display boundary.
+class _DecimalAmount {
+  const _DecimalAmount._(this.units, this.scale);
+
+  static final zero = _DecimalAmount._(BigInt.zero, 0);
+  static final _ten = BigInt.from(10);
+
+  factory _DecimalAmount.from(num amount) {
+    if (!amount.isFinite) {
+      throw ArgumentError.value(amount, 'amount', 'Must be finite.');
+    }
+    final parts = amount.toString().toLowerCase().split('e');
+    final mantissa = parts.first;
+    final exponent = parts.length == 1 ? 0 : int.parse(parts[1]);
+    final point = mantissa.indexOf('.');
+    final decimals = point < 0 ? 0 : mantissa.length - point - 1;
+    var units = BigInt.parse(mantissa.replaceAll('.', ''));
+    var scale = decimals - exponent;
+    if (scale < 0) {
+      units *= _ten.pow(-scale);
+      scale = 0;
+    }
+    return _DecimalAmount._(units, scale);
+  }
+
+  final BigInt units;
+  final int scale;
+
+  bool get isPositive => units > BigInt.zero;
+  bool get isNegative => units.isNegative;
+  _DecimalAmount get positive => isNegative ? zero : this;
+  _DecimalAmount operator -() => _DecimalAmount._(-units, scale);
+
+  _DecimalAmount operator +(_DecimalAmount other) {
+    final common = scale > other.scale ? scale : other.scale;
+    return _DecimalAmount._(
+      units * _ten.pow(common - scale) +
+          other.units * _ten.pow(common - other.scale),
+      common,
+    );
+  }
+
+  double toDouble() => double.parse('${units}e-$scale');
+}
+
 enum TransactionType { sell, payment }
 
 enum AccountRole { controller, wholesaler }
@@ -716,12 +772,20 @@ class LedgerTransaction {
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
-    return LedgerTransaction.fromMap(id: doc.id, data: data);
+    return LedgerTransaction.fromMap(
+      id: doc.id,
+      data: data,
+      // An entry saved offline has no server createdAt yet. It is the newest
+      // write on this device, so estimate it locally instead of sorting it
+      // with legacy entries that never had a write time.
+      pendingWriteTime: doc.metadata.hasPendingWrites ? DateTime.now() : null,
+    );
   }
 
   factory LedgerTransaction.fromMap({
     required String id,
     required Map<String, dynamic> data,
+    DateTime? pendingWriteTime,
   }) {
     return LedgerTransaction(
       id: id,
@@ -735,7 +799,8 @@ class LedgerTransaction {
       amount: (data['amount'] as num?)?.toDouble() ?? 0,
       date: (data['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
       paymentMethod: data['paymentMethod'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      createdAt:
+          (data['createdAt'] as Timestamp?)?.toDate() ?? pendingWriteTime,
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
     );
   }
@@ -803,8 +868,8 @@ double storeAccountBalance(
       .where((item) =>
           item.storeId == account.storeId &&
           item.customerId == account.customerId)
-      .fold<double>(0, (total, item) => total + item.signedAmount);
-  return account.openingBalance + movement;
+      .map((item) => item.signedAmount);
+  return sumMoneyAmounts([account.openingBalance, ...movement]);
 }
 
 /// The outstanding due shown in the UI. Advance payments never render as a
@@ -851,7 +916,7 @@ class LedgerBalances {
     Iterable<LedgerTransaction> transactions,
   ) {
     for (final account in accounts) {
-      _balances[account.id] = account.openingBalance;
+      _balances[account.id] = _DecimalAmount.from(account.openingBalance);
       _accountIdsByCustomer
           .putIfAbsent(account.customerId, () => <String>[])
           .add(account.id);
@@ -863,57 +928,80 @@ class LedgerBalances {
       // Entries with no matching account — a customer removed from the store,
       // or a store outside this scope — are ignored, so the totals always match
       // the accounts actually on screen.
-      if (current != null) _balances[key] = current + item.signedAmount;
+      if (current != null) {
+        _balances[key] = current + _DecimalAmount.from(item.signedAmount);
+      }
     }
   }
 
-  final Map<String, double> _balances = {};
+  final Map<String, _DecimalAmount> _balances = {};
   final Map<String, List<String>> _accountIdsByCustomer = {};
   final Map<String, String> _storeIdByAccount = {};
 
-  static double _clamp(double balance) => balance < 0 ? 0 : balance;
-
   /// Signed balance of one customer at one store.
   double balanceOfAccount(String storeId, String customerId) =>
-      _balances[StoreCustomer.idFor(storeId, customerId)] ?? 0;
+      (_balances[StoreCustomer.idFor(storeId, customerId)] ??
+              _DecimalAmount.zero)
+          .toDouble();
 
   /// Outstanding due of one customer at one store, never negative.
   double dueOfAccount(String storeId, String customerId) =>
-      _clamp(balanceOfAccount(storeId, customerId));
+      (_balances[StoreCustomer.idFor(storeId, customerId)] ??
+              _DecimalAmount.zero)
+          .positive
+          .toDouble();
 
   /// Signed balance of a customer across every store in scope.
   ///
   /// This one *does* net advances against dues, because it answers "what is our
   /// overall position with this customer". Use [dueOf] for money owed.
-  double balanceOf(String customerId) =>
+  double balanceOf(String customerId) => _sumForCustomer(customerId).toDouble();
+
+  _DecimalAmount _sumForCustomer(String customerId,
+          {bool due = false, bool advance = false}) =>
       (_accountIdsByCustomer[customerId] ?? const <String>[])
-          .fold<double>(0, (total, id) => total + (_balances[id] ?? 0));
+          .fold<_DecimalAmount>(
+        _DecimalAmount.zero,
+        (total, id) {
+          final amount = _balances[id] ?? _DecimalAmount.zero;
+          return total +
+              (due
+                  ? amount.positive
+                  : advance
+                      ? (-amount).positive
+                      : amount);
+        },
+      );
 
   /// What a customer owes across every store in scope, clamped per store first.
   double dueOf(String customerId) =>
-      (_accountIdsByCustomer[customerId] ?? const <String>[])
-          .fold<double>(0, (total, id) => total + _clamp(_balances[id] ?? 0));
+      _sumForCustomer(customerId, due: true).toDouble();
 
   /// Credit a customer holds across every store in scope.
   double advanceOf(String customerId) =>
-      (_accountIdsByCustomer[customerId] ?? const <String>[]).fold<double>(
-          0, (total, id) => total + _clamp(-(_balances[id] ?? 0)));
+      _sumForCustomer(customerId, advance: true).toDouble();
 
   /// What one store is owed in total.
-  double dueOfStore(String storeId) =>
-      _balances.entries.fold<double>(0, (total, entry) {
-        if (_storeIdByAccount[entry.key] != storeId) return total;
-        return total + _clamp(entry.value);
-      });
+  double dueOfStore(String storeId) => _balances.entries
+      .fold<_DecimalAmount>(
+        _DecimalAmount.zero,
+        (total, entry) => _storeIdByAccount[entry.key] == storeId
+            ? total + entry.value.positive
+            : total,
+      )
+      .toDouble();
 
-  /// Sum of the outstanding dues, clamped per store account so neither one
-  /// shop's advance nor one store's credit can mask another's debt.
-  double get totalDue =>
-      _balances.values.fold<double>(0, (total, b) => total + _clamp(b));
+  /// Sum of outstanding dues, clamped per store account so neither one shop's
+  /// advance nor one store's credit can mask another's debt.
+  double get totalDue => _balances.values
+      .fold<_DecimalAmount>(
+        _DecimalAmount.zero,
+        (total, amount) => total + amount.positive,
+      )
+      .toDouble();
 
-  /// Store accounts currently owing money. A customer buying from two stores
-  /// and owing both counts twice — this counts accounts, not people.
-  int get accountsWithDue => _balances.values.where((b) => b > 0).length;
+  /// Store accounts owing money, counting a customer at two stores twice.
+  int get accountsWithDue => _balances.values.where((b) => b.isPositive).length;
 
   /// Distinct customers owing money anywhere in scope.
   int get customersWithDue =>
@@ -1010,8 +1098,7 @@ class LedgerView {
         if (customersById[id] != null) customersById[id]!,
     ];
     final scopedTransactions = transactions
-        .where((item) =>
-            accountKeys.contains(
+        .where((item) => accountKeys.contains(
               StoreCustomer.idFor(item.storeId, item.customerId),
             ))
         .toList();
@@ -1056,23 +1143,24 @@ class LedgerView {
 
   bool get isCombined => stores.length != 1;
 
-  double get totalSales => transactions
-      .where((item) => item.isSell)
-      .fold<double>(0, (total, item) => total + item.amount);
+  double get totalSales => sumMoneyAmounts(
+      transactions.where((item) => item.isSell).map((item) => item.amount));
 
-  double get totalPayments => transactions
-      .where((item) => !item.isSell)
-      .fold<double>(0, (total, item) => total + item.amount);
+  double get totalPayments => sumMoneyAmounts(
+      transactions.where((item) => !item.isSell).map((item) => item.amount));
 
   /// Per-store rollups, computed in one pass, ordered by highest due first.
   List<StorePerformance> get storePerformance {
-    final sales = <String, double>{};
-    final payments = <String, double>{};
+    final sales = <String, _DecimalAmount>{};
+    final payments = <String, _DecimalAmount>{};
     for (final item in transactions) {
       if (item.isSell) {
-        sales[item.storeId] = (sales[item.storeId] ?? 0) + item.amount;
+        sales[item.storeId] = (sales[item.storeId] ?? _DecimalAmount.zero) +
+            _DecimalAmount.from(item.amount);
       } else {
-        payments[item.storeId] = (payments[item.storeId] ?? 0) + item.amount;
+        payments[item.storeId] =
+            (payments[item.storeId] ?? _DecimalAmount.zero) +
+                _DecimalAmount.from(item.amount);
       }
     }
     final customerCounts = <String, int>{};
@@ -1085,8 +1173,8 @@ class LedgerView {
         StorePerformance(
           store: store,
           customerCount: customerCounts[store.id] ?? 0,
-          sales: sales[store.id] ?? 0,
-          payments: payments[store.id] ?? 0,
+          sales: sales[store.id]?.toDouble() ?? 0,
+          payments: payments[store.id]?.toDouble() ?? 0,
           due: balances.dueOfStore(store.id),
         ),
     ]..sort((a, b) => b.due.compareTo(a.due));

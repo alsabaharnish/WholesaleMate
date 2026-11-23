@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'services.dart';
+import 'privacy_screen.dart';
 import 'theme.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -72,6 +73,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not complete registration. '
+            'Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -104,6 +110,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: const [PrivacyMenuButton()],
         toolbarHeight: 64,
         title: const Text(
           'Complete wholesaler invitation',

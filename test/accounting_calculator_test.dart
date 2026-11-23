@@ -59,6 +59,24 @@ void main() {
       expect(calculator.rawEntry, '0');
     });
 
+    test('does not edit exponent digits as if they were amount digits', () {
+      final calculator = AccountingCalculator();
+      calculator.useHistoryResult(const CalculatorHistoryEntry(
+        expression: 'Small result',
+        result: 1e-14,
+      ));
+      calculator.backspace();
+      expect(calculator.value, 0);
+
+      calculator.useHistoryResult(const CalculatorHistoryEntry(
+        expression: 'Small result',
+        result: 1e-14,
+      ));
+      calculator.toggleSign();
+      calculator.inputDigit('7');
+      expect(calculator.value, 7);
+    });
+
     test('rejects non-digit input through the digit API', () {
       final calculator = AccountingCalculator();
 
@@ -68,6 +86,38 @@ void main() {
   });
 
   group('AccountingCalculator operations', () {
+    test('preserves every accepted digit when multiplying a large amount', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '123456789012345');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      calculator.inputDigit('1');
+      calculator.calculate();
+
+      expect(calculator.value, 123456789012345);
+      expect(calculator.history.single.result, 123456789012345);
+    });
+
+    test('keeps small nonzero calculation results', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '0.0000001');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      _enter(calculator, '0.0000001');
+      calculator.calculate();
+
+      expect(calculator.value, closeTo(1e-14, 1e-28));
+      expect(calculator.value, greaterThan(0));
+    });
+
+    test('keeps significant digits when a result uses scientific notation', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '123456789012345');
+      calculator.chooseOperation(CalculatorOperation.multiply);
+      _enter(calculator, '10');
+      calculator.calculate();
+
+      expect(calculator.value, 1234567890123450);
+    });
+
     test('adds decimal amounts and records the result', () {
       final calculator = AccountingCalculator();
 

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,6 +7,7 @@ import 'accounting_calculator.dart';
 import 'dialogs.dart';
 import 'formatting.dart';
 import 'models.dart';
+import 'privacy_screen.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -323,6 +323,58 @@ class _HomeScreenState extends State<HomeScreen> {
     return _storeById(storeId);
   }
 
+  /// Records a payment against a store account that actually holds a due.
+  ///
+  /// A collection must reduce what the customer owes at that store. Posting
+  /// it to another store where they happen to be active would leave the due
+  /// untouched and invent an advance there instead.
+  Future<void> _collectDue(LedgerView view, Customer customer) async {
+    final owing = <({Store store, double due})>[];
+    final paused = <String>[];
+    for (final account in view.accountsFor(customer.id)) {
+      final due = view.balances.dueOfAccount(account.storeId, customer.id);
+      if (due <= 0) continue;
+      final store = _storeById(account.storeId);
+      if (store == null) continue;
+      if (account.isActive && store.acceptsWrites) {
+        owing.add((store: store, due: due));
+      } else {
+        paused.add(store.storeName);
+      }
+    }
+    if (owing.isEmpty) {
+      showAppMessage(
+        context,
+        paused.isEmpty
+            ? '${customer.shopName} has no outstanding due to collect here.'
+            : '${customer.shopName}\'s due is at ${paused.join(', ')}, which '
+                'is not taking new entries for them. Re-add them to that store, '
+                'or wait for it to be reactivated, to record the payment.',
+        tone: MessageTone.danger,
+        actionLabel: 'Ledger',
+        onAction: () => _openLedger(customer, view),
+      );
+      return;
+    }
+    var store = owing.length == 1 ? owing.single.store : null;
+    if (store == null) {
+      final storeId = await pickStoreForLedger(
+        context,
+        customerName: customer.shopName,
+        options: owing,
+      );
+      if (storeId == null || !mounted) return;
+      store = _storeById(storeId);
+      if (store == null) return;
+    }
+    await _saveTransaction(
+      view,
+      TransactionType.payment,
+      customer: customer,
+      inStore: store,
+    );
+  }
+
   /// The customer's account at one store, if they have one.
   StoreCustomer? _accountFor(String storeId, String customerId) {
     final wanted = StoreCustomer.idFor(storeId, customerId);
@@ -371,21 +423,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return target;
   }
 
-  /// Message to show when a write fails.
-  ///
-  /// A [FirebaseException] carries text worth surfacing, such as a security
-  /// rules refusal. Anything else is a defect in the app rather than a refusal
-  /// by the backend, and those used to escape the `on FirebaseException`
-  /// handlers here and fail without a trace, so the detail is appended instead
-  /// of being dropped.
-  String _writeFailureMessage(Object error, String fallback) {
-    if (error is FirebaseException) {
-      final message = error.message?.trim();
-      if (message != null && message.isNotEmpty) return message;
-      return '$fallback (${error.code})';
-    }
-    return '$fallback ($error)';
-  }
+  /// Message to show when a write fails. Raw backend text is logged in debug
+  /// builds instead of being shown; see [friendlyWriteError].
+  String _writeFailureMessage(Object error, String fallback) =>
+      friendlyWriteError(error, fallback);
 
   /// Confirms a write, keeping a server commit distinct from one that is still
   /// queued on this device. Callers must check `mounted` first.
@@ -614,19 +655,24 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _setCustomerActive(
     Customer customer,
-    bool active,
-    double balance,
-  ) async {
+    bool active, {
+    required double due,
+    required double advance,
+  }) async {
     if (customer.active == active ||
         _customerStatusWrites.contains(customer.id)) {
       return;
     }
     if (!active) {
-      final balanceNote = balance == 0
+      // Due and advance are reported separately: an advance at one store
+      // does not settle what the customer owes another.
+      final held = [
+        if (due > 0) '${formatMoney(due)} due',
+        if (advance > 0) '${formatMoney(advance)} advance',
+      ];
+      final balanceNote = held.isEmpty
           ? ''
-          : balance > 0
-              ? ' Their ${formatMoney(balance)} due and full history will be kept.'
-              : ' Their ${formatMoney(-balance)} advance and full history will be kept.';
+          : ' Their ${held.join(' and ')} and full history will be kept.';
       final confirmed = await confirmAction(
         context,
         title: 'Mark ${customer.shopName} inactive?',
@@ -864,9 +910,10 @@ class _HomeScreenState extends State<HomeScreen> {
         item.id: balances.dueOfAccount(store.id, item.id),
     };
     if (existing != null) {
-      final balanceWithoutEntry =
-          balances.balanceOfAccount(store.id, existing.customerId) -
-              existing.signedAmount;
+      final balanceWithoutEntry = sumMoneyAmounts([
+        balances.balanceOfAccount(store.id, existing.customerId),
+        -existing.signedAmount,
+      ]);
       formDues[existing.customerId] =
           balanceWithoutEntry < 0 ? 0 : balanceWithoutEntry;
     }
@@ -1189,6 +1236,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             compact: true,
                           ),
                           actions: [
+                            PrivacyMenuButton(
+                                accountEmail: widget.profile.email),
                             _MobileProfileMenu(
                               businessName: _businessName,
                               email: widget.profile.email,
@@ -1424,7 +1473,8 @@ class _HomeScreenState extends State<HomeScreen> {
           onSetActive: (customer, active) => _setCustomerActive(
             customer,
             active,
-            balances.balanceOf(customer.id),
+            due: balances.dueOf(customer.id),
+            advance: balances.advanceOf(customer.id),
           ),
           onAdd: _saveCustomer,
         );
@@ -1446,11 +1496,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenLedger: openLedger,
           onReminder: _sendReminder,
           onCall: (customer) => _call(customer.phone),
-          onCollect: (customer) => _saveTransaction(
-            view,
-            TransactionType.payment,
-            customer: customer,
-          ),
+          onCollect: (customer) => _collectDue(view, customer),
         );
       case AppSection.calculator:
         return AccountingCalculatorPage(calculator: _calculator);
@@ -1778,7 +1824,18 @@ class _MobileProfileMenu extends StatelessWidget {
       tooltip: 'Account menu',
       position: PopupMenuPosition.under,
       onSelected: (value) {
-        if (value == 'signout') onSignOut();
+        switch (value) {
+          case 'privacy':
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => PrivacyScreen(accountEmail: email),
+            ));
+          case 'delete':
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AccountDeletionScreen(accountEmail: email),
+            ));
+          case 'signout':
+            onSignOut();
+        }
       },
       itemBuilder: (context) => [
         PopupMenuItem<String>(
@@ -1825,6 +1882,26 @@ class _MobileProfileMenu extends StatelessWidget {
           ),
         ),
         const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'privacy',
+          child: Row(
+            children: [
+              Icon(Icons.privacy_tip_outlined, size: 19),
+              SizedBox(width: 12),
+              Text('Privacy policy'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(Icons.person_remove_outlined, size: 19),
+              SizedBox(width: 12),
+              Text('Delete account'),
+            ],
+          ),
+        ),
         const PopupMenuItem(
           value: 'signout',
           child: Row(
@@ -2036,6 +2113,10 @@ class _NavigationColumn extends StatelessWidget {
                         ],
                       ),
                     ),
+                    PrivacyMenuButton(
+                      accountEmail: email,
+                      iconColor: palette.navMutedText,
+                    ),
                     IconButton(
                       onPressed: onSignOut,
                       tooltip: 'Sign out',
@@ -2063,6 +2144,10 @@ class _NavigationColumn extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
+                    PrivacyMenuButton(
+                      accountEmail: email,
+                      iconColor: palette.navMutedText,
+                    ),
                     IconButton(
                       onPressed: onSignOut,
                       tooltip: 'Sign out',
@@ -2857,19 +2942,27 @@ class _StoreBreakdown extends StatelessWidget {
             const SizedBox(height: 4),
             Row(
               children: [
-                Text(
-                  'Combined due',
-                  style: context.texts.bodySmall?.copyWith(
-                    color: palette.subtle,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    'Combined due',
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const Spacer(),
-                Text(
-                  formatMoney(totalDue),
-                  style: TextStyle(
-                    color: totalDue > 0 ? palette.sell : palette.subtle,
-                    fontWeight: FontWeight.w800,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      formatMoney(totalDue),
+                      style: TextStyle(
+                        color: totalDue > 0 ? palette.sell : palette.subtle,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -2914,11 +3007,17 @@ class _StoreBreakdownRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              formatMoney(row.due),
-              style: TextStyle(
-                color: row.due > 0 ? palette.sell : palette.subtle,
-                fontWeight: FontWeight.w800,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  formatMoney(row.due),
+                  style: TextStyle(
+                    color: row.due > 0 ? palette.sell : palette.subtle,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ),
           ],
@@ -3350,7 +3449,7 @@ class _TransactionRow extends StatelessWidget {
           ),
           if (storeName != null) ...[
             const SizedBox(width: 6),
-            _StoreTag(name: storeName!),
+            Flexible(child: _StoreTag(name: storeName!)),
           ],
         ],
       ),
@@ -3590,7 +3689,8 @@ class _CustomersPageState extends State<CustomersPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, index) => _CustomerCard(
                           customer: items[index],
-                          balance: widget.balances.balanceOf(items[index].id),
+                          due: widget.balances.dueOf(items[index].id),
+                          advance: widget.balances.advanceOf(items[index].id),
                           storeNames:
                               widget.storeNamesByCustomer[items[index].id] ??
                                   const <String>[],
@@ -3659,7 +3759,8 @@ class _SortMenu<T> extends StatelessWidget {
 class _CustomerCard extends StatelessWidget {
   const _CustomerCard({
     required this.customer,
-    required this.balance,
+    required this.due,
+    required this.advance,
     required this.onOpen,
     required this.onEdit,
     required this.onSetActive,
@@ -3667,7 +3768,11 @@ class _CustomerCard extends StatelessWidget {
   });
 
   final Customer customer;
-  final double balance;
+
+  /// Owed across the stores in view, clamped per store. Never netted against
+  /// [advance], which may be held at a different store.
+  final double due;
+  final double advance;
   final VoidCallback onOpen;
   final VoidCallback onEdit;
   final ValueChanged<bool> onSetActive;
@@ -3678,11 +3783,13 @@ class _CustomerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final (String label, String amount, Color color) = balance > 0
-        ? ('Due', formatMoney(balance), palette.sell)
-        : balance < 0
-            ? ('Advance', formatMoney(-balance), palette.payment)
+    final (String label, String amount, Color color) = due > 0
+        ? ('Due', formatMoney(due), palette.sell)
+        : advance > 0
+            ? ('Advance', formatMoney(advance), palette.payment)
             : ('Settled', formatMoney(0), palette.subtle);
+    // A due at one store alongside an advance at another shows both.
+    final extraAdvance = due > 0 && advance > 0 ? advance : 0.0;
 
     return Card(
       child: InkWell(
@@ -3782,6 +3889,22 @@ class _CustomerCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (extraAdvance > 0)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '+ ${formatMoney(extraAdvance)} advance',
+                          style: context.texts.bodySmall?.copyWith(
+                            color: palette.payment,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               );
 

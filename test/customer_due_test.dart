@@ -85,6 +85,46 @@ void main() {
   });
 
   group('storeAccountBalance', () {
+    test('preserves legacy fractional poisha without rounding stored balances',
+        () {
+      final account = _account(0.005);
+      final transactions = [_sale(0.004), _payment(0.003)];
+      final balances = LedgerBalances([account], transactions);
+
+      expect(storeAccountBalance(account, transactions), 0.006);
+      expect(balances.balanceOfAccount(_storeId, 'customer-1'), 0.006);
+      expect(balances.totalDue, 0.006);
+      expect(sumMoneyAmounts([1e-10, 2e-10, -3e-10]), 0);
+    });
+
+    test('fully paid fractional sales leave neither debt nor advance', () {
+      final account = _account(0);
+      final transactions = [_sale(0.10), _sale(0.20), _payment(0.30)];
+      final balances = LedgerBalances([account], transactions);
+
+      expect(storeAccountBalance(account, transactions), 0);
+      expect(storeAccountDue(account, transactions), 0);
+      expect(storeAccountAdvance(account, transactions), 0);
+      expect(balances.balanceOf('customer-1'), 0);
+      expect(balances.totalDue, 0);
+      expect(balances.advanceOf('customer-1'), 0);
+      expect(balances.accountsWithDue, 0);
+      expect(balances.customersWithDue, 0);
+    });
+
+    test('fractional opening balance and repeated entries remain exact', () {
+      final account = _account(0.10);
+      final transactions = [
+        for (var i = 0; i < 1000; i++) _sale(0.01),
+        _payment(10),
+      ];
+      final balances = LedgerBalances([account], transactions);
+
+      expect(storeAccountBalance(account, transactions), 0.10);
+      expect(balances.balanceOfAccount(_storeId, 'customer-1'), 0.10);
+      expect(balances.dueOfStore(_storeId), 0.10);
+    });
+
     test('keeps the sign so an advance is not lost', () {
       expect(storeAccountBalance(_account(0), [_payment(1000)]), -1000);
     });
@@ -363,6 +403,8 @@ void main() {
     test('initialOf survives empty names', () {
       expect(initialOf('Iqbal Store'), 'I');
       expect(initialOf('   '), '?');
+      expect(initialOf('👩🏽‍💼 Trading'), '👩🏽‍💼');
+      expect(initialOf('মোশারফ'), 'মো');
     });
   });
 

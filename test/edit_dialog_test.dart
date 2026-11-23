@@ -174,4 +174,47 @@ void main() {
     expect(find.text('Use no more than 2 decimal places.'), findsOneWidget);
     expect(find.text('Record a sale'), findsOneWidget);
   });
+  for (final date in [
+    DateTime(2019, 8, 1),
+    DateTime.now().add(const Duration(days: 365))
+  ]) {
+    testWidgets('date picker preserves an existing out-of-range entry: $date',
+        (tester) async {
+      final original = LedgerTransaction(
+        id: 'legacy-date',
+        storeId: 'store-1',
+        customerId: _activeCustomer.id,
+        type: TransactionType.sell,
+        description: 'Historical goods',
+        amount: 100,
+        date: date,
+      );
+      await tester.pumpWidget(
+        _launcher(
+          onOpen: (context) async {
+            await showDialog<LedgerTransaction>(
+              context: context,
+              builder: (_) => TransactionFormDialog(
+                customers: const [_activeCustomer],
+                initialType: TransactionType.sell,
+                storeId: 'store-1',
+                storeName: 'Khan Glass',
+                transaction: original,
+              ),
+            );
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final dateButton = find.byIcon(Icons.edit_calendar_outlined);
+      await tester.ensureVisible(dateButton);
+      await tester.tap(dateButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

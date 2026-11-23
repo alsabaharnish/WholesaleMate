@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'formatting.dart';
 import 'models.dart';
@@ -727,7 +726,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.next,
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+        DigitInputFormatter.amount,
       ],
       decoration: InputDecoration(
         labelText: 'Opening due at ${store.storeName}',
@@ -921,8 +920,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.telephoneNumber],
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                              RegExp(r'[\d+\-\s]')),
+                          DigitInputFormatter.phone,
                         ],
                         decoration: const InputDecoration(
                           labelText: 'Mobile number *',
@@ -1108,9 +1106,7 @@ class _NumberShortcut extends StatelessWidget {
                         maxLength: 32,
                         buildCounter: _hiddenCounter,
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'[\d+\-\s]'),
-                          ),
+                          DigitInputFormatter.phone,
                         ],
                         decoration: InputDecoration(hintText: hint),
                       ),
@@ -1188,9 +1184,18 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     super.initState();
     final transaction = widget.transaction;
     _type = transaction?.type ?? widget.initialType;
+    // A preselected customer must be one the picker offers: otherwise the
+    // form would submit a customer the wholesaler cannot see, and the rules
+    // would reject the entry. Never fall back to a different customer.
+    final initial = widget.initialCustomer;
     _customerId = transaction?.customerId ??
-        widget.initialCustomer?.id ??
-        (widget.customers.length == 1 ? widget.customers.first.id : null);
+        (initial != null
+            ? (widget.customers.any((item) => item.id == initial.id)
+                ? initial.id
+                : null)
+            : (widget.customers.length == 1
+                ? widget.customers.first.id
+                : null));
     _date = transaction?.date ?? DateTime.now();
     _description.text = transaction?.description ?? '';
     _amount.text =
@@ -1225,11 +1230,16 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   }
 
   Future<void> _pickDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final entryDate = DateUtils.dateOnly(_date);
+    final earliest = DateTime(2020);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      initialDate: entryDate,
+      // Preserve legacy dates and clock-skewed entries when editing: the
+      // picker asserts if its initial date falls outside these bounds.
+      firstDate: entryDate.isBefore(earliest) ? entryDate : earliest,
+      lastDate: entryDate.isAfter(today) ? entryDate : today,
       helpText: 'Entry date',
     );
     if (picked != null && mounted) setState(() => _date = picked);
@@ -1416,7 +1426,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.next,
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+                    DigitInputFormatter.amount,
                   ],
                   style: TextStyle(
                     fontSize: 24,
@@ -1471,7 +1481,13 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                         onPressed: () {
                           final current =
                               double.tryParse(_amount.text.trim()) ?? 0;
-                          _amount.text = formatAmountForInput(current + step);
+                          if (!current.isFinite || current > 100000000) {
+                            _formKey.currentState!.validate();
+                            return;
+                          }
+                          _amount.text = formatAmountForInput(
+                            ((current * 100).round() + step * 100) / 100,
+                          );
                         },
                       ),
                   ],
@@ -1769,7 +1785,7 @@ class LedgerDialog extends StatelessWidget {
     final running = <String, double>{};
     var cursor = openingBalance;
     for (final item in items.reversed) {
-      cursor += item.signedAmount;
+      cursor = sumMoneyAmounts([cursor, item.signedAmount]);
       running[item.id] = cursor;
     }
 

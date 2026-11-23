@@ -8,11 +8,15 @@
 build/
 coverage/
 firebase-debug.log
+firestore-debug.log
 *.iml
 .idea/
 .vscode/
 android/local.properties
+android/.kotlin/
 android/key.properties
+*.jks
+*.keystore
 ios/Pods/
 ios/.symlinks/
 macos/Pods/
