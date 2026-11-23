@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'l10n/l10n.dart';
+
 /// Keep these disclosures aligned with web/privacy.html and the Play listing.
 abstract final class PrivacyInfo {
   static const supportEmail = 'connect@impact-sol.com';
@@ -93,6 +95,30 @@ abstract final class PrivacyInfo {
 
   static const updated = 'Updated 23 November 2026';
 
+  /// The policy in the reader's language. English always shows [sections],
+  /// the text kept in step with web/privacy.html.
+  static List<(String, String)> localizedSections(AppLocalizations l10n) {
+    if (l10n.localeName.startsWith('en')) return sections;
+    return [
+      (l10n.privacyDataTitle, l10n.privacyDataBody),
+      (l10n.privacyPurposeTitle, l10n.privacyPurposeBody),
+      (l10n.privacyStorageTitle, l10n.privacyStorageBody),
+      (l10n.privacyCrashTitle, l10n.privacyCrashBody),
+      (l10n.privacyLockTitle, l10n.privacyLockBody),
+      (l10n.privacySharingTitle, l10n.privacySharingBody),
+      (l10n.privacyRetentionTitle, l10n.privacyRetentionBody),
+      (l10n.privacyChildrenTitle, l10n.privacyChildrenBody),
+      (l10n.privacyChangesTitle, l10n.privacyChangesBody),
+      (l10n.privacyContactTitle, l10n.privacyContactBody),
+    ];
+  }
+
+  /// [updated] in the reader's language.
+  static String localizedUpdated(AppLocalizations l10n) =>
+      l10n.localeName.startsWith('en') ? updated : l10n.privacyUpdated;
+
+  /// The request is sent to the support mailbox, so it stays in English
+  /// whatever language the app shows.
   static String deletionMessage(String? email) =>
       'I request deletion of my WholesaleMate account and its associated data.\n\n'
       'Account email: ${email?.trim().isNotEmpty == true ? email!.trim() : '(enter your account email)'}\n\n'
@@ -118,8 +144,9 @@ class PrivacyMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return PopupMenuButton<String>(
-      tooltip: 'Privacy and account deletion',
+      tooltip: l10n.privacyMenuTooltip,
       icon: Icon(Icons.privacy_tip_outlined, color: iconColor),
       onSelected: (value) {
         Navigator.of(context).push(MaterialPageRoute<void>(
@@ -128,9 +155,12 @@ class PrivacyMenuButton extends StatelessWidget {
               : PrivacyScreen(accountEmail: accountEmail),
         ));
       },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'privacy', child: Text('Privacy policy')),
-        PopupMenuItem(value: 'delete', child: Text('Request account deletion')),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: 'privacy', child: Text(l10n.privacyPolicy)),
+        PopupMenuItem(
+          value: 'delete',
+          child: Text(l10n.privacyRequestDeletion),
+        ),
       ],
     );
   }
@@ -149,6 +179,7 @@ class PrivacyLinks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final style = TextButton.styleFrom(
       textStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w600,
@@ -164,14 +195,14 @@ class PrivacyLinks extends StatelessWidget {
           onPressed: () =>
               _open(context, PrivacyScreen(accountEmail: accountEmail)),
           icon: const Icon(Icons.privacy_tip_outlined, size: 18),
-          label: const Text('Privacy policy'),
+          label: Text(l10n.privacyPolicy),
         ),
         TextButton.icon(
           style: style,
           onPressed: () =>
               _open(context, AccountDeletionScreen(accountEmail: accountEmail)),
           icon: const Icon(Icons.person_remove_outlined, size: 18),
-          label: const Text('Delete account'),
+          label: Text(l10n.privacyDeleteAccount),
         ),
       ],
     );
@@ -185,8 +216,9 @@ class PrivacyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Privacy policy')),
+      appBar: AppBar(title: Text(l10n.privacyPolicy)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -199,8 +231,9 @@ class PrivacyScreen extends StatelessWidget {
                   Text('WholesaleMate',
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 8),
-                  const Text(PrivacyInfo.updated),
-                  for (final section in PrivacyInfo.sections) ...[
+                  Text(PrivacyInfo.localizedUpdated(l10n)),
+                  for (final section
+                      in PrivacyInfo.localizedSections(l10n)) ...[
                     const SizedBox(height: 24),
                     Text(section.$1,
                         style: Theme.of(context).textTheme.titleMedium),
@@ -216,7 +249,7 @@ class PrivacyScreen extends StatelessWidget {
                       ),
                     ),
                     icon: const Icon(Icons.person_remove_outlined),
-                    label: const Text('Request account deletion'),
+                    label: Text(l10n.privacyRequestDeletion),
                   ),
                 ],
               ),
@@ -258,13 +291,12 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
       // The address and copyable request remain available without a mail app.
     }
     if (!mounted) return;
+    final l10n = context.l10n;
     setState(() {
       _opening = false;
       _notice = opened
-          ? 'Send the email in your email app to submit your request. '
-              'Your account has not been deleted.'
-          : 'Could not open an email app. Copy the request below and email '
-              'it to ${PrivacyInfo.supportEmail}.';
+          ? l10n.privacyEmailOpened
+          : l10n.privacyEmailNotOpened(PrivacyInfo.supportEmail);
     });
   }
 
@@ -276,19 +308,19 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
             '${PrivacyInfo.deletionMessage(widget.accountEmail)}',
       ));
       if (!mounted) return;
-      setState(() => _notice = 'Request copied. Email it to '
-          '${PrivacyInfo.supportEmail} to submit it.');
+      setState(() => _notice =
+          context.l10n.privacyRequestCopied(PrivacyInfo.supportEmail));
     } catch (_) {
       if (!mounted) return;
-      setState(
-          () => _notice = 'Could not copy. Select the request text below.');
+      setState(() => _notice = context.l10n.privacyCopyFailed);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Request account deletion')),
+      appBar: AppBar(title: Text(l10n.privacyRequestDeletion)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -298,25 +330,14 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Delete your WholesaleMate account',
+                  Text(l10n.privacyDeleteTitle,
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 16),
-                  const Text('Request permanent deletion of your sign-in '
-                      'account and associated business, store, customer and '
-                      'ledger data. You will lose access to these records '
-                      'when deletion is completed. Save any records you need '
-                      'before submitting your request.'),
+                  Text(l10n.privacyDeleteIntro),
                   const SizedBox(height: 16),
-                  const Text('Requests are handled manually. Send the email '
-                      'from your account’s email address so support can verify '
-                      'ownership. You can also request deletion by email '
-                      'without signing in or installing the app. Never '
-                      'include a password or national ID document.'),
+                  Text(l10n.privacyDeleteHandling),
                   const SizedBox(height: 16),
-                  const Text('If particular records must be retained by law, '
-                      'support will explain which records, why, and for how '
-                      'long. Suspending an account is not deletion. Support '
-                      'will confirm when your request is completed.'),
+                  Text(l10n.privacyDeleteRetention),
                   const SizedBox(height: 16),
                   const SelectableText(PrivacyInfo.supportEmail),
                   const SizedBox(height: 24),
@@ -324,19 +345,22 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
                     onPressed: _opening ? null : _request,
                     icon: const Icon(Icons.email_outlined),
                     label: Text(
-                        _opening ? 'Opening email…' : 'Email deletion request'),
+                      _opening
+                          ? l10n.privacyOpeningEmail
+                          : l10n.privacyEmailRequest,
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: _copy,
                     icon: const Icon(Icons.copy_outlined),
-                    label: const Text('Copy deletion request'),
+                    label: Text(l10n.privacyCopyRequest),
                   ),
                   if (_notice != null) ...[
                     const SizedBox(height: 16),
                     Semantics(liveRegion: true, child: Text(_notice!)),
                   ],
                   const SizedBox(height: 24),
-                  Text('Request text',
+                  Text(l10n.privacyRequestText,
                       style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   SelectableText(

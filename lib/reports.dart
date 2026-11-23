@@ -1,3 +1,4 @@
+import 'l10n/l10n.dart';
 import 'models.dart';
 
 /// A span of calendar days, inclusive at both ends.
@@ -45,15 +46,25 @@ class DayRange {
 
 /// Preset periods for reports and the entry filter.
 enum ReportPeriod {
-  today('Today'),
-  last7Days('Last 7 days'),
-  thisMonth('This month'),
-  lastMonth('Last month'),
-  thisYear('This year'),
-  custom('Custom');
+  today,
+  last7Days,
+  thisMonth,
+  lastMonth,
+  thisYear,
+  custom;
 
-  const ReportPeriod(this.label);
-  final String label;
+  /// The preset's name in the app language.
+  String get label {
+    final l10n = L10n.current;
+    return switch (this) {
+      ReportPeriod.today => l10n.commonToday,
+      ReportPeriod.last7Days => l10n.reportPeriodLast7Days,
+      ReportPeriod.thisMonth => l10n.reportPeriodThisMonth,
+      ReportPeriod.lastMonth => l10n.reportPeriodLastMonth,
+      ReportPeriod.thisYear => l10n.reportPeriodThisYear,
+      ReportPeriod.custom => l10n.reportPeriodCustom,
+    };
+  }
 
   /// The days this preset covers as of [now]. [custom] has no preset range.
   DayRange? rangeAt(DateTime now) {
@@ -190,6 +201,9 @@ class LedgerReport {
     final buyerSales = <String, int>{};
     final buyerEntries = <String, int>{};
 
+    // Payments without a method are grouped under a label for display, in
+    // the app language at the time the report is built.
+    final unspecified = L10n.current.reportMethodNotSpecified;
     for (final item in inRange) {
       final amount = _poisha(item.amount);
       if (item.isSell) {
@@ -206,7 +220,7 @@ class LedgerReport {
         storeCollections.update(item.storeId, (v) => v + amount,
             ifAbsent: () => amount);
         final method = item.paymentMethod.trim().isEmpty
-            ? 'Not specified'
+            ? unspecified
             : item.paymentMethod.trim();
         methods.update(method, (v) => v + amount, ifAbsent: () => amount);
       }

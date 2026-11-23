@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -185,7 +186,7 @@ class _DialogShell extends StatelessWidget {
                       const SizedBox(width: 4),
                       IconButton(
                         onPressed: () => Navigator.pop(context),
-                        tooltip: 'Close dialog',
+                        tooltip: context.l10n.dialogCloseDialog,
                         constraints: const BoxConstraints.tightFor(
                           width: 48,
                           height: 48,
@@ -292,6 +293,18 @@ Widget? _hiddenCounter(
 }) =>
     null;
 
+/// How a stored payment method is shown. The stored value (for example
+/// 'Cash') never changes; only its label is translated. Brand names and
+/// methods saved by older versions are shown as they were saved.
+String _paymentMethodLabel(AppLocalizations l10n, String method) =>
+    switch (method) {
+      'Cash' => l10n.dialogPaymentMethodCash,
+      'Bank transfer' => l10n.dialogPaymentMethodBankTransfer,
+      'Cheque' => l10n.dialogPaymentMethodCheque,
+      'Other' => l10n.dialogPaymentMethodOther,
+      _ => method,
+    };
+
 /// Lays fields out in one or two columns depending on the available width.
 class _FieldGrid extends StatelessWidget {
   const _FieldGrid({required this.children});
@@ -368,8 +381,8 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
 
   String? _required(String? value, String label, {int max = 160, int min = 1}) {
     final text = value?.trim() ?? '';
-    if (text.length < min) return '$label is required.';
-    if (text.length > max) return '$label must be under $max characters.';
+    if (text.length < min) return context.l10n.dialogFieldRequired(label);
+    if (text.length > max) return context.l10n.dialogFieldTooLong(label, max);
     return null;
   }
 
@@ -378,7 +391,7 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
     if (!_formKey.currentState!.validate()) {
       showAppMessage(
         context,
-        'Please fix the highlighted fields.',
+        context.l10n.dialogFixHighlightedFields,
         tone: MessageTone.danger,
       );
       return;
@@ -400,20 +413,21 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return _DialogShell(
-      title: 'Request a new store',
-      subtitle: 'Your controller reviews this before the store opens.',
+      title: l10n.dialogStoreRequestTitle,
+      subtitle: l10n.dialogStoreRequestSubtitle,
       icon: Icons.add_business_outlined,
       accent: palette.brand,
       maxWidth: 640,
       secondaryAction: TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(l10n.commonCancel),
       ),
       primaryAction: FilledButton.icon(
         onPressed: _saving ? null : _submit,
         icon: const Icon(Icons.send_outlined, size: 18),
-        label: const Text('Send request'),
+        label: Text(l10n.dialogSendRequest),
       ),
       child: Form(
         key: _formKey,
@@ -432,8 +446,7 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'This store will sit under ${widget.umbrellaName} and '
-                      'keep its own customers, ledger and dues.',
+                      l10n.dialogStoreRequestUmbrella(widget.umbrellaName),
                       style: context.texts.bodySmall?.copyWith(
                         color: palette.brand,
                       ),
@@ -444,9 +457,9 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
             ),
             const SizedBox(height: 18),
             _FormSection(
-              title: 'Store details',
+              title: l10n.dialogStoreRequestDetails,
               icon: Icons.storefront_outlined,
-              subtitle: 'What the controller needs to approve the store.',
+              subtitle: l10n.dialogStoreRequestDetailsSubtitle,
               children: [
                 _FieldGrid(
                   children: [
@@ -455,49 +468,51 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofocus: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Store name *',
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogStoreName} *',
                         hintText: 'Khan Glass',
-                        prefixIcon: Icon(Icons.storefront_outlined, size: 19),
+                        prefixIcon:
+                            const Icon(Icons.storefront_outlined, size: 19),
                       ),
-                      validator: (value) => _required(value, 'Store name'),
+                      validator: (value) =>
+                          _required(value, l10n.dialogStoreName),
                     ),
                     TextFormField(
                       controller: _owner,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Person in charge *',
-                        prefixIcon: Icon(Icons.person_outline, size: 19),
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogPersonInCharge} *',
+                        prefixIcon: const Icon(Icons.person_outline, size: 19),
                       ),
                       validator: (value) =>
-                          _required(value, 'Person in charge', max: 120),
+                          _required(value, l10n.dialogPersonInCharge, max: 120),
                     ),
                     TextFormField(
                       controller: _location,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Store location *',
-                        prefixIcon: Icon(Icons.place_outlined, size: 19),
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogStoreLocation} *',
+                        prefixIcon: const Icon(Icons.place_outlined, size: 19),
                       ),
                       validator: (value) =>
-                          _required(value, 'Store location', max: 300),
+                          _required(value, l10n.dialogStoreLocation, max: 300),
                     ),
                     TextFormField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Store mobile number *',
-                        prefixIcon: Icon(Icons.call_outlined, size: 19),
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogStoreMobileNumber} *',
+                        prefixIcon: const Icon(Icons.call_outlined, size: 19),
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
                         if (text.length < 7) {
-                          return 'Enter a valid mobile number.';
+                          return l10n.dialogInvalidMobileNumber;
                         }
-                        if (text.length > 32) return 'This number is too long.';
+                        if (text.length > 32) return l10n.dialogNumberTooLong;
                         return null;
                       },
                     ),
@@ -510,8 +525,8 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                   maxLength: 2000,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Anything the controller should know (optional)',
+                  decoration: InputDecoration(
+                    labelText: l10n.dialogStoreRequestNotes,
                     alignLabelWithHint: true,
                   ),
                 ),
@@ -668,7 +683,9 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   }
 
   String? _required(String? value, String label) =>
-      value == null || value.trim().isEmpty ? '$label is required.' : null;
+      value == null || value.trim().isEmpty
+          ? context.l10n.dialogFieldRequired(label)
+          : null;
 
   double _openingFor(String storeId) =>
       double.tryParse(_openingByStore[storeId]?.text.trim() ?? '') ?? 0;
@@ -684,8 +701,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       showAppMessage(
         context,
         hasStore
-            ? 'Please fix the highlighted fields.'
-            : 'Choose at least one store for this customer.',
+            ? context.l10n.dialogFixHighlightedFields
+            : context.l10n.dialogChooseStoreForCustomer,
         tone: MessageTone.danger,
       );
       return;
@@ -721,6 +738,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   /// Labelled with the store name so the figure can never be mistaken for a
   /// balance that spans the whole account.
   Widget _openingField(Store store) {
+    final l10n = context.l10n;
     return TextFormField(
       controller: _openingByStore[store.id],
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -729,14 +747,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
         DigitInputFormatter.amount,
       ],
       decoration: InputDecoration(
-        labelText: 'Opening due at ${store.storeName}',
+        labelText: l10n.dialogOpeningDueAt(store.storeName),
         prefixText: '$taka ',
         helperText: _editing
             ? store.acceptsWrites
-                ? 'Changing this shifts the balance at ${store.storeName} only.'
-                : '${store.storeName} is suspended, so this balance is read-only.'
-            : 'Balance carried over from before WholesaleMate. Applies to '
-                '${store.storeName} only.',
+                ? l10n.dialogOpeningDueEditHelper(store.storeName)
+                : l10n.dialogOpeningDueSuspendedHelper(store.storeName)
+            : l10n.dialogOpeningDueNewHelper(store.storeName),
         helperMaxLines: 2,
       ),
       enabled: store.acceptsWrites,
@@ -744,10 +761,10 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
         if (value == null || value.trim().isEmpty) return null;
         final text = value.trim();
         final amount = double.tryParse(text);
-        if (amount == null || amount < 0) return 'Enter a valid amount.';
-        if (amount > 100000000) return 'That amount looks too large.';
+        if (amount == null || amount < 0) return l10n.dialogInvalidAmount;
+        if (amount > 100000000) return l10n.dialogAmountTooLarge;
         if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(text)) {
-          return 'Use no more than 2 decimal places.';
+          return l10n.dialogTooManyDecimals;
         }
         return null;
       },
@@ -762,17 +779,17 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   /// genuinely per-store.
   Widget _storeSection() {
     final palette = context.palette;
+    final l10n = context.l10n;
     return _FormSection(
-      title: 'Stores',
+      title: l10n.dialogStoresSection,
       icon: Icons.storefront_outlined,
-      subtitle: 'Which of your stores does this customer buy from? Each store '
-          'keeps its own ledger, dues and history.',
+      subtitle: l10n.dialogStoresSectionSubtitle,
       children: [
         if (_storeMissing)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
-              'Choose at least one store.',
+              l10n.dialogChooseStore,
               style: context.texts.bodySmall?.copyWith(
                 color: context.colors.error,
                 fontWeight: FontWeight.w600,
@@ -807,7 +824,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                   subtitle: Text(
                     store.acceptsWrites
                         ? _subtitleForStore(store)
-                        : 'Suspended — assignments are paused',
+                        : l10n.dialogStoreSuspendedPaused,
                     style: context.texts.bodySmall?.copyWith(
                       color: store.acceptsWrites
                           ? palette.subtle
@@ -829,19 +846,21 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
 
   String _subtitleForStore(Store store) {
     final account = widget.accounts[store.id];
-    if (account == null) return 'Not linked yet';
-    if (!account.isActive) return 'Removed earlier — tick to restore';
-    return 'Already a customer here';
+    final l10n = context.l10n;
+    if (account == null) return l10n.dialogStoreNotLinked;
+    if (!account.isActive) return l10n.dialogStoreRemovedEarlier;
+    return l10n.dialogStoreAlreadyCustomer;
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return _DialogShell(
-      title: _editing ? 'Edit customer' : 'Add customer',
+      title: _editing ? l10n.dialogEditCustomer : l10n.dialogAddCustomer,
       subtitle: _editing
-          ? 'Update the store profile. The ledger history stays intact.'
-          : 'Only the starred fields are required.',
+          ? l10n.dialogEditCustomerSubtitle
+          : l10n.dialogAddCustomerSubtitle,
       icon: _editing
           ? Icons.manage_accounts_outlined
           : Icons.person_add_alt_1_outlined,
@@ -849,7 +868,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
       maxWidth: 720,
       secondaryAction: TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(l10n.commonCancel),
       ),
       primaryAction: FilledButton.icon(
         onPressed: _submit,
@@ -857,7 +876,9 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
           _editing ? Icons.save_outlined : Icons.person_add_outlined,
           size: 18,
         ),
-        label: Text(_editing ? 'Save changes' : 'Add customer'),
+        label: Text(
+          _editing ? l10n.dialogSaveChanges : l10n.dialogAddCustomer,
+        ),
       ),
       child: AutofillGroup(
         child: Form(
@@ -866,9 +887,9 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _FormSection(
-                title: 'Store details',
+                title: l10n.dialogCustomerDetailsSection,
                 icon: Icons.storefront_outlined,
-                subtitle: 'Customer identity, location and primary contact.',
+                subtitle: l10n.dialogCustomerDetailsSubtitle,
                 children: [
                   _FieldGrid(
                     children: [
@@ -879,11 +900,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         autofocus: !_editing,
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Shop name *',
-                          prefixIcon: Icon(Icons.storefront_outlined, size: 19),
+                        decoration: InputDecoration(
+                          labelText: '${l10n.dialogShopName} *',
+                          prefixIcon:
+                              const Icon(Icons.storefront_outlined, size: 19),
                         ),
-                        validator: (value) => _required(value, 'Shop name'),
+                        validator: (value) =>
+                            _required(value, l10n.dialogShopName),
                       ),
                       TextFormField(
                         maxLength: 120,
@@ -892,11 +915,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.name],
-                        decoration: const InputDecoration(
-                          labelText: 'Owner name *',
-                          prefixIcon: Icon(Icons.person_outline, size: 19),
+                        decoration: InputDecoration(
+                          labelText: '${l10n.dialogOwnerName} *',
+                          prefixIcon:
+                              const Icon(Icons.person_outline, size: 19),
                         ),
-                        validator: (value) => _required(value, 'Owner name'),
+                        validator: (value) =>
+                            _required(value, l10n.dialogOwnerName),
                       ),
                       TextFormField(
                         maxLength: 300,
@@ -905,12 +930,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         textCapitalization: TextCapitalization.words,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.fullStreetAddress],
-                        decoration: const InputDecoration(
-                          labelText: 'Business location *',
-                          prefixIcon: Icon(Icons.place_outlined, size: 19),
+                        decoration: InputDecoration(
+                          labelText: '${l10n.dialogBusinessLocation} *',
+                          prefixIcon:
+                              const Icon(Icons.place_outlined, size: 19),
                         ),
                         validator: (value) =>
-                            _required(value, 'Business location'),
+                            _required(value, l10n.dialogBusinessLocation),
                       ),
                       TextFormField(
                         maxLength: 32,
@@ -922,17 +948,18 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         inputFormatters: [
                           DigitInputFormatter.phone,
                         ],
-                        decoration: const InputDecoration(
-                          labelText: 'Mobile number *',
-                          prefixIcon: Icon(Icons.call_outlined, size: 19),
+                        decoration: InputDecoration(
+                          labelText: '${l10n.dialogMobileNumber} *',
+                          prefixIcon: const Icon(Icons.call_outlined, size: 19),
                           hintText: '01XXXXXXXXX',
                         ),
                         validator: (value) {
-                          final missing = _required(value, 'Mobile number');
+                          final missing =
+                              _required(value, l10n.dialogMobileNumber);
                           if (missing != null) return missing;
                           if (value!.replaceAll(RegExp(r'\D'), '').length <
                               10) {
-                            return 'Enter a valid mobile number.';
+                            return l10n.dialogInvalidMobileNumber;
                           }
                           return null;
                         },
@@ -943,17 +970,17 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
               ),
               const SizedBox(height: 24),
               _FormSection(
-                title: 'Payment contacts',
+                title: l10n.dialogPaymentContacts,
                 icon: Icons.account_balance_wallet_outlined,
-                subtitle: 'Optional numbers used for payment and reminders.',
+                subtitle: l10n.dialogPaymentContactsSubtitle,
                 children: [
                   _NumberShortcut(
-                    title: 'bKash number',
+                    title: l10n.dialogBkashNumber,
                     icon: Icons.account_balance_wallet_outlined,
-                    checkboxLabel: 'Same as the primary mobile number',
+                    checkboxLabel: l10n.dialogSameAsPrimaryNumber,
                     checked: _primaryIsBkash,
                     controller: _bkash,
-                    hint: 'Different bKash number',
+                    hint: l10n.dialogDifferentBkashNumber,
                     onChanged: (value) {
                       setState(() => _primaryIsBkash = value ?? false);
                       if (_primaryIsBkash) _bkash.text = _phone.text;
@@ -961,12 +988,12 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                   ),
                   const SizedBox(height: 12),
                   _NumberShortcut(
-                    title: 'WhatsApp number',
+                    title: l10n.dialogWhatsappNumber,
                     icon: Icons.chat_outlined,
-                    checkboxLabel: 'Same as the primary mobile number',
+                    checkboxLabel: l10n.dialogSameAsPrimaryNumber,
                     checked: _primaryIsWhatsapp,
                     controller: _whatsapp,
-                    hint: 'Different WhatsApp number',
+                    hint: l10n.dialogDifferentWhatsappNumber,
                     onChanged: (value) {
                       setState(() => _primaryIsWhatsapp = value ?? false);
                       if (_primaryIsWhatsapp) _whatsapp.text = _phone.text;
@@ -976,9 +1003,9 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
               ),
               const SizedBox(height: 24),
               _FormSection(
-                title: 'Other information',
+                title: l10n.dialogOtherInformation,
                 icon: Icons.receipt_long_outlined,
-                subtitle: 'Starting balance and optional reference details.',
+                subtitle: l10n.dialogOtherInformationSubtitle,
                 children: [
                   _FieldGrid(
                     children: [
@@ -988,9 +1015,10 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                         buildCounter: _hiddenCounter,
                         controller: _nid,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'NID or other ID (optional)',
-                          prefixIcon: Icon(Icons.badge_outlined, size: 19),
+                        decoration: InputDecoration(
+                          labelText: l10n.dialogNidOptional,
+                          prefixIcon:
+                              const Icon(Icons.badge_outlined, size: 19),
                         ),
                       ),
                     ],
@@ -1006,8 +1034,8 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                     maxLines: 3,
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      labelText: 'Additional notes (optional)',
+                    decoration: InputDecoration(
+                      labelText: l10n.dialogNotesOptional,
                       alignLabelWithHint: true,
                     ),
                   ),
@@ -1202,8 +1230,19 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         transaction == null ? '' : formatAmountForInput(transaction.amount);
     final savedMethod = transaction?.paymentMethod ?? '';
     _paymentMethod = savedMethod.trim().isEmpty ? 'Cash' : savedMethod;
-    if (transaction == null && _type == TransactionType.payment) {
-      _description.text = 'Payment received';
+  }
+
+  bool _seededDescription = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The default description is localized, so it is filled in here rather
+    // than in initState, where translations cannot be looked up yet.
+    if (_seededDescription) return;
+    _seededDescription = true;
+    if (widget.transaction == null && _type == TransactionType.payment) {
+      _description.text = context.l10n.dialogPaymentReceived;
     }
   }
 
@@ -1218,12 +1257,13 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       _customerId == null ? 0 : (widget.dues[_customerId] ?? 0);
 
   void _changeType(TransactionType type) {
+    final paymentReceived = context.l10n.dialogPaymentReceived;
     setState(() {
       _type = type;
       final text = _description.text.trim();
       if (type == TransactionType.payment && text.isEmpty) {
-        _description.text = 'Payment received';
-      } else if (type == TransactionType.sell && text == 'Payment received') {
+        _description.text = paymentReceived;
+      } else if (type == TransactionType.sell && text == paymentReceived) {
         _description.clear();
       }
     });
@@ -1240,7 +1280,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       // picker asserts if its initial date falls outside these bounds.
       firstDate: entryDate.isBefore(earliest) ? entryDate : earliest,
       lastDate: entryDate.isAfter(today) ? entryDate : today,
-      helpText: 'Entry date',
+      helpText: context.l10n.dialogEntryDate,
     );
     if (picked != null && mounted) setState(() => _date = picked);
   }
@@ -1275,17 +1315,19 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     final isSell = _type == TransactionType.sell;
     final accent = isSell ? palette.sell : palette.payment;
     final due = _selectedDue;
+    final l10n = context.l10n;
 
     return _DialogShell(
       title: _editing
-          ? (isSell ? 'Edit sale' : 'Edit payment')
-          : (isSell ? 'Record a sale' : 'Record a payment'),
+          ? (isSell ? l10n.dialogEditSale : l10n.dialogEditPayment)
+          : (isSell
+              ? l10n.dialogRecordSaleTitle
+              : l10n.dialogRecordPaymentTitle),
       subtitle: _editing
-          ? 'Correct this entry in ${widget.storeName}. Totals and balances '
-              'update automatically.'
+          ? l10n.dialogEditEntrySubtitle(widget.storeName)
           : isSell
-              ? 'Adds the amount to the balance at ${widget.storeName}.'
-              : 'Reduces the balance at ${widget.storeName}.',
+              ? l10n.dialogRecordSaleSubtitle(widget.storeName)
+              : l10n.dialogRecordPaymentSubtitle(widget.storeName),
       icon: _editing
           ? Icons.edit_outlined
           : isSell
@@ -1295,7 +1337,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       maxWidth: 560,
       secondaryAction: TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(l10n.commonCancel),
       ),
       primaryAction: FilledButton.icon(
         onPressed: _submit,
@@ -1310,8 +1352,8 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         ),
         label: Text(
           _editing
-              ? 'Save changes'
-              : (isSell ? 'Record sale' : 'Record payment'),
+              ? l10n.dialogSaveChanges
+              : (isSell ? l10n.dialogRecordSale : l10n.dialogRecordPayment),
         ),
       ),
       child: Form(
@@ -1320,24 +1362,24 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _FormSection(
-              title: 'Entry details',
+              title: l10n.dialogEntryDetails,
               icon: isSell ? Icons.trending_up : Icons.payments_outlined,
-              subtitle: 'Choose the entry type, customer and amount.',
+              subtitle: l10n.dialogEntryDetailsSubtitle,
               children: [
                 Semantics(
                   container: true,
-                  label: 'Entry type',
+                  label: l10n.dialogEntryType,
                   child: SegmentedButton<TransactionType>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: TransactionType.sell,
-                        icon: Icon(Icons.trending_up, size: 18),
-                        label: Text('Sale'),
+                        icon: const Icon(Icons.trending_up, size: 18),
+                        label: Text(l10n.commonSale),
                       ),
                       ButtonSegment(
                         value: TransactionType.payment,
-                        icon: Icon(Icons.payments_outlined, size: 18),
-                        label: Text('Payment'),
+                        icon: const Icon(Icons.payments_outlined, size: 18),
+                        label: Text(l10n.commonPayment),
                       ),
                     ],
                     selected: {_type},
@@ -1383,7 +1425,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Current due ${formatMoney(due)}',
+                                l10n.dialogCurrentDue(formatMoney(due)),
                                 style: context.texts.bodySmall?.copyWith(
                                   color: palette.subtle,
                                   fontWeight: FontWeight.w700,
@@ -1400,7 +1442,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                             minimumSize: const Size(48, 48),
                             tapTargetSize: MaterialTapTargetSize.padded,
                           ),
-                          child: const Text('Pay full due'),
+                          child: Text(l10n.dialogPayFullDue),
                         );
                         if (!isSell && constraints.maxWidth < 330) {
                           return Column(
@@ -1434,7 +1476,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                     color: accent,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Amount *',
+                    labelText: '${l10n.dialogAmount} *',
                     prefixText: '$taka ',
                     prefixStyle: TextStyle(
                       fontSize: 22,
@@ -1450,20 +1492,20 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   validator: (value) {
                     final amount = double.tryParse(value?.trim() ?? '');
                     if (amount == null || amount <= 0) {
-                      return 'Enter an amount greater than zero.';
+                      return l10n.dialogAmountAboveZero;
                     }
                     if (amount > 100000000) {
-                      return 'That amount looks too large.';
+                      return l10n.dialogAmountTooLarge;
                     }
                     if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value!.trim())) {
-                      return 'Use no more than 2 decimal places.';
+                      return l10n.dialogTooManyDecimals;
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Quick add',
+                  l10n.dialogQuickAdd,
                   style: context.texts.bodySmall?.copyWith(
                     color: palette.subtle,
                     fontWeight: FontWeight.w700,
@@ -1496,9 +1538,9 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
             ),
             const SizedBox(height: 24),
             _FormSection(
-              title: 'Description and date',
+              title: l10n.dialogDescriptionAndDate,
               icon: Icons.event_note_outlined,
-              subtitle: 'Add a clear reference and confirm when it happened.',
+              subtitle: l10n.dialogDescriptionAndDateSubtitle,
               children: [
                 TextFormField(
                   controller: _description,
@@ -1506,14 +1548,16 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    labelText:
-                        isSell ? 'Product description *' : 'Description *',
-                    hintText:
-                        isSell ? 'Example: RFL mug × 20' : 'Payment received',
+                    labelText: isSell
+                        ? '${l10n.dialogProductDescription} *'
+                        : '${l10n.dialogDescription} *',
+                    hintText: isSell
+                        ? l10n.dialogProductDescriptionHint
+                        : l10n.dialogPaymentReceived,
                     prefixIcon: const Icon(Icons.notes_outlined, size: 19),
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Description is required.'
+                      ? l10n.dialogFieldRequired(l10n.dialogDescription)
                       : null,
                 ),
                 if (!isSell) ...[
@@ -1521,22 +1565,24 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   DropdownButtonFormField<String>(
                     initialValue: _paymentMethod,
                     decoration: InputDecoration(
-                      labelText: 'Payment method *',
+                      labelText: '${l10n.dialogPaymentMethod} *',
                       prefixIcon: const Icon(
                         Icons.account_balance_outlined,
                         size: 19,
                       ),
                       helperText: _usingLegacyPaymentMethod
-                          ? 'This saved method will be kept unless you choose another.'
+                          ? l10n.dialogLegacyPaymentMethodHelper
                           : null,
                       helperMaxLines: 2,
                     ),
                     items: [
+                      // Values stay as stored; only the visible label is
+                      // translated.
                       for (final method in _availablePaymentMethods)
                         DropdownMenuItem(
                           value: method,
                           child: Text(
-                            method,
+                            _paymentMethodLabel(l10n, method),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1549,11 +1595,13 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                 const SizedBox(height: 16),
                 Semantics(
                   button: true,
-                  label:
-                      'Entry date, ${formatDate(_date)}, ${formatDayLabel(_date)}. Change date.',
+                  label: l10n.dialogEntryDateSemantics(
+                    formatDate(_date),
+                    formatDayLabel(_date),
+                  ),
                   child: ExcludeSemantics(
                     child: Tooltip(
-                      message: 'Change entry date',
+                      message: l10n.dialogChangeEntryDate,
                       child: InkWell(
                         onTap: _pickDate,
                         borderRadius:
@@ -1561,9 +1609,9 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 56),
                           child: InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: 'Entry date',
-                              prefixIcon: Icon(
+                            decoration: InputDecoration(
+                              labelText: l10n.dialogEntryDate,
+                              prefixIcon: const Icon(
                                 Icons.calendar_today_outlined,
                                 size: 18,
                               ),
@@ -1632,6 +1680,7 @@ class _CustomerPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1642,10 +1691,10 @@ class _CustomerPicker extends StatelessWidget {
             enableFilter: customers.length > 6,
             requestFocusOnTap: customers.length > 6,
             menuHeight: 320,
-            label: const Text('Customer / shop *'),
-            hintText: 'Select a shop',
+            label: Text('${l10n.dialogCustomerOrShop} *'),
+            hintText: l10n.dialogSelectShop,
             leadingIcon: const Icon(Icons.storefront_outlined, size: 19),
-            errorText: hasError ? 'Select a customer.' : null,
+            errorText: hasError ? l10n.dialogSelectCustomer : null,
             onSelected: (value) {
               if (value != null) onSelected(value);
             },
@@ -1655,7 +1704,7 @@ class _CustomerPicker extends StatelessWidget {
                   value: customer.id,
                   label: customer.isActive
                       ? customer.shopName
-                      : '${customer.shopName} (Inactive)',
+                      : l10n.dialogInactiveCustomer(customer.shopName),
                   leadingIcon: Icon(
                     Icons.circle,
                     size: 9,
@@ -1685,6 +1734,7 @@ Future<String?> pickStoreForLedger(
     showDragHandle: true,
     builder: (sheetContext) {
       final palette = sheetContext.palette;
+      final l10n = sheetContext.l10n;
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1695,8 +1745,7 @@ Future<String?> pickStoreForLedger(
               Text(customerName, style: sheetContext.texts.titleLarge),
               const SizedBox(height: 6),
               Text(
-                'This customer buys from ${options.length} of your stores. '
-                'Each store keeps its own ledger.',
+                l10n.dialogPickStoreMessage(options.length),
                 style: sheetContext.texts.bodySmall?.copyWith(
                   color: palette.subtle,
                 ),
@@ -1718,9 +1767,9 @@ Future<String?> pickStoreForLedger(
                   subtitle: Text(
                     option.store.isActive
                         ? (option.due > 0
-                            ? 'Due ${formatMoney(option.due)}'
-                            : 'Settled')
-                        : 'Suspended • read only',
+                            ? l10n.dialogDueAmount(formatMoney(option.due))
+                            : l10n.commonSettled)
+                        : l10n.dialogStoreSuspendedReadOnly,
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.pop(sheetContext, option.store.id),
@@ -1802,6 +1851,7 @@ class LedgerDialog extends StatelessWidget {
             ? palette.payment
             : palette.subtle;
     final compactActions = MediaQuery.sizeOf(context).width < 560;
+    final l10n = context.l10n;
 
     return Dialog.fullscreen(
       child: Scaffold(
@@ -1826,13 +1876,13 @@ class LedgerDialog extends StatelessWidget {
           ),
           leading: IconButton(
             onPressed: () => Navigator.pop(context),
-            tooltip: 'Close',
+            tooltip: l10n.commonClose,
             icon: const Icon(Icons.close),
           ),
           actions: [
             if (compactActions)
               PopupMenuButton<String>(
-                tooltip: 'Customer actions',
+                tooltip: l10n.dialogCustomerActions,
                 icon: const Icon(Icons.more_vert),
                 onSelected: (value) {
                   if (value == 'call') {
@@ -1847,43 +1897,43 @@ class LedgerDialog extends StatelessWidget {
                 },
                 itemBuilder: (context) => [
                   if (onStatement != null)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'statement',
                       child: Row(
                         children: [
-                          Icon(Icons.description_outlined, size: 19),
-                          SizedBox(width: 12),
-                          Text('Share statement'),
+                          const Icon(Icons.description_outlined, size: 19),
+                          const SizedBox(width: 12),
+                          Text(l10n.dialogShareStatement),
                         ],
                       ),
                     ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'call',
                     child: Row(
                       children: [
-                        Icon(Icons.call_outlined, size: 19),
-                        SizedBox(width: 12),
-                        Text('Call customer'),
+                        const Icon(Icons.call_outlined, size: 19),
+                        const SizedBox(width: 12),
+                        Text(l10n.dialogCallCustomer),
                       ],
                     ),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'message',
                     child: Row(
                       children: [
-                        Icon(Icons.chat_outlined, size: 19),
-                        SizedBox(width: 12),
-                        Text('WhatsApp reminder'),
+                        const Icon(Icons.chat_outlined, size: 19),
+                        const SizedBox(width: 12),
+                        Text(l10n.dialogWhatsappReminder),
                       ],
                     ),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'edit',
                     child: Row(
                       children: [
-                        Icon(Icons.edit_outlined, size: 19),
-                        SizedBox(width: 12),
-                        Text('Edit customer'),
+                        const Icon(Icons.edit_outlined, size: 19),
+                        const SizedBox(width: 12),
+                        Text(l10n.dialogEditCustomer),
                       ],
                     ),
                   ),
@@ -1893,24 +1943,24 @@ class LedgerDialog extends StatelessWidget {
               if (onStatement != null)
                 IconButton(
                   onPressed: onStatement,
-                  tooltip: 'Share statement',
+                  tooltip: l10n.dialogShareStatement,
                   icon: const Icon(Icons.description_outlined),
                 ),
               IconButton(
                 onPressed: onCall,
-                tooltip: 'Call',
+                tooltip: l10n.dialogCall,
                 icon: const Icon(Icons.call_outlined),
               ),
               IconButton(
                 onPressed: onWhatsApp,
-                tooltip: 'WhatsApp reminder',
+                tooltip: l10n.dialogWhatsappReminder,
                 icon: const Icon(Icons.chat_outlined),
               ),
               TextButton.icon(
                 onPressed: () =>
                     Navigator.pop(context, const LedgerActionEdit()),
                 icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Edit'),
+                label: Text(l10n.commonEdit),
               ),
             ],
             SizedBox(width: compactActions ? 4 : 12),
@@ -1956,10 +2006,10 @@ class LedgerDialog extends StatelessWidget {
                         children: [
                           Text(
                             isDue
-                                ? 'Outstanding due'
+                                ? l10n.dialogOutstandingDue
                                 : isAdvance
-                                    ? 'Advance paid'
-                                    : 'Fully settled',
+                                    ? l10n.dialogAdvancePaid
+                                    : l10n.dialogFullySettled,
                             style: context.texts.bodySmall
                                 ?.copyWith(color: palette.subtle),
                           ),
@@ -1981,25 +2031,25 @@ class LedgerDialog extends StatelessWidget {
                       minItemWidth: 190,
                       children: [
                         _LedgerInfo(
-                          label: 'Total sales',
+                          label: l10n.dialogTotalSales,
                           value: formatMoney(sales),
                           icon: Icons.trending_up,
                           color: palette.sell,
                         ),
                         _LedgerInfo(
-                          label: 'Total received',
+                          label: l10n.dialogTotalReceived,
                           value: formatMoney(payments),
                           icon: Icons.savings_outlined,
                           color: palette.payment,
                         ),
                         _LedgerInfo(
-                          label: 'Opening due',
+                          label: l10n.dialogOpeningDue,
                           value: formatMoney(openingBalance),
                           icon: Icons.history,
                           color: palette.brand,
                         ),
                         _LedgerInfo(
-                          label: 'Mobile',
+                          label: l10n.dialogMobile,
                           value: customer.phone.isEmpty ? '—' : customer.phone,
                           icon: Icons.call_outlined,
                           color: palette.brand,
@@ -2048,7 +2098,7 @@ class LedgerDialog extends StatelessWidget {
                               minimumSize: const Size(48, 50),
                             ),
                             icon: const Icon(Icons.trending_up, size: 18),
-                            label: const Text('Add sale'),
+                            label: Text(l10n.dialogAddSale),
                           );
                           final paymentButton = FilledButton.icon(
                             onPressed: () => Navigator.pop(
@@ -2061,7 +2111,7 @@ class LedgerDialog extends StatelessWidget {
                               minimumSize: const Size(48, 50),
                             ),
                             icon: const Icon(Icons.payments_outlined, size: 18),
-                            label: const Text('Add payment'),
+                            label: Text(l10n.dialogAddPayment),
                           );
                           if (constraints.maxWidth < 360) {
                             return Column(
@@ -2099,8 +2149,7 @@ class LedgerDialog extends StatelessWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                readOnlyReason ??
-                                    'New entries are not available for this ledger right now.',
+                                readOnlyReason ?? l10n.dialogLedgerReadOnly,
                               ),
                             ),
                           ],
@@ -2113,7 +2162,7 @@ class LedgerDialog extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Transaction history',
+                          l10n.dialogTransactionHistory,
                           style: context.texts.titleMedium,
                         ),
                         Text(
@@ -2125,15 +2174,13 @@ class LedgerDialog extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     if (items.isEmpty)
-                      const Card(
+                      Card(
                         child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 34),
+                          padding: const EdgeInsets.symmetric(vertical: 34),
                           child: EmptyState(
                             icon: Icons.receipt_long_outlined,
-                            title: 'No transactions yet',
-                            message:
-                                'Sales and payments recorded for this shop appear '
-                                'here with a running balance.',
+                            title: l10n.dialogNoTransactionsTitle,
+                            message: l10n.dialogNoTransactionsMessage,
                           ),
                         ),
                       ),
@@ -2183,12 +2230,13 @@ class _LedgerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final color = item.isSell ? palette.sell : palette.payment;
     final signedAmount =
         '${item.isSell ? '+' : '−'}${formatMoney(item.amount)}';
     final balanceLabel = runningBalance < 0
-        ? 'Advance ${formatMoney(-runningBalance)}'
-        : 'Due ${formatMoney(runningBalance)}';
+        ? l10n.dialogAdvanceAmount(formatMoney(-runningBalance))
+        : l10n.dialogDueAmount(formatMoney(runningBalance));
 
     final icon = Container(
       width: 40,
@@ -2216,7 +2264,8 @@ class _LedgerRow extends StatelessWidget {
         Text(
           [
             formatDate(item.date),
-            if (item.paymentMethod.isNotEmpty) item.paymentMethod,
+            if (item.paymentMethod.isNotEmpty)
+              _paymentMethodLabel(l10n, item.paymentMethod),
           ].join(' • '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -2253,7 +2302,7 @@ class _LedgerRow extends StatelessWidget {
         ? null
         : IconButton(
             onPressed: onEdit,
-            tooltip: 'Edit entry',
+            tooltip: l10n.dialogEditEntry,
             constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             icon: const Icon(Icons.edit_outlined, size: 18),
           );

@@ -9,6 +9,7 @@ Prepared for version 1.0.0, build 1. These files have not been uploaded to Play.
 | Sign-in screenshot | `phone-screenshots/01-sign-in.jpg` | 1080×1920, RGB JPEG |
 | Invitation screenshot | `phone-screenshots/02-invitation.jpg` | 1080×1920, RGB JPEG |
 | Release notes | `release-notes-en-US.txt` | Plain text |
+| Release notes (Bangla) | `release-notes-bn-BD.txt` | Plain text |
 
 The icon and feature graphic preserve the Android violet ledger identity.
 Editable SVG sources accompany both graphics.

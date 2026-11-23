@@ -73,6 +73,11 @@ Features include:
 - Customer profiles with contact details and notes.
 - Sales and payment recording, with corrections to existing entries.
 - Customer dues and advance balances.
+- Reports: sales, collections, collection rate and store-wise totals for any period, plus a list of customers who need a follow-up.
+- Customer statements you can share as a PDF, as text or straight to WhatsApp.
+- CSV export of entries and customer balances.
+- Bangla and English, chosen on each phone.
+- Optional app lock with fingerprint, face or screen lock.
 - Inactive customer records that preserve ledger history.
 - A built-in accounting calculator.
 - WhatsApp reminder drafts that you choose whether to send.
@@ -81,6 +86,46 @@ Features include:
 Access requires an invitation from your WholesaleMate system controller, email verification and account activation. An internet connection is needed for sign-in and synchronisation. Pending changes are identified in the app when server confirmation is unavailable.
 
 WholesaleMate records transactions for bookkeeping. Recording a payment does not transfer money or connect to a bank or mobile payment account.
+
+## Bangla store listing (bn-BD)
+
+Add Bangla as a listing language in Play Console and paste these. Keep the
+English listing as the default.
+
+**Title** — WholesaleMate
+
+**Short description** (under 80 characters)
+
+পাইকারি গ্রাহক, বিক্রি, জমা আর স্টোরভিত্তিক বাকির হিসাব এক অ্যাপে।
+
+**Full description**
+
+WholesaleMate দিয়ে হোলসেলাররা একাধিক স্টোরের গ্রাহকের খাতা গুছিয়ে রাখতে পারেন।
+
+বাকিতে বিক্রি ও গ্রাহকের জমা লিখে রাখুন, বাকি দেখুন এবং প্রতিটি গ্রাহকের খাতার ইতিহাস দেখুন। একজন গ্রাহককে একাধিক স্টোরে যুক্ত করুন, তবে প্রতিটি স্টোরের আগের বাকি, বিক্রি, জমা ও বাকি আলাদা থাকবে।
+
+সুবিধাসমূহ:
+
+- স্টোরভিত্তিক খাতা এবং পুরো ব্যবসার ড্যাশবোর্ড।
+- যোগাযোগের তথ্য ও নোটসহ গ্রাহকের প্রোফাইল।
+- বিক্রি ও জমা লেখা, এবং আগের লেনদেন সংশোধন।
+- গ্রাহকের বাকি ও অগ্রিম।
+- রিপোর্ট: যেকোনো সময়ের বিক্রি, আদায়, আদায়ের হার ও স্টোরভিত্তিক হিসাব, আর যাদের তাগাদা দরকার তাদের তালিকা।
+- গ্রাহকের হিসাব বিবরণী PDF, টেক্সট বা সরাসরি WhatsApp-এ পাঠানো।
+- লেনদেন ও গ্রাহকের বাকির CSV এক্সপোর্ট।
+- বাংলা ও ইংরেজি, প্রতিটি ফোনে আলাদাভাবে বাছাই করা যায়।
+- আঙুলের ছাপ, মুখ বা স্ক্রিন লক দিয়ে ঐচ্ছিক অ্যাপ লক।
+- নিষ্ক্রিয় গ্রাহকের খাতার ইতিহাস সংরক্ষিত থাকে।
+- বিল্ট-ইন হিসাবের ক্যালকুলেটর।
+- WhatsApp তাগাদার খসড়া — পাঠাবেন কি না আপনি ঠিক করবেন।
+- কন্ট্রোলারের মাধ্যমে আমন্ত্রণ, অ্যাকাউন্ট অনুমোদন ও স্টোরের অনুরোধ।
+
+ব্যবহারের জন্য আপনার WholesaleMate কন্ট্রোলারের আমন্ত্রণ, ইমেইল যাচাই এবং অ্যাকাউন্ট চালু হওয়া প্রয়োজন। সাইন ইন ও সিঙ্ক করতে ইন্টারনেট সংযোগ লাগে।
+
+WholesaleMate শুধু হিসাব রাখার জন্য লেনদেন লিখে রাখে। জমা লিখলে কোনো টাকা পাঠানো হয় না এবং কোনো ব্যাংক বা মোবাইল পেমেন্ট অ্যাকাউন্টের সঙ্গে সংযোগ হয় না।
+
+Have a fluent Bangla reader check this copy, and the in-app Bangla, before
+publishing.
 
 ## Privacy and account deletion
 
@@ -113,7 +158,7 @@ This mapping is based on the checked-in app code; the owner must confirm actual 
 | App info and performance: Diagnostics | Crashlytics/Sessions device model, OS version, app version, app state and session timing at crash time | Collected automatically; purpose **Analytics**; not shared |
 | Device or other IDs | Crashlytics installation UUID and Firebase installation ID, used to count affected installations | Collected automatically; purpose **Analytics**; not linked to the account |
 
-Declare data collection; do not answer that no data is collected. Account data and financial/customer records are sent to Firebase. Consider SDK service data as well as app fields. Firebase acts as a service provider; determine the form's sharing exceptions using Google's definitions. WhatsApp and email are explicit user-initiated sharing paths. No advertising or Google Analytics SDK is declared in `pubspec.yaml`. Firebase Crashlytics (added 23 November 2026) collects the crash data above in Android release builds only, with no user identifier, custom keys or logs; Firebase keeps it for 90 days and encrypts it in transit. Users cannot opt out in the app, so answer that this collection is required. Verify the final artifact before submitting. Do not infer end-to-end encryption from encryption in transit.
+Declare data collection; do not answer that no data is collected. Account data and financial/customer records are sent to Firebase. Consider SDK service data as well as app fields. Firebase acts as a service provider; determine the form's sharing exceptions using Google's definitions. WhatsApp, email, statement sharing (PDF or text) and CSV export are explicit user-initiated sharing paths through the Android share sheet; Play does not count user-initiated transfers as sharing. App lock uses the Android biometric prompt: the app receives only success or failure, so no biometric data is collected. No advertising or Google Analytics SDK is declared in `pubspec.yaml`. Firebase Crashlytics (added 23 November 2026) collects the crash data above in Android release builds only, with no user identifier, custom keys or logs; Firebase keeps it for 90 days and encrypts it in transit. Users cannot opt out in the app, so answer that this collection is required. Verify the final artifact before submitting. Do not infer end-to-end encryption from encryption in transit.
 
 ## Play Console items still requiring owner action
 

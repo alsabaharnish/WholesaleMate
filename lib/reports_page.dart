@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'models.dart';
 import 'reports.dart';
 import 'theme.dart';
@@ -63,7 +63,7 @@ class _ReportsViewState extends State<ReportsView> {
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year, now.month, now.day),
       initialDateRange: DateTimeRange(start: current.start, end: current.end),
-      helpText: 'Report period',
+      helpText: context.l10n.reportPeriodHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -74,6 +74,7 @@ class _ReportsViewState extends State<ReportsView> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final range = _range;
     final report = LedgerReport.build(
       range: range,
@@ -102,32 +103,33 @@ class _ReportsViewState extends State<ReportsView> {
         _SummaryGrid(report: report),
         const SizedBox(height: 14),
         if (report.isEmpty)
-          const _ReportCard(
+          _ReportCard(
             child: EmptyState(
               icon: Icons.insights_outlined,
-              title: 'No entries in this period',
-              message: 'Choose a longer period, or record sales and '
-                  'collections to see them here.',
+              title: l10n.reportEmptyTitle,
+              message: l10n.reportEmptyMessage,
             ),
           )
         else ...[
           _ReportCard(
-            title: 'Sales and collections',
-            subtitle: report.trend.first.monthly ? 'By month' : 'By day',
+            title: l10n.reportTrendTitle,
+            subtitle: report.trend.first.monthly
+                ? l10n.reportByMonth
+                : l10n.reportByDay,
             child: _TrendChart(buckets: report.trend),
           ),
           if (widget.stores.length > 1) ...[
             const SizedBox(height: 14),
             _ReportCard(
-              title: 'By store',
-              subtitle: 'Activity in this period, with each store\'s due today',
+              title: l10n.reportByStoreTitle,
+              subtitle: l10n.reportByStoreSubtitle,
               child: _StoreTable(rows: report.stores),
             ),
           ],
           if (report.collectionsByMethod.isNotEmpty) ...[
             const SizedBox(height: 14),
             _ReportCard(
-              title: 'Collections by method',
+              title: l10n.reportMethodsTitle,
               child: _MethodBreakdown(
                 methods: report.collectionsByMethod,
                 total: report.collections,
@@ -137,16 +139,18 @@ class _ReportsViewState extends State<ReportsView> {
           if (report.topBuyers.isNotEmpty) ...[
             const SizedBox(height: 14),
             _ReportCard(
-              title: 'Top buyers',
-              subtitle: 'Largest credit sales in this period',
+              title: l10n.reportTopBuyersTitle,
+              subtitle: l10n.reportTopBuyersSubtitle,
               child: Column(
                 children: [
                   for (final (index, row) in report.topBuyers.indexed)
                     _CustomerRow(
-                      leading: '${index + 1}',
+                      leading: formatCount(index + 1),
                       customer: row.customer,
-                      detail:
-                          row.entries == 1 ? '1 sale' : '${row.entries} sales',
+                      detail: l10n.reportSaleCount(
+                        row.entries,
+                        formatCount(row.entries),
+                      ),
                       amount: formatMoney(row.sales),
                       onTap: () => widget.onOpenLedger(row.customer),
                     ),
@@ -157,9 +161,10 @@ class _ReportsViewState extends State<ReportsView> {
         ],
         const SizedBox(height: 14),
         _ReportCard(
-          title: 'Needs follow-up',
-          subtitle: 'Owes money and no payment for '
-              '${LedgerReport.followUpAfterDays}+ days',
+          title: l10n.reportFollowUpTitle,
+          subtitle: l10n.reportFollowUpSubtitle(
+            formatCount(LedgerReport.followUpAfterDays),
+          ),
           child: report.followUps.isEmpty
               ? Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -168,9 +173,10 @@ class _ReportsViewState extends State<ReportsView> {
                       Icon(Icons.check_circle_outline,
                           color: context.palette.payment, size: 20),
                       const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text('Every customer who owes money has paid '
-                            'within the last 30 days.'),
+                      Expanded(
+                        child: Text(l10n.reportFollowUpNone(
+                          formatCount(LedgerReport.followUpAfterDays),
+                        )),
                       ),
                     ],
                   ),
@@ -182,8 +188,10 @@ class _ReportsViewState extends State<ReportsView> {
                         leading: initialOf(row.customer.shopName),
                         customer: row.customer,
                         detail: row.lastPayment == null
-                            ? 'No payment recorded'
-                            : 'Last paid ${row.daysSincePayment} days ago',
+                            ? l10n.reportNoPaymentRecorded
+                            : l10n.reportLastPaidDaysAgo(
+                                formatCount(row.daysSincePayment),
+                              ),
                         amount: formatMoney(row.due),
                         amountColor: context.palette.sell,
                         onTap: () => widget.onOpenLedger(row.customer),
@@ -209,10 +217,7 @@ class _PeriodPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sameDay = range.start == range.end;
-    final label = sameDay
-        ? formatDate(range.start)
-        : '${formatDate(range.start)} – ${formatDate(range.end)}';
+    final label = formatDateRange(range.start, range.end);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -222,8 +227,9 @@ class _PeriodPicker extends StatelessWidget {
             children: [
               for (final option in ReportPeriod.values) ...[
                 ChoiceChip(
-                  label: Text(
-                      option == ReportPeriod.custom ? 'Custom…' : option.label),
+                  label: Text(option == ReportPeriod.custom
+                      ? context.l10n.reportPeriodCustomPick
+                      : option.label),
                   selected: option == period,
                   onSelected: (_) => onSelected(option),
                 ),
@@ -256,47 +262,50 @@ class _SummaryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final change = report.dueChange;
     final rate = report.collectionRate;
     return AdaptiveCardGrid(
       minItemWidth: 165,
       children: [
         StatCard(
-          label: 'Sales',
+          label: l10n.commonSales,
           value: formatMoney(report.sales),
-          helper: report.saleCount == 1
-              ? '1 credit sale'
-              : '${report.saleCount} credit sales',
+          helper: l10n.reportCreditSaleCount(
+            report.saleCount,
+            formatCount(report.saleCount),
+          ),
           icon: Icons.north_east,
           color: palette.sell,
         ),
         StatCard(
-          label: 'Collected',
+          label: l10n.commonCollected,
           value: formatMoney(report.collections),
-          helper: report.paymentCount == 1
-              ? '1 payment'
-              : '${report.paymentCount} payments',
+          helper: l10n.reportPaymentCount(
+            report.paymentCount,
+            formatCount(report.paymentCount),
+          ),
           icon: Icons.south_west,
           color: palette.payment,
         ),
         StatCard(
-          label: 'Dues change',
+          label: l10n.reportDuesChange,
           value: change == 0
               ? formatMoney(0)
               : '${change > 0 ? '+' : '−'}${formatMoney(change.abs())}',
           helper: change > 0
-              ? 'Customers owe more'
+              ? l10n.reportOweMore
               : change < 0
-                  ? 'Customers owe less'
-                  : 'No change',
+                  ? l10n.reportOweLess
+                  : l10n.reportNoChange,
           icon: change > 0 ? Icons.trending_up : Icons.trending_down,
           color: change > 0 ? palette.warning : palette.payment,
         ),
         StatCard(
-          label: 'Collection rate',
-          value: rate == null ? '—' : '${(rate * 100).round()}%',
+          label: l10n.reportCollectionRate,
+          value: rate == null ? '—' : formatPercent(rate),
           helper:
-              rate == null ? 'No sales in this period' : 'Of sales collected',
+              rate == null ? l10n.reportNoSales : l10n.reportOfSalesCollected,
           icon: Icons.percent,
           color: palette.brand,
         ),
@@ -347,16 +356,18 @@ class _TrendChart extends StatefulWidget {
 class _TrendChartState extends State<_TrendChart> {
   bool _asList = false;
 
+  /// Axis and list labels follow the app language, e.g. `3 Nov` or `৩ নভে`.
   String _label(ReportBucket bucket) {
-    if (!bucket.monthly) return DateFormat('d MMM').format(bucket.start);
+    if (!bucket.monthly) return formatDateWith('d MMM', bucket.start);
     final spansYears =
         widget.buckets.first.start.year != widget.buckets.last.start.year;
-    return DateFormat(spansYears ? 'MMM yy' : 'MMM').format(bucket.start);
+    return formatDateWith(spansYears ? 'MMM yy' : 'MMM', bucket.start);
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final colors = _chartColors(context);
     final buckets = widget.buckets;
     final peak = buckets.fold<double>(
@@ -392,12 +403,12 @@ class _TrendChartState extends State<_TrendChart> {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            legendItem(colors.sales, 'Sales'),
-            legendItem(colors.collections, 'Collected'),
+            legendItem(colors.sales, l10n.commonSales),
+            legendItem(colors.collections, l10n.commonCollected),
             TextButton.icon(
               onPressed: () => setState(() => _asList = !_asList),
               icon: Icon(_asList ? Icons.bar_chart : Icons.list, size: 18),
-              label: Text(_asList ? 'Show chart' : 'Show as list'),
+              label: Text(_asList ? l10n.reportShowChart : l10n.reportShowList),
             ),
           ],
         ),
@@ -405,7 +416,7 @@ class _TrendChartState extends State<_TrendChart> {
         if (_asList)
           _TrendList(buckets: buckets, label: _label)
         else ...[
-          Text('Peak ${formatCompactMoney(peak)}', style: axisStyle),
+          Text(l10n.reportPeak(formatCompactMoney(peak)), style: axisStyle),
           const SizedBox(height: 4),
           SizedBox(
             height: 150,
@@ -432,9 +443,11 @@ class _TrendChartState extends State<_TrendChart> {
                           width: slot,
                           height: double.infinity,
                           child: Tooltip(
-                            message: '${_label(bucket)}\n'
-                                'Sales ${formatMoney(bucket.sales)}\n'
-                                'Collected ${formatMoney(bucket.collections)}',
+                            message: l10n.reportBarTooltip(
+                              _label(bucket),
+                              formatMoney(bucket.sales),
+                              formatMoney(bucket.collections),
+                            ),
                             triggerMode: TooltipTriggerMode.tap,
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -558,6 +571,7 @@ class _TrendList extends StatelessWidget {
         .toList()
         .reversed
         .toList();
+    final l10n = context.l10n;
     final muted = context.texts.bodySmall?.copyWith(
       color: context.palette.subtle,
     );
@@ -565,14 +579,25 @@ class _TrendList extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(flex: 3, child: Text('Period', style: muted)),
             Expanded(
               flex: 3,
-              child: Text('Sales', textAlign: TextAlign.end, style: muted),
+              child: Text(l10n.reportColumnPeriod, style: muted),
             ),
             Expanded(
               flex: 3,
-              child: Text('Collected', textAlign: TextAlign.end, style: muted),
+              child: Text(
+                l10n.commonSales,
+                textAlign: TextAlign.end,
+                style: muted,
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text(
+                l10n.commonCollected,
+                textAlign: TextAlign.end,
+                style: muted,
+              ),
             ),
           ],
         ),
@@ -613,6 +638,7 @@ class _StoreTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final muted = context.texts.bodySmall?.copyWith(color: palette.subtle);
     Widget amount(double value, Color? color) => Expanded(
           flex: 3,
@@ -629,18 +655,33 @@ class _StoreTable extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(flex: 4, child: Text('Store', style: muted)),
             Expanded(
-              flex: 3,
-              child: Text('Sales', textAlign: TextAlign.end, style: muted),
+              flex: 4,
+              child: Text(l10n.reportColumnStore, style: muted),
             ),
             Expanded(
               flex: 3,
-              child: Text('Collected', textAlign: TextAlign.end, style: muted),
+              child: Text(
+                l10n.commonSales,
+                textAlign: TextAlign.end,
+                style: muted,
+              ),
             ),
             Expanded(
               flex: 3,
-              child: Text('Due now', textAlign: TextAlign.end, style: muted),
+              child: Text(
+                l10n.commonCollected,
+                textAlign: TextAlign.end,
+                style: muted,
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text(
+                l10n.reportColumnDueNow,
+                textAlign: TextAlign.end,
+                style: muted,
+              ),
             ),
           ],
         ),
@@ -706,8 +747,7 @@ class _MethodBreakdown extends StatelessWidget {
                           TextSpan(children: [
                             if (total > 0)
                               TextSpan(
-                                text: '${(entry.value / total * 100).round()}%'
-                                    '  ',
+                                text: '${formatPercent(entry.value / total)}  ',
                                 style: context.texts.bodySmall?.copyWith(
                                   color: palette.subtle,
                                 ),

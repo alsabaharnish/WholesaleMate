@@ -49,6 +49,14 @@ def main():
                 merged[locale][key] = value
                 owner[(locale, key)] = path.name
 
+    # Numeric placeholders use the locale's digits (Bengali in Bangla).
+    for key, meta in merged["en"].items():
+        if not key.startswith("@") or not isinstance(meta, dict):
+            continue
+        for spec in (meta.get("placeholders") or {}).values():
+            if spec.get("type") in ("int", "num", "double") and "format" not in spec:
+                spec["format"] = "decimalPattern"
+
     english = {k for k in merged["en"] if not k.startswith("@")}
     bangla = {k for k in merged["bn"] if not k.startswith("@")}
     extra = sorted(bangla - english)

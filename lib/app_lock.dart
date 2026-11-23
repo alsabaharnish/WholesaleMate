@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'l10n/l10n.dart';
 import 'theme.dart';
 
 /// The phone's own unlock: fingerprint, face, PIN, pattern or password.
@@ -40,6 +42,13 @@ class LocalDeviceAuthenticator implements DeviceAuthenticator {
       return await _auth.authenticate(
         localizedReason: reason,
         persistAcrossBackgrounding: true,
+        // Android's own prompt follows the app language, not the phone's.
+        authMessages: [
+          AndroidAuthMessages(
+            signInTitle: L10n.current.lockPromptTitle,
+            cancelButton: L10n.current.commonCancel,
+          ),
+        ],
       );
     } catch (error) {
       if (kDebugMode) debugPrint('Device authentication failed: $error');
@@ -136,7 +145,9 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     if (_authenticating) return false;
     _authenticating = true;
     notifyListeners();
-    final ok = await _authenticator.authenticate('Unlock WholesaleMate');
+    final ok = await _authenticator.authenticate(
+      L10n.current.lockReasonUnlock,
+    );
     _authenticating = false;
     if (ok) {
       _locked = false;
@@ -153,7 +164,7 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     _authenticating = true;
     notifyListeners();
     final ok = await _authenticator.authenticate(
-      enabled ? 'Confirm to turn on app lock' : 'Confirm to turn off app lock',
+      enabled ? L10n.current.lockReasonTurnOn : L10n.current.lockReasonTurnOff,
     );
     _authenticating = false;
     if (ok) {
@@ -295,6 +306,7 @@ class _LockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Material(
       color: palette.canvas,
       child: SafeArea(
@@ -320,15 +332,14 @@ class _LockScreen extends StatelessWidget {
                   Semantics(
                     header: true,
                     child: Text(
-                      'WholesaleMate is locked',
+                      l10n.lockTitle,
                       textAlign: TextAlign.center,
                       style: context.texts.headlineSmall,
                     ),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Unlock with your fingerprint, face or screen lock to see '
-                    'your ledgers.',
+                    l10n.lockBody,
                     textAlign: TextAlign.center,
                     style: context.texts.bodyMedium?.copyWith(
                       color: palette.subtle,
@@ -341,12 +352,12 @@ class _LockScreen extends StatelessWidget {
                       minimumSize: const Size.fromHeight(52),
                     ),
                     icon: const Icon(Icons.fingerprint),
-                    label: Text(busy ? 'Waiting for unlock…' : 'Unlock'),
+                    label: Text(busy ? l10n.lockWaiting : l10n.lockUnlock),
                   ),
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: busy ? null : onSignOut,
-                    child: const Text('Sign out instead'),
+                    child: Text(l10n.lockSignOutInstead),
                   ),
                 ],
               ),
@@ -367,52 +378,51 @@ Future<void> showAppLockSettings(BuildContext context) {
     showDragHandle: true,
     builder: (sheetContext) => ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SwitchListTile(
-                secondary: const Icon(Icons.lock_outline),
-                title: const Text('App lock'),
-                subtitle: Text(
-                  controller.available
-                      ? 'Ask for your fingerprint, face or screen lock when '
-                          'WholesaleMate opens and after a minute away.'
-                      : 'Set up a screen lock in your phone\'s settings to '
-                          'use app lock.',
+      builder: (context, _) {
+        final l10n = context.l10n;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.lock_outline),
+                  title: Text(l10n.lockSettingTitle),
+                  subtitle: Text(
+                    controller.available
+                        ? l10n.lockSettingOn
+                        : l10n.lockSettingUnavailable,
+                  ),
+                  value: controller.enabled,
+                  onChanged: !controller.available || controller.authenticating
+                      ? null
+                      : (value) async {
+                          final result = await controller.setEnabled(value);
+                          if (!context.mounted) return;
+                          if (result == AppLockChange.cancelled) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(l10n.lockNotChanged),
+                              ),
+                            );
+                          }
+                        },
                 ),
-                value: controller.enabled,
-                onChanged: !controller.available || controller.authenticating
-                    ? null
-                    : (value) async {
-                        final result = await controller.setEnabled(value);
-                        if (!context.mounted) return;
-                        if (result == AppLockChange.cancelled) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('App lock was not changed.'),
-                            ),
-                          );
-                        }
-                      },
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Text(
-                  'This setting applies to this phone only. Your phone '
-                  'checks your fingerprint or face; WholesaleMate never '
-                  'receives it.',
-                  style: context.texts.bodySmall?.copyWith(
-                    color: context.palette.subtle,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Text(
+                    l10n.lockSettingNote,
+                    style: context.texts.bodySmall?.copyWith(
+                      color: context.palette.subtle,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
 }

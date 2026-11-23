@@ -122,10 +122,8 @@ class AuthGate extends StatelessWidget {
         if (authSnapshot.hasError) {
           return AccessStateScreen(
             icon: Icons.sync_problem_outlined,
-            title: 'We could not verify your session',
-            message:
-                'WholesaleMate could not securely check your sign-in status. '
-                'Sign out, then try signing in again.',
+            title: context.l10n.authSessionErrorTitle,
+            message: context.l10n.authSessionErrorMessage,
             authService: authService,
             tone: AccessTone.danger,
           );
@@ -219,10 +217,8 @@ class _RoleGateState extends State<_RoleGate> {
         if (snapshot.hasError) {
           return AccessStateScreen(
             icon: Icons.gpp_bad_outlined,
-            title: 'Account access could not be verified',
-            message:
-                'We could not securely load your WholesaleMate access profile. '
-                'Check your connection, then sign out and try again.',
+            title: context.l10n.authProfileErrorTitle,
+            message: context.l10n.authProfileErrorMessage,
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -247,9 +243,8 @@ class _RoleGateState extends State<_RoleGate> {
         if (profile.isPending) {
           return AccessStateScreen(
             icon: Icons.hourglass_top_outlined,
-            title: 'Waiting for controller approval',
-            message: 'Your registration is complete. Your controller needs to '
-                'activate the account before you can open the ledger.',
+            title: context.l10n.authPendingTitle,
+            message: context.l10n.authPendingMessage,
             authService: widget.authService,
             tone: AccessTone.warning,
           );
@@ -257,10 +252,8 @@ class _RoleGateState extends State<_RoleGate> {
         if (!profile.active || profile.isSuspended) {
           return AccessStateScreen(
             icon: Icons.pause_circle_outline,
-            title: 'Account suspended',
-            message:
-                'Your controller has paused access to this account. Contact '
-                'them to review the account and restore access.',
+            title: context.l10n.authSuspendedTitle,
+            message: context.l10n.authSuspendedMessage,
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -275,10 +268,8 @@ class _RoleGateState extends State<_RoleGate> {
         if (profile.businessId.isEmpty) {
           return AccessStateScreen(
             icon: Icons.storefront_outlined,
-            title: 'Business profile is incomplete',
-            message:
-                'Your account is active, but its business workspace is not '
-                'connected yet. Ask your controller to finish the setup.',
+            title: context.l10n.authIncompleteTitle,
+            message: context.l10n.authIncompleteMessage,
             authService: widget.authService,
             tone: AccessTone.danger,
           );
@@ -340,14 +331,13 @@ class _InvitationVerificationScreenState
       }
       if (!mounted) return;
       setState(() => _notice = widget.completeInvitation
-          ? 'Email verified. Completing your invitation…'
-          : 'Email verified. Refreshing your access…');
+          ? context.l10n.authVerifiedCompleting
+          : context.l10n.authVerifiedRefreshing);
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not check verification. '
-            'Check your connection and try again.');
+        setState(() => _error = context.l10n.authVerifyCheckFailed);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -364,14 +354,15 @@ class _InvitationVerificationScreenState
     try {
       await widget.registrationService.resendEmailVerification();
       if (mounted) {
-        setState(() => _notice = 'A new verification email was sent.');
+        setState(() => _notice = context.l10n.authVerificationResent);
       }
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not resend the verification email. '
-            'Please try again.');
+        setState(
+          () => _error = context.l10n.authVerificationResendFailed,
+        );
       }
     } finally {
       if (mounted) setState(() => _resending = false);
@@ -383,7 +374,7 @@ class _InvitationVerificationScreenState
       await widget.authService.signOut();
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not sign out. Please try again.');
+        setState(() => _error = context.l10n.authSignOutFailed);
       }
     }
   }
@@ -391,6 +382,7 @@ class _InvitationVerificationScreenState
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final narrow = MediaQuery.sizeOf(context).width < 480;
     final email = widget.email.trim();
     return Scaffold(
@@ -400,105 +392,107 @@ class _InvitationVerificationScreenState
             padding: EdgeInsets.all(narrow ? 16 : 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: Card(
-                child: Padding(
-                  padding: EdgeInsets.all(narrow ? 22 : 34),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        width: 72,
-                        height: 72,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: palette.brand.withValues(alpha: 0.10),
-                          shape: BoxShape.circle,
+              child: _WithLanguageButton(
+                child: Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(narrow ? 22 : 34),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: palette.brand.withValues(alpha: 0.10),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.mark_email_unread_outlined,
+                            size: 34,
+                            color: palette.brand,
+                          ),
                         ),
-                        child: Icon(
-                          Icons.mark_email_unread_outlined,
-                          size: 34,
-                          color: palette.brand,
+                        const SizedBox(height: 22),
+                        Text(
+                          l10n.authVerifyTitle,
+                          textAlign: TextAlign.center,
+                          style: context.texts.headlineSmall,
                         ),
-                      ),
-                      const SizedBox(height: 22),
-                      Text(
-                        'Verify your invited email',
-                        textAlign: TextAlign.center,
-                        style: context.texts.headlineSmall,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Open the verification link Firebase sent to '
-                        '${email.isEmpty ? 'your email address' : email}. Then '
-                        'return here to securely finish the invitation.',
-                        textAlign: TextAlign.center,
-                        style: context.texts.bodyMedium?.copyWith(
-                          color: palette.subtle,
-                          height: 1.5,
+                        const SizedBox(height: 10),
+                        Text(
+                          email.isEmpty
+                              ? l10n.authVerifyBodyNoEmail
+                              : l10n.authVerifyBody(email),
+                          textAlign: TextAlign.center,
+                          style: context.texts.bodyMedium?.copyWith(
+                            color: palette.subtle,
+                            height: 1.5,
+                          ),
                         ),
-                      ),
-                      if (_error != null || _notice != null) ...[
-                        const SizedBox(height: 18),
-                        Semantics(
-                          liveRegion: true,
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: _error == null
-                                  ? palette.paymentContainer
-                                  : context.colors.errorContainer,
-                              borderRadius: BorderRadius.circular(
-                                AppTheme.radiusControl,
-                              ),
-                            ),
-                            child: Text(
-                              _error ?? _notice!,
-                              style: context.texts.bodySmall?.copyWith(
+                        if (_error != null || _notice != null) ...[
+                          const SizedBox(height: 18),
+                          Semantics(
+                            liveRegion: true,
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
                                 color: _error == null
-                                    ? palette.payment
-                                    : context.colors.error,
-                                fontWeight: FontWeight.w600,
+                                    ? palette.paymentContainer
+                                    : context.colors.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.radiusControl,
+                                ),
+                              ),
+                              child: Text(
+                                _error ?? _notice!,
+                                style: context.texts.bodySmall?.copyWith(
+                                  color: _error == null
+                                      ? palette.payment
+                                      : context.colors.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
+                        ],
+                        const SizedBox(height: 24),
+                        FilledButton.icon(
+                          onPressed: _busy || _resending ? null : _continue,
+                          icon: _busy
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.verified_outlined, size: 19),
+                          label: Text(
+                            _busy
+                                ? l10n.authCheckingVerification
+                                : widget.completeInvitation
+                                    ? l10n.authVerifiedFinishRegistration
+                                    : l10n.authVerifiedMyEmail,
+                          ),
                         ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _busy || _resending ? null : _resend,
+                          icon: const Icon(Icons.refresh_outlined, size: 19),
+                          label: Text(
+                            _resending
+                                ? l10n.authSendingVerification
+                                : l10n.authResendVerification,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: _signOut,
+                          child: Text(l10n.authUseDifferentAccount),
+                        ),
+                        PrivacyLinks(accountEmail: widget.email),
                       ],
-                      const SizedBox(height: 24),
-                      FilledButton.icon(
-                        onPressed: _busy || _resending ? null : _continue,
-                        icon: _busy
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.verified_outlined, size: 19),
-                        label: Text(
-                          _busy
-                              ? 'Checking verification…'
-                              : widget.completeInvitation
-                                  ? 'I verified — finish registration'
-                                  : 'I verified my email',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: _busy || _resending ? null : _resend,
-                        icon: const Icon(Icons.refresh_outlined, size: 19),
-                        label: Text(
-                          _resending
-                              ? 'Sending verification…'
-                              : 'Resend verification email',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: _signOut,
-                        child: const Text('Use a different account'),
-                      ),
-                      PrivacyLinks(accountEmail: widget.email),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -506,6 +500,29 @@ class _InvitationVerificationScreenState
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Puts the language switch above a pre-workspace card, so people can pick
+/// Bangla before they sign in or while they wait for access.
+class _WithLanguageButton extends StatelessWidget {
+  const _WithLanguageButton({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: LanguageButton(),
+        ),
+        child,
+      ],
     );
   }
 }
@@ -615,13 +632,14 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Scaffold(
       body: _StateBackdrop(
         child: Center(
           child: Semantics(
             container: true,
             liveRegion: true,
-            label: 'WholesaleMate. Preparing your workspace.',
+            label: l10n.authSplashSemantics,
             child: ExcludeSemantics(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -636,7 +654,7 @@ class SplashScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Preparing your workspace',
+                      l10n.authPreparingWorkspace,
                       style: context.texts.bodyMedium?.copyWith(
                         color: palette.subtle,
                       ),
@@ -725,8 +743,7 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _signOutError =
-            'We could not sign you out. Check your connection and try again.';
+        _signOutError = context.l10n.authSignOutConnectionFailed;
       });
     } finally {
       if (mounted) setState(() => _signingOut = false);
@@ -742,6 +759,7 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
         isWaiting ? palette.warningContainer : context.colors.errorContainer;
     final email = widget.authService.currentEmail;
     final narrow = MediaQuery.sizeOf(context).width < 480;
+    final l10n = context.l10n;
 
     return Scaffold(
       body: _StateBackdrop(
@@ -750,229 +768,234 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
             padding: EdgeInsets.all(narrow ? 16 : 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: Card(
-                child: Padding(
-                  padding: EdgeInsets.all(narrow ? 22 : 34),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ExcludeSemantics(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const _BrandLogo(size: 36),
-                            const SizedBox(width: 11),
-                            Flexible(
-                              child: Text(
-                                'WholesaleMate',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.texts.titleMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: narrow ? 24 : 30),
-                      Semantics(
-                        container: true,
-                        liveRegion: true,
-                        label: '${widget.title}. ${widget.message}',
-                        child: ExcludeSemantics(
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusSmall,
-                                  ),
-                                  border: Border.all(
-                                    color: accent.withValues(alpha: 0.18),
-                                  ),
-                                ),
-                                child: Text(
-                                  isWaiting
-                                      ? 'APPROVAL IN PROGRESS'
-                                      : 'ACCOUNT NOTICE',
-                                  style: context.texts.labelSmall?.copyWith(
-                                    color: accent,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.7,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Container(
-                                width: 76,
-                                height: 76,
-                                decoration: BoxDecoration(
-                                  color: accentSurface,
-                                  borderRadius: BorderRadius.circular(
-                                    AppTheme.radiusLarge,
-                                  ),
-                                  border: Border.all(
-                                    color: accent.withValues(alpha: 0.16),
-                                  ),
-                                ),
-                                child:
-                                    Icon(widget.icon, size: 36, color: accent),
-                              ),
-                              const SizedBox(height: 22),
-                              Text(
-                                widget.title,
-                                textAlign: TextAlign.center,
-                                style: context.texts.headlineSmall,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                widget.message,
-                                textAlign: TextAlign.center,
-                                style: context.texts.bodyMedium?.copyWith(
-                                  color: palette.subtle,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (isWaiting) ...[
-                        const SizedBox(height: 20),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.075),
-                            borderRadius:
-                                BorderRadius.circular(AppTheme.radiusControl),
-                            border: Border.all(
-                              color: accent.withValues(alpha: 0.16),
-                            ),
-                          ),
+              child: _WithLanguageButton(
+                child: Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(narrow ? 22 : 34),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ExcludeSemantics(
                           child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.sync, size: 19, color: accent),
-                              const SizedBox(width: 10),
-                              Expanded(
+                              const _BrandLogo(size: 36),
+                              const SizedBox(width: 11),
+                              Flexible(
                                 child: Text(
-                                  'Approval status refreshes automatically. '
-                                  'You can safely leave this screen open.',
-                                  style: context.texts.bodySmall?.copyWith(
-                                    color: palette.subtle,
-                                  ),
+                                  'WholesaleMate',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.texts.titleMedium,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                      if (email.isNotEmpty) ...[
-                        const SizedBox(height: 18),
+                        SizedBox(height: narrow ? 24 : 30),
                         Semantics(
-                          label: 'Signed in as $email',
-                          child: ExcludeSemantics(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.canvas,
-                                borderRadius: BorderRadius.circular(
-                                  AppTheme.radiusControl,
-                                ),
-                                border: Border.all(color: palette.hairline),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.account_circle_outlined,
-                                    size: 18,
-                                    color: palette.subtle,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      email,
-                                      style: context.texts.bodySmall?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (_signOutError != null) ...[
-                        const SizedBox(height: 14),
-                        Semantics(
+                          container: true,
                           liveRegion: true,
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: context.colors.errorContainer,
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusControl),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          label: l10n.authTitleAndMessage(
+                            widget.title,
+                            widget.message,
+                          ),
+                          child: ExcludeSemantics(
+                            child: Column(
                               children: [
-                                Icon(
-                                  Icons.error_outline,
-                                  size: 19,
-                                  color: context.colors.error,
-                                ),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: Text(
-                                    _signOutError!,
-                                    style: context.texts.bodySmall?.copyWith(
-                                      color: context.colors.error,
-                                      fontWeight: FontWeight.w600,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusSmall,
                                     ),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: 0.18),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    isWaiting
+                                        ? l10n.authApprovalInProgress
+                                        : l10n.authAccountNotice,
+                                    style: context.texts.labelSmall?.copyWith(
+                                      color: accent,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.7,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                                Container(
+                                  width: 76,
+                                  height: 76,
+                                  decoration: BoxDecoration(
+                                    color: accentSurface,
+                                    borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusLarge,
+                                    ),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: 0.16),
+                                    ),
+                                  ),
+                                  child: Icon(widget.icon,
+                                      size: 36, color: accent),
+                                ),
+                                const SizedBox(height: 22),
+                                Text(
+                                  widget.title,
+                                  textAlign: TextAlign.center,
+                                  style: context.texts.headlineSmall,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  widget.message,
+                                  textAlign: TextAlign.center,
+                                  style: context.texts.bodyMedium?.copyWith(
+                                    color: palette.subtle,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 24),
-                      FilledButton.icon(
-                        onPressed: _signingOut ? null : _signOut,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                          backgroundColor: palette.brandSolid,
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: _signingOut
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  color: Colors.white,
+                        if (isWaiting) ...[
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.075),
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusControl),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.sync, size: 19, color: accent),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    l10n.authApprovalRefreshes,
+                                    style: context.texts.bodySmall?.copyWith(
+                                      color: palette.subtle,
+                                    ),
+                                  ),
                                 ),
-                              )
-                            : const Icon(Icons.logout, size: 19),
-                        label: Text(
-                          _signingOut
-                              ? 'Signing out…'
-                              : email.isEmpty
-                                  ? 'Return to sign in'
-                                  : 'Sign out',
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (email.isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          Semantics(
+                            label: l10n.authSignedInAs(email),
+                            child: ExcludeSemantics(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.canvas,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusControl,
+                                  ),
+                                  border: Border.all(color: palette.hairline),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.account_circle_outlined,
+                                      size: 18,
+                                      color: palette.subtle,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        email,
+                                        style:
+                                            context.texts.bodySmall?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_signOutError != null) ...[
+                          const SizedBox(height: 14),
+                          Semantics(
+                            liveRegion: true,
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: context.colors.errorContainer,
+                                borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusControl),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.error_outline,
+                                    size: 19,
+                                    color: context.colors.error,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      _signOutError!,
+                                      style: context.texts.bodySmall?.copyWith(
+                                        color: context.colors.error,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        FilledButton.icon(
+                          onPressed: _signingOut ? null : _signOut,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                            backgroundColor: palette.brandSolid,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: _signingOut
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.logout, size: 19),
+                          label: Text(
+                            _signingOut
+                                ? l10n.authSigningOut
+                                : email.isEmpty
+                                    ? l10n.authReturnToSignIn
+                                    : l10n.commonSignOut,
+                          ),
                         ),
-                      ),
-                      PrivacyLinks(accountEmail: email),
-                    ],
+                        PrivacyLinks(accountEmail: email),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1016,15 +1039,20 @@ class ConfigurationErrorApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: appLocalizationsDelegates,
         home: StartupFailureScreen(onRetry: main),
       );
     }
+    // Developer-only setup help; it stays in English.
     return MaterialApp(
       title: 'WholesaleMate setup',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: appLocalizationsDelegates,
       home: Builder(
         builder: (context) {
           final palette = context.palette;
@@ -1328,19 +1356,22 @@ class _StartupFailureScreenState extends State<StartupFailureScreen> {
                     Icon(Icons.cloud_off_outlined,
                         size: 56, color: context.palette.brand),
                     const SizedBox(height: 20),
-                    Text('WholesaleMate could not start',
+                    Text(context.l10n.authStartupFailedTitle,
                         textAlign: TextAlign.center,
                         style: context.texts.headlineSmall),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Check your internet connection and try again. '
-                      'If the problem continues, contact support.',
+                    Text(
+                      context.l10n.authStartupFailedBody,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _retrying ? null : _retry,
-                      child: Text(_retrying ? 'Starting…' : 'Try again'),
+                      child: Text(
+                        _retrying
+                            ? context.l10n.authStarting
+                            : context.l10n.commonTryAgain,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     const PrivacyLinks(),

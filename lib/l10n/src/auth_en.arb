@@ -1,0 +1,254 @@
+{
+  "authSessionErrorTitle": "We could not verify your session",
+  "authSessionErrorMessage": "WholesaleMate could not securely check your sign-in status. Sign out, then try signing in again.",
+  "authProfileErrorTitle": "Account access could not be verified",
+  "authProfileErrorMessage": "We could not securely load your WholesaleMate access profile. Check your connection, then sign out and try again.",
+  "authPendingTitle": "Waiting for controller approval",
+  "authPendingMessage": "Your registration is complete. Your controller needs to activate the account before you can open the ledger.",
+  "authSuspendedTitle": "Account suspended",
+  "authSuspendedMessage": "Your controller has paused access to this account. Contact them to review the account and restore access.",
+  "authIncompleteTitle": "Business profile is incomplete",
+  "authIncompleteMessage": "Your account is active, but its business workspace is not connected yet. Ask your controller to finish the setup.",
+  "authVerifiedCompleting": "Email verified. Completing your invitation…",
+  "authVerifiedRefreshing": "Email verified. Refreshing your access…",
+  "authVerifyCheckFailed": "Could not check verification. Check your connection and try again.",
+  "authVerificationResent": "A new verification email was sent.",
+  "authVerificationResendFailed": "Could not resend the verification email. Please try again.",
+  "authSignOutFailed": "Could not sign out. Please try again.",
+  "authVerifyTitle": "Verify your invited email",
+  "authVerifyBody": "Open the verification link Firebase sent to {email}. Then return here to securely finish the invitation.",
+  "@authVerifyBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authVerifyBodyNoEmail": "Open the verification link Firebase sent to your email address. Then return here to securely finish the invitation.",
+  "@authVerifyBodyNoEmail": {
+    "description": "Shown when the account email is unknown."
+  },
+  "authCheckingVerification": "Checking verification…",
+  "authVerifiedFinishRegistration": "I verified — finish registration",
+  "authVerifiedMyEmail": "I verified my email",
+  "authSendingVerification": "Sending verification…",
+  "authResendVerification": "Resend verification email",
+  "authUseDifferentAccount": "Use a different account",
+  "authSplashSemantics": "WholesaleMate. Preparing your workspace.",
+  "@authSplashSemantics": {
+    "description": "Screen reader label for the loading screen."
+  },
+  "authPreparingWorkspace": "Preparing your workspace",
+  "authApprovalInProgress": "APPROVAL IN PROGRESS",
+  "authAccountNotice": "ACCOUNT NOTICE",
+  "authApprovalRefreshes": "Approval status refreshes automatically. You can safely leave this screen open.",
+  "authSignedInAs": "Signed in as {email}",
+  "@authSignedInAs": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authTitleAndMessage": "{title}. {message}",
+  "@authTitleAndMessage": {
+    "description": "Screen reader label joining an account notice title and its message.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "authSigningOut": "Signing out…",
+  "authReturnToSignIn": "Return to sign in",
+  "authSignOutConnectionFailed": "We could not sign you out. Check your connection and try again.",
+  "authStartupFailedTitle": "WholesaleMate could not start",
+  "authStartupFailedBody": "Check your internet connection and try again. If the problem continues, contact support.",
+  "authStarting": "Starting…",
+  "authSignInFailed": "Could not sign in. Please try again.",
+  "authResetTitle": "Reset your password",
+  "authResetBody": "Firebase sends a secure reset link to the account email. The link expires after a short time.",
+  "authAccountEmail": "Account email",
+  "authEnterAccountEmail": "Enter the account email.",
+  "authEnterValidEmail": "Enter a valid email.",
+  "authSendResetEmail": "Send reset email",
+  "authResetSent": "If {email} has an account, a reset link will arrive shortly. Check the inbox and spam folder.",
+  "@authResetSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authResetFailed": "Could not send the reset email. Please try again.",
+  "authSecureWorkspace": "SECURE WORKSPACE",
+  "authSignIn": "Sign in",
+  "authSignInSubtitle": "Use your controller or wholesaler credentials.",
+  "authUsernameOrEmail": "Username or email",
+  "authEnterUsername": "Enter your username or email.",
+  "authPassword": "Password",
+  "authShowPassword": "Show password",
+  "authHidePassword": "Hide password",
+  "authEnterPassword": "Enter your password.",
+  "authForgotPassword": "Forgot password?",
+  "authSigningInSemantics": "Signing in. Please wait.",
+  "authInvitedByController": "Invited by a controller?",
+  "authCompleteInvitation": "Complete wholesaler invitation",
+  "authEmailDeveloper": "Email {name} at {email}",
+  "@authEmailDeveloper": {
+    "description": "Screen reader label for the developer credit link.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authProductOf": "A product of",
+  "@authProductOf": {
+    "description": "Shown before the company name Impact Sol."
+  },
+  "authEmailLabel": "Email: {email}",
+  "@authEmailLabel": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authCopy": "Copy",
+  "authSignInErrorSemantics": "Sign-in error: {message}",
+  "@authSignInErrorSemantics": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "authMarketingTag": "WHOLESALE OPERATIONS, SIMPLIFIED",
+  "authMarketingHeadline": "Your wholesale business,\nclearly managed.",
+  "authMarketingBody": "Track every retailer, credit sale, collection and outstanding due from any device.",
+  "authFeatureLedgers": "Customer ledgers with a running balance",
+  "authFeatureDues": "Due tracking with WhatsApp reminders",
+  "authFeatureTotals": "Daily sales and collection totals",
+  "authSecuredByFirebase": "Secured by Firebase Authentication",
+  "authAccountCreatedVerify": "Account created. Verify the email we sent, then return to finish the invitation.",
+  "authRegistrationFailed": "Could not complete registration. Check your connection and try again.",
+  "authStrengthWeak": "Weak",
+  "authStrengthGood": "Good",
+  "authStrengthStrong": "Strong",
+  "authInvitationOnly": "INVITATION-ONLY ACCESS",
+  "authCreateLoginTitle": "Create your wholesaler login",
+  "authCreateLoginBody": "Use the exact email address the system controller invited. You choose your own password — nobody else can see it.",
+  "authInvitedEmail": "Invited email",
+  "authEnterInvitedEmail": "Enter your invited email.",
+  "authEnterValidEmailAddress": "Enter a valid email address.",
+  "authCreatePassword": "Create password",
+  "authPasswordTooShort": "Use at least 8 characters.",
+  "authPasswordStrength": "Password strength: {label}",
+  "@authPasswordStrength": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "authConfirmPassword": "Confirm password",
+  "authShowConfirmation": "Show confirmation password",
+  "authHideConfirmation": "Hide confirmation password",
+  "authPasswordsDoNotMatch": "Passwords do not match.",
+  "authCreatingAccountSemantics": "Creating account. Please wait.",
+  "authCreatingAccount": "Creating account…",
+  "authCreateAccount": "Create account",
+  "authRegistrationErrorSemantics": "Registration error: {message}",
+  "@authRegistrationErrorSemantics": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "authActivationNote": "First verify the invited email address. After that, the controller activates your account before business data opens.",
+  "privacyMenuTooltip": "Privacy and account deletion",
+  "privacyPolicy": "Privacy policy",
+  "privacyRequestDeletion": "Request account deletion",
+  "privacyDeleteAccount": "Delete account",
+  "privacyUpdated": "Updated 23 November 2026",
+  "@privacyUpdated": {
+    "description": "Must match PrivacyInfo.updated and web/privacy.html. English screens show PrivacyInfo.updated directly."
+  },
+  "privacyDataTitle": "Data used by WholesaleMate",
+  "@privacyDataTitle": {
+    "description": "Privacy policy section. English screens show PrivacyInfo.sections directly; keep these in step with it and web/privacy.html."
+  },
+  "privacyDataBody": "WholesaleMate stores your sign-in email, account identifier, business and store details, and the customer and ledger information you enter. Customer information can include names, phone numbers, addresses, optional national ID and payment contact numbers, notes, sales, payments and balances. Only enter information you are authorised to use; optional identity fields can be left blank.",
+  "privacyPurposeTitle": "Purpose and access",
+  "privacyPurposeBody": "This information supports sign-in, account approval, store management and bookkeeping. Your business can access its records. The WholesaleMate system controller can access business and customer records to administer the service. This app does not integrate advertising or sell customer information.",
+  "privacyStorageTitle": "Storage and service providers",
+  "privacyStorageBody": "Google Firebase Authentication manages sign-in and Cloud Firestore stores account and business records. Data is transmitted using encrypted connections. Firebase Authentication also processes IP addresses, app identifiers and SDK/device platform information to run the service and prevent abuse. Firestore may cache records on your device for offline use. Use a device screen lock and clear this app’s storage before giving your device to someone else.",
+  "privacyCrashTitle": "Crash reports",
+  "privacyCrashBody": "When the Android app crashes or hits an unexpected error, Google Firebase Crashlytics receives a crash report so the problem can be found and fixed. A report contains the error description and stack trace, the app version, device model and operating system version, app session timing and other technical details at the time of the crash, and a random installation identifier used to count affected installations. WholesaleMate does not attach your account, customer or ledger records to crash reports, and they are not used for advertising. Crashlytics keeps crash reports and their identifiers for 90 days.",
+  "privacyLockTitle": "App lock",
+  "privacyLockBody": "If you turn on app lock, Android checks your fingerprint, face or screen lock before WholesaleMate opens. WholesaleMate only learns whether unlocking succeeded and never receives biometric data. The setting is stored on your device.",
+  "privacySharingTitle": "Messages you choose to share",
+  "privacySharingBody": "If you open a WhatsApp reminder, the selected customer’s phone number and prepared reminder are passed to WhatsApp. You decide whether to send it. Opening support or deletion email passes your drafted message to your email app. Those services handle messages under their own privacy policies.",
+  "privacyRetentionTitle": "Retention and deletion",
+  "privacyRetentionBody": "Records are retained while your account is in use. Inactive customer records and suspended accounts keep their ledger history; making an account inactive does not delete its data. You can request deletion of your account and associated data below. Requests are handled manually after verifying account ownership. If a legal obligation requires retaining particular records, support will explain which records, the reason and the applicable period.",
+  "privacyChildrenTitle": "Children",
+  "privacyChildrenBody": "WholesaleMate is a business bookkeeping tool for adult business operators. It is not directed to children, and accounts are only created through a business invitation.",
+  "privacyChangesTitle": "Changes to this policy",
+  "privacyChangesBody": "If these practices change, this policy and its updated date will be revised in the app and on the WholesaleMate website.",
+  "privacyContactTitle": "Privacy contact",
+  "privacyContactBody": "For privacy questions, corrections, access or deletion requests, contact connect@impact-sol.com. WholesaleMate is a product of Impact Sol.",
+  "privacyEmailOpened": "Send the email in your email app to submit your request. Your account has not been deleted.",
+  "privacyEmailNotOpened": "Could not open an email app. Copy the request below and email it to {email}.",
+  "@privacyEmailNotOpened": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyRequestCopied": "Request copied. Email it to {email} to submit it.",
+  "@privacyRequestCopied": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyCopyFailed": "Could not copy. Select the request text below.",
+  "privacyDeleteTitle": "Delete your WholesaleMate account",
+  "privacyDeleteIntro": "Request permanent deletion of your sign-in account and associated business, store, customer and ledger data. You will lose access to these records when deletion is completed. Save any records you need before submitting your request.",
+  "privacyDeleteHandling": "Requests are handled manually. Send the email from your account’s email address so support can verify ownership. You can also request deletion by email without signing in or installing the app. Never include a password or national ID document.",
+  "privacyDeleteRetention": "If particular records must be retained by law, support will explain which records, why, and for how long. Suspending an account is not deletion. Support will confirm when your request is completed.",
+  "privacyOpeningEmail": "Opening email…",
+  "privacyEmailRequest": "Email deletion request",
+  "privacyCopyRequest": "Copy deletion request",
+  "privacyRequestText": "Request text",
+  "@privacyRequestText": {
+    "description": "Heading above the deletion request, which stays in English so support can process it."
+  },
+  "lockReasonUnlock": "Unlock WholesaleMate",
+  "@lockReasonUnlock": {
+    "description": "Shown in the phone's own unlock prompt."
+  },
+  "lockReasonTurnOn": "Confirm to turn on app lock",
+  "lockReasonTurnOff": "Confirm to turn off app lock",
+  "lockTitle": "WholesaleMate is locked",
+  "lockBody": "Unlock with your fingerprint, face or screen lock to see your ledgers.",
+  "lockWaiting": "Waiting for unlock…",
+  "lockUnlock": "Unlock",
+  "lockSignOutInstead": "Sign out instead",
+  "lockSettingTitle": "App lock",
+  "lockSettingOn": "Ask for your fingerprint, face or screen lock when WholesaleMate opens and after a minute away.",
+  "lockSettingUnavailable": "Set up a screen lock in your phone's settings to use app lock.",
+  "lockNotChanged": "App lock was not changed.",
+  "lockSettingNote": "This setting applies to this phone only. Your phone checks your fingerprint or face; WholesaleMate never receives it.",
+  "lockPromptTitle": "Verify it’s you"
+}

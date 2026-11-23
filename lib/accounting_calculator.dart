@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -18,12 +19,14 @@ extension CalculatorOperationLabel on CalculatorOperation {
       };
 
   String get semanticLabel => switch (this) {
-        CalculatorOperation.add => 'Add',
-        CalculatorOperation.subtract => 'Subtract',
-        CalculatorOperation.multiply => 'Multiply',
-        CalculatorOperation.divide => 'Divide',
+        CalculatorOperation.add => L10n.current.calcAdd,
+        CalculatorOperation.subtract => L10n.current.calcSubtract,
+        CalculatorOperation.multiply => L10n.current.calcMultiply,
+        CalculatorOperation.divide => L10n.current.calcDivide,
       };
 }
+
+enum _CalculatorError { tooLarge, divideByZero }
 
 @immutable
 class CalculatorHistoryEntry {
@@ -59,26 +62,31 @@ class AccountingCalculator {
   CalculatorOperation? _pendingOperation;
   bool _awaitingOperand = false;
   bool _completed = false;
-  String? _errorMessage;
+  _CalculatorError? _error;
 
   double get value => double.tryParse(_entry) ?? 0;
   String get rawEntry => _entry;
   CalculatorOperation? get pendingOperation => _pendingOperation;
   bool get isAwaitingOperand => _awaitingOperand;
-  bool get hasError => _errorMessage != null;
-  String? get errorMessage => _errorMessage;
+  bool get hasError => _error != null;
+
+  /// The current error in the app language, so it follows a language change.
+  String? get errorMessage => switch (_error) {
+        null => null,
+        _CalculatorError.tooLarge => L10n.current.calcTooLarge,
+        _CalculatorError.divideByZero => L10n.current.calcDivideByZero,
+      };
   UnmodifiableListView<CalculatorHistoryEntry> get history =>
       UnmodifiableListView(_history);
 
   String get displayText {
-    final error = _errorMessage;
+    final error = errorMessage;
     if (error != null) return error;
     return '$taka${_formatEditableEntry(_entry)}';
   }
 
   String get expressionText {
-    final error = _errorMessage;
-    if (error != null) return 'Calculation error';
+    if (_error != null) return L10n.current.calcError;
     final operation = _pendingOperation;
     final accumulator = _accumulator;
     if (operation != null && accumulator != null) {
@@ -87,7 +95,7 @@ class AccountingCalculator {
     if (_completed && _history.isNotEmpty) {
       return '${_history.first.expression} =';
     }
-    return 'Current amount';
+    return L10n.current.calcCurrentAmount;
   }
 
   void inputDigit(String digit) {
@@ -114,7 +122,7 @@ class AccountingCalculator {
   }
 
   void toggleSign() {
-    if (_errorMessage != null) clear();
+    if (_error != null) clear();
     if (_completed) {
       _completed = false;
       _accumulator = null;
@@ -129,7 +137,7 @@ class AccountingCalculator {
   }
 
   void applyPercent() {
-    if (_errorMessage != null) return;
+    if (_error != null) return;
     if (_completed) {
       _completed = false;
       _accumulator = null;
@@ -149,14 +157,14 @@ class AccountingCalculator {
         ? accumulator * current / 100
         : current / 100;
     if (!percentage.isFinite) {
-      _setError('Result is too large');
+      _setError(_CalculatorError.tooLarge);
       return;
     }
     _entry = _rawResult(_normalise(percentage));
   }
 
   void chooseOperation(CalculatorOperation operation) {
-    if (_errorMessage != null) return;
+    if (_error != null) return;
 
     final pending = _pendingOperation;
     if (pending != null && _awaitingOperand) {
@@ -184,9 +192,7 @@ class AccountingCalculator {
   }
 
   void calculate() {
-    if (_errorMessage != null ||
-        _pendingOperation == null ||
-        _awaitingOperand) {
+    if (_error != null || _pendingOperation == null || _awaitingOperand) {
       return;
     }
 
@@ -205,7 +211,7 @@ class AccountingCalculator {
   }
 
   void backspace() {
-    if (_errorMessage != null) {
+    if (_error != null) {
       clear();
       return;
     }
@@ -237,7 +243,7 @@ class AccountingCalculator {
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = false;
-    _errorMessage = null;
+    _error = null;
   }
 
   void clearHistory() => _history.clear();
@@ -254,7 +260,7 @@ class AccountingCalculator {
     double right,
   ) {
     if (operation == CalculatorOperation.divide && right == 0) {
-      _setError('Cannot divide by zero');
+      _setError(_CalculatorError.divideByZero);
       return null;
     }
 
@@ -265,7 +271,7 @@ class AccountingCalculator {
       CalculatorOperation.divide => left / right,
     };
     if (!raw.isFinite) {
-      _setError('Result is too large');
+      _setError(_CalculatorError.tooLarge);
       return null;
     }
     return _normalise(raw);
@@ -289,7 +295,7 @@ class AccountingCalculator {
   }
 
   void _prepareForInput() {
-    if (_errorMessage != null) clear();
+    if (_error != null) clear();
     if (_completed) {
       _entry = '0';
       _accumulator = null;
@@ -302,13 +308,13 @@ class AccountingCalculator {
     }
   }
 
-  void _setError(String message) {
+  void _setError(_CalculatorError error) {
     _entry = '0';
     _accumulator = null;
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = false;
-    _errorMessage = message;
+    _error = error;
   }
 
   static int _digitCount(String value) =>
@@ -477,9 +483,9 @@ class _AccountingCalculatorPageState extends State<AccountingCalculatorPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const PageHeader(
-                      title: 'Accounting calculator',
-                      subtitle: 'Quick totals without leaving your ledger',
+                    PageHeader(
+                      title: context.l10n.calcTitle,
+                      subtitle: context.l10n.calcSubtitle,
                     ),
                     SizedBox(height: compact ? 16 : 22),
                     Expanded(
@@ -515,6 +521,7 @@ class _CalculatorPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final scheme = context.colors;
+    final l10n = context.l10n;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
       child: LayoutBuilder(
@@ -637,25 +644,25 @@ class _CalculatorPanel extends StatelessWidget {
                   [
                     _CalculatorKey.text(
                       'AC',
-                      semanticLabel: 'Clear calculation',
+                      semanticLabel: l10n.calcClearCalculation,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.clear),
                     ),
                     _CalculatorKey.text(
                       '±',
-                      semanticLabel: 'Toggle positive or negative',
+                      semanticLabel: l10n.calcToggleSign,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.toggleSign),
                     ),
                     _CalculatorKey.text(
                       '%',
-                      semanticLabel: 'Percent',
+                      semanticLabel: l10n.calcPercent,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.applyPercent),
                     ),
                     _CalculatorKey.icon(
                       Icons.backspace_outlined,
-                      semanticLabel: 'Backspace',
+                      semanticLabel: l10n.calcBackspace,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.backspace),
                     ),
@@ -688,12 +695,12 @@ class _CalculatorPanel extends StatelessWidget {
                   _digit('0'),
                   _CalculatorKey.text(
                     '.',
-                    semanticLabel: 'Decimal point',
+                    semanticLabel: l10n.calcDecimalPoint,
                     onPressed: () => onChanged(calculator.inputDecimal),
                   ),
                   _CalculatorKey.text(
                     '=',
-                    semanticLabel: 'Calculate result',
+                    semanticLabel: l10n.calcEquals,
                     kind: _CalculatorKeyKind.equals,
                     onPressed: () => onChanged(calculator.calculate),
                   ),
@@ -854,6 +861,7 @@ class _HistoryPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final list = entries.isEmpty
         ? Center(
             child: Padding(
@@ -879,14 +887,14 @@ class _HistoryPanel extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'No calculations yet',
+                    l10n.calcHistoryEmptyTitle,
                     style: context.texts.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    'Completed calculations stay here during this session.',
+                    l10n.calcHistoryEmptyMessage,
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall?.copyWith(
                       color: palette.subtle,
@@ -916,7 +924,7 @@ class _HistoryPanel extends StatelessWidget {
               );
               return Semantics(
                 button: true,
-                label: 'Use ${entry.expression}, result $result',
+                label: l10n.calcUseHistory(entry.expression, result),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   onTap: () => onUse(entry),
@@ -986,16 +994,16 @@ class _HistoryPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 10, 12),
             child: SectionHeader(
-              title: 'Recent calculations',
+              title: l10n.calcHistoryTitle,
               subtitle: entries.isEmpty
-                  ? 'Saved only for this session'
-                  : '${entries.length} saved this session',
+                  ? l10n.calcHistorySessionOnly
+                  : l10n.calcHistorySavedCount(formatCount(entries.length)),
               icon: Icons.history_rounded,
               trailing: entries.isEmpty
                   ? null
                   : TextButton(
                       onPressed: onClear,
-                      child: const Text('Clear'),
+                      child: Text(l10n.calcClear),
                     ),
             ),
           ),
@@ -1023,7 +1031,7 @@ class _HistoryPanel extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Tap a result to use it again',
+                        l10n.calcTapToReuse,
                         style: context.texts.bodySmall?.copyWith(
                           color: palette.subtle,
                           fontSize: 11.5,

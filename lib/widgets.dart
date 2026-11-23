@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'l10n/l10n.dart';
 import 'theme.dart';
 
 /// [pending] means the change is safely on the device but the server has not
@@ -309,7 +310,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         suffixIcon: _hasText
             ? IconButton(
                 onPressed: _clear,
-                tooltip: 'Clear search',
+                tooltip: context.l10n.widgetClearSearch,
                 icon: const Icon(Icons.close, size: 18),
               )
             : null,
@@ -403,19 +404,17 @@ class ErrorStateView extends StatelessWidget {
     final isOffline = text.toLowerCase().contains('unavailable') ||
         text.toLowerCase().contains('network');
 
+    final l10n = context.l10n;
     final title = isPermission
-        ? 'You do not have access to this data'
+        ? l10n.widgetErrorNoAccessTitle
         : isOffline
-            ? 'No connection to Firebase'
-            : 'Could not load business data';
+            ? l10n.widgetErrorOfflineTitle
+            : l10n.widgetErrorLoadTitle;
     final message = isPermission
-        ? 'Your account cannot open this information right now. Sign in again '
-            'or ask your controller to check the account access.'
+        ? l10n.widgetErrorNoAccessMessage
         : isOffline
-            ? 'Check the internet connection. The ledger reloads automatically '
-                'once the connection returns.'
-            : 'The business data could not be loaded. Please try again. If the '
-                'problem continues, contact support.';
+            ? l10n.widgetErrorOfflineMessage
+            : l10n.widgetErrorLoadMessage;
 
     return Center(
       child: SingleChildScrollView(
@@ -455,7 +454,7 @@ class ErrorStateView extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try again'),
+                  label: Text(l10n.commonTryAgain),
                 ),
               ],
             ],
@@ -490,7 +489,7 @@ class LoadingListSkeleton extends StatelessWidget {
 
     return IgnorePointer(
       child: Semantics(
-        label: 'Loading',
+        label: context.l10n.widgetLoading,
         child: ListView(
           padding: const EdgeInsets.symmetric(vertical: 4),
           children: [
@@ -749,12 +748,14 @@ class AdaptiveCardGrid extends StatelessWidget {
 }
 
 /// Asks for confirmation before an action the user cannot undo from the UI.
+///
+/// [cancelLabel] defaults to the translated "Cancel".
 Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String message,
   required String confirmLabel,
-  String cancelLabel = 'Cancel',
+  String? cancelLabel,
   bool destructive = false,
 }) async {
   final result = await showDialog<bool>(
@@ -788,7 +789,7 @@ Future<bool> confirmAction(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: Text(cancelLabel),
+          child: Text(cancelLabel ?? dialogContext.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, true),

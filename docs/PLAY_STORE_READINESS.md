@@ -70,7 +70,7 @@ in order below. Nothing was uploaded, deployed or committed during this review.
 ## Verification on 23 November 2026
 
 - `flutter analyze`: no issues. `dart format`: no changes.
-- `flutter test`: 143 passed (18 new).
+- `flutter test`: 184 passed (59 new since the review began).
 - Firestore rules emulator suite: 16 passed (3 new), demo project only.
 - Android build configuration (checked on the previous bundle, unchanged since):
   target/compile API 36, min API 24, R8 shrinking with mapping file, native
@@ -81,6 +81,20 @@ in order below. Nothing was uploaded, deployed or committed during this review.
   Crashlytics Gradle plugin 3.0.8. It contains the Crashlytics build ID, and
   no mapping file was uploaded. The web release build also compiles.
 - The signed bundle was **not** rebuilt: blocked on blocker 1.
+
+## Features added after the review (23 November 2026)
+
+- Reports with date filters and a follow-up list; shareable customer
+  statements (PDF, text, WhatsApp); CSV export; optional app lock;
+  full Bangla interface with Bengali digits and lakh grouping.
+- An unsigned release bundle with these features built from an isolated copy;
+  every 64-bit native library, including the new `libdartjni.so`, has 16 KB
+  LOAD alignment. New permissions are `USE_BIOMETRIC` and `USE_FINGERPRINT`
+  (normal permissions, no Play declaration).
+- **Before launch:** have a fluent Bangla reader go through the app in Bangla
+  and the Bangla store listing. Translations were written to a shared glossary
+  but have not been reviewed by a native speaker. Also test app lock and PDF
+  sharing on a physical phone.
 
 ## Recommended next (not blockers)
 

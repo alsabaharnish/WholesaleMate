@@ -4,12 +4,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'models.dart';
 import 'reports.dart';
 import 'statement.dart';
@@ -23,6 +25,7 @@ Future<void> shareCsvFile(
   required String csv,
 }) async {
   final name = exportFileName(kind, DateTime.now(), 'csv');
+  final l10n = context.l10n;
   try {
     await SharePlus.instance.share(ShareParams(
       files: [
@@ -33,14 +36,14 @@ Future<void> shareCsvFile(
         ),
       ],
       fileNameOverrides: [name],
-      subject: 'WholesaleMate $kind export',
+      subject: l10n.statementExportSubject(kind),
     ));
   } catch (error) {
     if (kDebugMode) debugPrint('CSV export failed: $error');
     if (context.mounted) {
       showAppMessage(
         context,
-        'Could not export the file. Please try again.',
+        l10n.statementExportFailed,
         tone: MessageTone.danger,
       );
     }
@@ -118,7 +121,7 @@ class _StatementScreenState extends State<StatementScreen> {
       context: context,
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year, now.month, now.day),
-      helpText: 'Statement period',
+      helpText: context.l10n.statementPeriodHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -127,10 +130,11 @@ class _StatementScreenState extends State<StatementScreen> {
     });
   }
 
-  String get _fileStem =>
-      '${widget.customer.shopName}-statement-${formatDate(_now)}'
-          .replaceAll(RegExp(r'[^\w\-]+'), '-')
-          .replaceAll(RegExp(r'-+'), '-');
+  // File names stay ASCII and English whatever the app language.
+  String get _fileStem => '${widget.customer.shopName}-statement-'
+          '${DateFormat('dd MMM yyyy', 'en_US').format(_now)}'
+      .replaceAll(RegExp(r'[^\w\-]+'), '-')
+      .replaceAll(RegExp(r'-+'), '-');
 
   Future<void> _run(Future<void> Function() task, String failure) async {
     if (_busy) return;
@@ -148,6 +152,7 @@ class _StatementScreenState extends State<StatementScreen> {
   }
 
   Future<void> _sharePdf(CustomerStatement statement) => _run(() async {
+        final l10n = context.l10n;
         await WidgetsBinding.instance.endOfFrame;
         final pages = <({Uint8List rgba, int width, int height})>[];
         for (final key in _pageKeys) {
@@ -167,7 +172,7 @@ class _StatementScreenState extends State<StatementScreen> {
           buildStatementPdf,
           (
             pages: pages,
-            title: 'Statement — ${statement.customer.shopName}',
+            title: l10n.statementPdfTitle(statement.customer.shopName),
             author: statement.businessName,
           ),
         );
@@ -180,18 +185,18 @@ class _StatementScreenState extends State<StatementScreen> {
             ),
           ],
           fileNameOverrides: ['$_fileStem.pdf'],
-          subject: 'Account statement — ${statement.customer.shopName}',
+          subject: l10n.statementTitleFor(statement.customer.shopName),
           sharePositionOrigin: _shareOrigin(),
         ));
-      }, 'Could not create the PDF. Please try again.');
+      }, context.l10n.statementPdfFailed);
 
   Future<void> _shareText(CustomerStatement statement) => _run(
         () => SharePlus.instance.share(ShareParams(
           text: statement.toText(),
-          subject: 'Account statement — ${statement.customer.shopName}',
+          subject: context.l10n.statementTitleFor(statement.customer.shopName),
           sharePositionOrigin: _shareOrigin(),
         )),
-        'Could not open the share sheet.',
+        context.l10n.statementShareFailed,
       );
 
   Future<void> _sendWhatsApp(CustomerStatement statement) async {
@@ -204,7 +209,7 @@ class _StatementScreenState extends State<StatementScreen> {
     if (phone.isEmpty) {
       showAppMessage(
         context,
-        'No WhatsApp number saved for this customer. Use Share text instead.',
+        context.l10n.statementNoWhatsApp,
         tone: MessageTone.danger,
       );
       return;
@@ -220,7 +225,7 @@ class _StatementScreenState extends State<StatementScreen> {
       launched = false;
     }
     if (!launched && mounted) {
-      showAppMessage(context, 'Could not open WhatsApp.',
+      showAppMessage(context, context.l10n.statementWhatsAppFailed,
           tone: MessageTone.danger);
     }
   }
@@ -240,16 +245,22 @@ class _StatementScreenState extends State<StatementScreen> {
     }
     _pageKeys.length = pages.length;
 
+    final l10n = context.l10n;
     final periods = <(ReportPeriod?, String)>[
-      (null, 'All entries'),
+      (null, l10n.statementAllEntries),
       for (final period in ReportPeriod.values)
         if (period != ReportPeriod.today)
-          (period, period == ReportPeriod.custom ? 'Custom…' : period.label),
+          (
+            period,
+            period == ReportPeriod.custom
+                ? l10n.reportPeriodCustomPick
+                : period.label
+          ),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Account statement'),
+        title: Text(l10n.statementTitle),
       ),
       body: Column(
         children: [
@@ -321,17 +332,17 @@ class _StatementScreenState extends State<StatementScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.picture_as_pdf_outlined),
-                    label: const Text('Share PDF'),
+                    label: Text(l10n.statementSharePdf),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _shareText(statement),
                     icon: const Icon(Icons.ios_share),
-                    label: const Text('Share text'),
+                    label: Text(l10n.statementShareText),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _sendWhatsApp(statement),
                     icon: const Icon(Icons.chat_outlined),
-                    label: const Text('Send on WhatsApp'),
+                    label: Text(l10n.statementSendWhatsApp),
                   ),
                 ],
               ),
@@ -397,6 +408,7 @@ class StatementPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final first = pageNumber == 1;
     final last = pageNumber == pageCount;
     final store = statement.store;
@@ -449,9 +461,9 @@ class StatementPage extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          const Text(
-                            'ACCOUNT STATEMENT',
-                            style: TextStyle(
+                          Text(
+                            l10n.statementHeading,
+                            style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.8,
@@ -475,8 +487,8 @@ class StatementPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('STATEMENT FOR',
-                            style: TextStyle(
+                        Text(l10n.statementFor,
+                            style: const TextStyle(
                                 fontSize: 7.5,
                                 color: _muted,
                                 fontWeight: FontWeight.w700)),
@@ -499,16 +511,18 @@ class StatementPage extends StatelessWidget {
                   Row(
                     children: [
                       _SummaryBox(
-                          'Brought forward',
+                          l10n.statementBroughtForward,
                           CustomerStatement.describeBalance(
                               statement.broughtForward)),
                       const SizedBox(width: 8),
-                      _SummaryBox('Sales', formatMoney(statement.sales)),
-                      const SizedBox(width: 8),
-                      _SummaryBox('Payments', formatMoney(statement.payments)),
+                      _SummaryBox(
+                          l10n.commonSales, formatMoney(statement.sales)),
                       const SizedBox(width: 8),
                       _SummaryBox(
-                        'Balance',
+                          l10n.commonPayments, formatMoney(statement.payments)),
+                      const SizedBox(width: 8),
+                      _SummaryBox(
+                        l10n.statementBalance,
                         CustomerStatement.describeBalance(statement.closing),
                         strong: true,
                       ),
@@ -517,24 +531,26 @@ class StatementPage extends StatelessWidget {
                   const SizedBox(height: 14),
                 ] else ...[
                   Text(
-                    '${customer.shopName} · ${store.storeName} · '
-                    '${statement.periodLabel} (continued)',
+                    l10n.statementContinued(
+                      '${customer.shopName} · ${store.storeName} · '
+                      '${statement.periodLabel}',
+                    ),
                     style: const TextStyle(color: _muted),
                   ),
                   const SizedBox(height: 10),
                 ],
-                const _TableRow(
-                  date: 'Date',
-                  details: 'Details',
-                  sale: 'Sale',
-                  payment: 'Payment',
-                  balance: 'Balance',
+                _TableRow(
+                  date: l10n.statementColumnDate,
+                  details: l10n.statementColumnDetails,
+                  sale: l10n.commonSale,
+                  payment: l10n.commonPayment,
+                  balance: l10n.statementBalance,
                   header: true,
                 ),
                 if (first && statement.range != null)
                   _TableRow(
                     date: formatDate(statement.range!.start),
-                    details: 'Balance brought forward',
+                    details: l10n.statementBalanceBroughtForward,
                     sale: '',
                     payment: '',
                     balance: CustomerStatement.describeBalance(
@@ -543,7 +559,7 @@ class StatementPage extends StatelessWidget {
                 if (first && statement.range == null)
                   _TableRow(
                     date: '',
-                    details: 'Opening balance',
+                    details: l10n.statementOpeningBalance,
                     sale: '',
                     payment: '',
                     balance: CustomerStatement.describeBalance(
@@ -564,15 +580,15 @@ class StatementPage extends StatelessWidget {
                     balance: CustomerStatement.describeBalance(line.balance),
                   ),
                 if (statement.lines.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('No entries in this period.',
-                        style: TextStyle(color: _muted)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(l10n.statementNoEntries,
+                        style: const TextStyle(color: _muted)),
                   ),
                 if (last)
                   _TableRow(
                     date: '',
-                    details: 'Closing balance',
+                    details: l10n.statementClosingBalance,
                     sale: formatMoney(statement.sales),
                     payment: formatMoney(statement.payments),
                     balance:
@@ -585,12 +601,15 @@ class StatementPage extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Generated ${formatDate(statement.generatedAt)} with '
-                        'WholesaleMate. Please report any difference promptly.',
+                        l10n.statementFooter(formatDate(statement.generatedAt)),
                         style: const TextStyle(fontSize: 7.5, color: _muted),
                       ),
                     ),
-                    Text('Page $pageNumber of $pageCount',
+                    Text(
+                        l10n.statementPageOf(
+                          formatCount(pageNumber),
+                          formatCount(pageCount),
+                        ),
                         style: const TextStyle(fontSize: 7.5, color: _muted)),
                   ],
                 ),

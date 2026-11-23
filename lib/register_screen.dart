@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n/l10n.dart';
 import 'services.dart';
 import 'privacy_screen.dart';
 import 'theme.dart';
@@ -53,6 +54,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     // which rebuilds the widget tree underneath this route.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
 
     try {
       await widget.registrationService.register(
@@ -62,21 +64,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
       navigator.pop();
       messenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
           behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 6),
-          content: Text(
-            'Account created. Verify the email we sent, then return to finish '
-            'the invitation.',
-          ),
+          duration: const Duration(seconds: 6),
+          content: Text(l10n.authAccountCreatedVerify),
         ),
       );
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not complete registration. '
-            'Check your connection and try again.');
+        setState(() => _error = l10n.authRegistrationFailed);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -85,6 +83,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   ({double value, String label, Color color}) _strength(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final password = _password.text;
     var score = 0;
     if (password.length >= 8) score++;
@@ -99,21 +98,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (password.isEmpty) {
       return (value: 0, label: '', color: palette.hairline);
     }
-    if (score <= 2) return (value: 0.33, label: 'Weak', color: palette.sell);
-    if (score == 3 || score == 4) {
-      return (value: 0.66, label: 'Good', color: palette.warning);
+    if (score <= 2) {
+      return (value: 0.33, label: l10n.authStrengthWeak, color: palette.sell);
     }
-    return (value: 1, label: 'Strong', color: palette.payment);
+    if (score == 3 || score == 4) {
+      return (
+        value: 0.66,
+        label: l10n.authStrengthGood,
+        color: palette.warning
+      );
+    }
+    return (value: 1, label: l10n.authStrengthStrong, color: palette.payment);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        actions: const [PrivacyMenuButton()],
+        actions: const [LanguageButton(), PrivacyMenuButton()],
         toolbarHeight: 64,
-        title: const Text(
-          'Complete wholesaler invitation',
+        title: Text(
+          context.l10n.authCompleteInvitation,
           maxLines: 2,
         ),
       ),
@@ -141,6 +146,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget _buildRegistrationCard(BuildContext context, bool roomy) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final strength = _strength(context);
 
     return Card(
@@ -168,7 +174,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ),
                     child: Text(
-                      'INVITATION-ONLY ACCESS',
+                      l10n.authInvitationOnly,
                       textAlign: TextAlign.center,
                       style: context.texts.labelSmall?.copyWith(
                         color: palette.brand,
@@ -182,15 +188,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Semantics(
                   header: true,
                   child: Text(
-                    'Create your wholesaler login',
+                    l10n.authCreateLoginTitle,
                     textAlign: TextAlign.center,
                     style: context.texts.headlineSmall,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Use the exact email address the system controller invited. '
-                  'You choose your own password — nobody else can see it.',
+                  l10n.authCreateLoginBody,
                   textAlign: TextAlign.center,
                   style: context.texts.bodySmall?.copyWith(
                     color: palette.subtle,
@@ -207,15 +212,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     AutofillHints.username,
                     AutofillHints.email,
                   ],
-                  decoration: const InputDecoration(
-                    labelText: 'Invited email',
-                    prefixIcon: Icon(Icons.mail_outline, size: 19),
+                  decoration: InputDecoration(
+                    labelText: l10n.authInvitedEmail,
+                    prefixIcon: const Icon(Icons.mail_outline, size: 19),
                   ),
                   validator: (value) {
                     final email = value?.trim() ?? '';
-                    if (email.isEmpty) return 'Enter your invited email.';
+                    if (email.isEmpty) return l10n.authEnterInvitedEmail;
                     if (!email.contains('@') || email.contains('/')) {
-                      return 'Enter a valid email address.';
+                      return l10n.authEnterValidEmailAddress;
                     }
                     return null;
                   },
@@ -230,7 +235,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   enableSuggestions: false,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: 'Create password',
+                    labelText: l10n.authCreatePassword,
                     prefixIcon: const Icon(Icons.key_outlined, size: 19),
                     suffixIcon: IconButton(
                       onPressed: _busy
@@ -238,8 +243,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           : () => setState(
                                 () => _obscurePassword = !_obscurePassword,
                               ),
-                      tooltip:
-                          _obscurePassword ? 'Show password' : 'Hide password',
+                      tooltip: _obscurePassword
+                          ? l10n.authShowPassword
+                          : l10n.authHidePassword,
                       icon: Icon(
                         _obscurePassword
                             ? Icons.visibility_outlined
@@ -249,14 +255,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   validator: (value) => value == null || value.length < 8
-                      ? 'Use at least 8 characters.'
+                      ? l10n.authPasswordTooShort
                       : null,
                 ),
                 if (_password.text.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Semantics(
                     liveRegion: true,
-                    label: 'Password strength: ${strength.label}',
+                    label: l10n.authPasswordStrength(strength.label),
                     child: ExcludeSemantics(
                       child: Row(
                         children: [
@@ -298,7 +304,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
-                    labelText: 'Confirm password',
+                    labelText: l10n.authConfirmPassword,
                     prefixIcon: const Icon(Icons.lock_outline, size: 19),
                     suffixIcon: IconButton(
                       onPressed: _busy
@@ -308,8 +314,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     !_obscureConfirmation,
                               ),
                       tooltip: _obscureConfirmation
-                          ? 'Show confirmation password'
-                          : 'Hide confirmation password',
+                          ? l10n.authShowConfirmation
+                          : l10n.authHideConfirmation,
                       icon: Icon(
                         _obscureConfirmation
                             ? Icons.visibility_outlined
@@ -319,7 +325,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   validator: (value) => value != _password.text
-                      ? 'Passwords do not match.'
+                      ? l10n.authPasswordsDoNotMatch
                       : null,
                 ),
                 if (_error != null) ...[
@@ -332,7 +338,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   icon: _busy
                       ? Semantics(
                           liveRegion: true,
-                          label: 'Creating account. Please wait.',
+                          label: l10n.authCreatingAccountSemantics,
                           child: ExcludeSemantics(
                             child: SizedBox.square(
                               dimension: 18,
@@ -348,7 +354,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           size: 18,
                         ),
                   label: Text(
-                    _busy ? 'Creating account…' : 'Create account',
+                    _busy ? l10n.authCreatingAccount : l10n.authCreateAccount,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -485,7 +491,7 @@ class _RegistrationErrorBanner extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      label: 'Registration error: $message',
+      label: context.l10n.authRegistrationErrorSemantics(message),
       child: ExcludeSemantics(
         child: Container(
           padding: const EdgeInsets.all(14),
@@ -544,8 +550,7 @@ class _ActivationNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'First verify the invited email address. After that, the '
-              'controller activates your account before business data opens.',
+              context.l10n.authActivationNote,
               style: context.texts.bodySmall?.copyWith(
                 color: palette.subtle,
                 height: 1.5,

@@ -7,6 +7,7 @@ import 'accounting_calculator.dart';
 import 'app_lock.dart';
 import 'dialogs.dart';
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'models.dart';
 import 'privacy_screen.dart';
 import 'reports.dart';
@@ -38,9 +39,20 @@ enum AppSection {
 
   const AppSection(this.label, this.icon, this.selectedIcon);
 
+  /// English name, independent of the app language. Use [localizedLabel] for
+  /// anything shown on screen.
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        AppSection.dashboard => l10n.homeSectionDashboard,
+        AppSection.customers => l10n.homeSectionCustomers,
+        AppSection.transactions => l10n.homeSectionEntries,
+        AppSection.dues => l10n.homeSectionDues,
+        AppSection.reports => l10n.homeSectionReports,
+        AppSection.calculator => l10n.homeSectionCalculator,
+      };
 }
 
 class HomeScreen extends StatefulWidget {
@@ -236,10 +248,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _lateWriteErrorSubscription =
         widget.firestoreService.lateWriteErrors.listen((error) {
       if (!mounted) return;
+      final l10n = context.l10n;
       showAppMessage(
         context,
-        'A change saved while offline was rejected and has been rolled back. '
-        '${_writeFailureMessage(error, 'The server refused the queued change.')}',
+        l10n.homeOfflineChangeRejected(
+          _writeFailureMessage(error, l10n.homeServerRefusedQueuedChange),
+        ),
         tone: MessageTone.danger,
       );
     });
@@ -377,15 +391,14 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     if (owing.isEmpty) {
+      final l10n = context.l10n;
       showAppMessage(
         context,
         paused.isEmpty
-            ? '${customer.shopName} has no outstanding due to collect here.'
-            : '${customer.shopName}\'s due is at ${paused.join(', ')}, which '
-                'is not taking new entries for them. Re-add them to that store, '
-                'or wait for it to be reactivated, to record the payment.',
+            ? l10n.homeNoDueToCollectHere(customer.shopName)
+            : l10n.homeDuePausedAtStores(customer.shopName, paused.join(', ')),
         tone: MessageTone.danger,
-        actionLabel: 'Ledger',
+        actionLabel: l10n.homeLedgerAction,
         onAction: () => _openLedger(customer, view),
       );
       return;
@@ -424,11 +437,12 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Returns null when there is no usable store, in which case a message has
   /// already been shown and the caller must abandon the write.
   Store? _requireWriteTarget() {
+    final l10n = context.l10n;
     final stores = _stores ?? const <Store>[];
     if (stores.isEmpty) {
       showAppMessage(
         context,
-        'No store has been approved for your account yet.',
+        l10n.homeNoStoreApproved,
         tone: MessageTone.danger,
       );
       return null;
@@ -438,9 +452,8 @@ class _HomeScreenState extends State<HomeScreen> {
       showAppMessage(
         context,
         _activeStores.isEmpty
-            ? 'Every one of your stores is suspended. Contact your controller '
-                'to reactivate one before recording anything.'
-            : 'Choose which store this belongs to first.',
+            ? l10n.homeAllStoresSuspendedWrite
+            : l10n.homeChooseStoreFirst,
         tone: MessageTone.danger,
       );
       return null;
@@ -448,8 +461,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!target.acceptsWrites) {
       showAppMessage(
         context,
-        '${target.storeName} is suspended. You can review its ledger, but new '
-        'entries are not accepted until the controller reactivates it.',
+        l10n.homeStoreSuspendedNoNewEntries(target.storeName),
         tone: MessageTone.danger,
       );
       return null;
@@ -492,7 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (assignable.isEmpty) {
       showAppMessage(
         context,
-        'No store has been approved for your account yet.',
+        context.l10n.homeNoStoreApproved,
         tone: MessageTone.danger,
       );
       return;
@@ -544,13 +556,19 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         );
         if (!mounted) return;
+        final l10n = context.l10n;
         _reportWrite(
           outcome,
           chosen.length == 1
-              ? '${customer.shopName} added to ${_storeNameOf(chosen.keys.first)}.'
-              : '${customer.shopName} added to ${chosen.length} stores.',
-          '${customer.shopName} is saved on this device and will sync when the '
-          'connection is back.',
+              ? l10n.homeCustomerAddedToStore(
+                  customer.shopName,
+                  _storeNameOf(chosen.keys.first),
+                )
+              : l10n.homeCustomerAddedToStores(
+                  customer.shopName,
+                  chosen.length,
+                ),
+          l10n.homeCustomerSavedOffline(customer.shopName),
         );
       } else {
         // Two writes in one batch: the shared profile, and the set of store
@@ -585,42 +603,40 @@ class _HomeScreenState extends State<HomeScreen> {
         final removed = accounts.values
             .where((a) => a.isActive && !chosen.containsKey(a.storeId))
             .length;
+        final l10n = context.l10n;
         _reportWrite(
           outcome,
           removed == 0
-              ? '${customer.shopName} updated.'
-              : '${customer.shopName} updated and removed from '
-                  '$removed store${removed == 1 ? '' : 's'}. Their history '
-                  'there is kept.',
-          '${customer.shopName} is updated on this device only and will sync '
-          'when the connection is back.',
+              ? l10n.homeCustomerUpdated(customer.shopName)
+              : l10n.homeCustomerUpdatedRemoved(customer.shopName, removed),
+          l10n.homeCustomerUpdatedOffline(customer.shopName),
         );
       }
     } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        _writeFailureMessage(error, 'Could not save the customer.'),
+        _writeFailureMessage(error, context.l10n.homeCouldNotSaveCustomer),
         tone: MessageTone.danger,
       );
     }
   }
 
   String _storeNameOf(String storeId) =>
-      _storeById(storeId)?.storeName ?? 'the store';
+      _storeById(storeId)?.storeName ?? context.l10n.homeFallbackStoreName;
 
   /// Banner for a store application the wholesaler has not acted on yet.
   ///
   /// A rejection is worth showing prominently: it carries the controller's
   /// reason, and without it the request would appear to have simply vanished.
   Widget? _storeRequestNotice() {
+    final l10n = context.l10n;
     final pending = _pendingRequest;
     if (pending != null) {
       return _StoreRequestNotice(
         icon: Icons.hourglass_top_outlined,
-        title: '${pending.storeName} is awaiting approval',
-        message: 'Your controller is reviewing this request. The store opens '
-            'as soon as it is approved.',
+        title: l10n.homeStoreAwaitingApproval(pending.storeName),
+        message: l10n.homeStoreRequestReviewing,
         tone: _NoticeTone.pending,
       );
     }
@@ -629,13 +645,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (rejected != null) {
       return _StoreRequestNotice(
         icon: Icons.cancel_outlined,
-        title: '${rejected.storeName} was not approved',
+        title: l10n.homeStoreNotApproved(rejected.storeName),
         message: rejected.rejectionReason.trim().isEmpty
-            ? 'Your controller declined this request. You can correct the '
-                'details and apply again.'
-            : 'Reason: ${rejected.rejectionReason.trim()}',
+            ? l10n.homeStoreRequestDeclined
+            : l10n.homeRejectionReason(rejected.rejectionReason.trim()),
         tone: _NoticeTone.danger,
-        actionLabel: 'Apply again',
+        actionLabel: l10n.homeApplyAgain,
         onAction: _requestStore,
       );
     }
@@ -652,7 +667,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (existing != null) {
       showAppMessage(
         context,
-        'Your request for ${existing.storeName} is still awaiting review.',
+        context.l10n.homeStoreRequestStillPending(existing.storeName),
         tone: MessageTone.neutral,
       );
       return;
@@ -672,16 +687,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       _reportWrite(
         outcome,
-        'Request sent. ${result.storeName} opens once your controller '
-            'approves it.',
-        'Request saved on this device and will be sent when the connection '
-            'is back.',
+        context.l10n.homeStoreRequestSent(result.storeName),
+        context.l10n.homeStoreRequestSavedOffline,
       );
     } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        _writeFailureMessage(error, 'Could not send the store request.'),
+        _writeFailureMessage(error, context.l10n.homeCouldNotSendStoreRequest),
         tone: MessageTone.danger,
       );
     }
@@ -698,22 +711,22 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     if (!active) {
+      final l10n = context.l10n;
       // Due and advance are reported separately: an advance at one store
       // does not settle what the customer owes another.
-      final held = [
-        if (due > 0) '${formatMoney(due)} due',
-        if (advance > 0) '${formatMoney(advance)} advance',
-      ];
-      final balanceNote = held.isEmpty
-          ? ''
-          : ' Their ${held.join(' and ')} and full history will be kept.';
+      final dueText = due > 0 ? l10n.homeHeldDue(formatMoney(due)) : null;
+      final advanceText =
+          advance > 0 ? l10n.homeHeldAdvance(formatMoney(advance)) : null;
+      final held = dueText != null && advanceText != null
+          ? l10n.homeHeldBoth(dueText, advanceText)
+          : dueText ?? advanceText;
       final confirmed = await confirmAction(
         context,
-        title: 'Mark ${customer.shopName} inactive?',
-        message:
-            'They will be removed from dashboard totals and activity.$balanceNote '
-            'You can reactivate them anytime from Customers.',
-        confirmLabel: 'Mark inactive',
+        title: l10n.homeMarkInactiveTitle(customer.shopName),
+        message: held == null
+            ? l10n.homeMarkInactiveMessage
+            : l10n.homeMarkInactiveMessageWithBalance(held),
+        confirmLabel: l10n.homeMarkInactive,
       );
       if (!confirmed || !mounted) return;
     }
@@ -725,11 +738,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       // Undo is withheld while the first change is unconfirmed, so a second
       // queued write cannot be stacked on top of it.
+      final l10n = context.l10n;
       if (outcome == WriteOutcome.pending) {
         showAppMessage(
           context,
-          '${customer.shopName} is changed on this device only and will sync '
-          'when the connection is back.',
+          l10n.homeCustomerStatusChangedOffline(customer.shopName),
           tone: MessageTone.pending,
         );
         return;
@@ -737,18 +750,21 @@ class _HomeScreenState extends State<HomeScreen> {
       showAppMessage(
         context,
         active
-            ? '${customer.shopName} is active again.'
-            : '${customer.shopName} marked inactive.',
+            ? l10n.homeCustomerActiveAgain(customer.shopName)
+            : l10n.homeCustomerMarkedInactive(customer.shopName),
         tone: MessageTone.success,
         duration: const Duration(seconds: 2),
-        actionLabel: 'Undo',
+        actionLabel: l10n.homeUndo,
         onAction: () => _restoreCustomerStatus(customer, !active),
       );
     } catch (error) {
       if (!mounted) return;
       showAppMessage(
         context,
-        _writeFailureMessage(error, 'Could not update the customer status.'),
+        _writeFailureMessage(
+          error,
+          context.l10n.homeCouldNotUpdateCustomerStatus,
+        ),
         tone: MessageTone.danger,
       );
     } finally {
@@ -765,9 +781,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       _reportWrite(
         outcome,
-        '${customer.shopName} status restored.',
-        '${customer.shopName} status is restored on this device only and will '
-            'sync when the connection is back.',
+        context.l10n.homeCustomerStatusRestored(customer.shopName),
+        context.l10n.homeCustomerStatusRestoredOffline(customer.shopName),
         syncedDuration: const Duration(seconds: 2),
       );
     } catch (error) {
@@ -776,7 +791,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         _writeFailureMessage(
           error,
-          'Could not undo the customer status change.',
+          context.l10n.homeCouldNotUndoStatus,
         ),
         tone: MessageTone.danger,
       );
@@ -796,10 +811,13 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('New ledger entry', style: context.texts.titleLarge),
+              Text(
+                sheetContext.l10n.homeNewLedgerEntry,
+                style: context.texts.titleLarge,
+              ),
               const SizedBox(height: 6),
               Text(
-                'Choose what you want to record.',
+                sheetContext.l10n.homeChooseWhatToRecord,
                 style: context.texts.bodySmall?.copyWith(
                   color: context.palette.subtle,
                 ),
@@ -807,15 +825,15 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 14),
               ListTile(
                 leading: Icon(Icons.trending_up, color: context.palette.sell),
-                title: const Text('Record sale'),
-                subtitle: const Text('Adds to the customer balance'),
+                title: Text(sheetContext.l10n.homeRecordSale),
+                subtitle: Text(sheetContext.l10n.homeAddsToBalance),
                 onTap: () => Navigator.pop(sheetContext, TransactionType.sell),
               ),
               ListTile(
                 leading: Icon(Icons.payments_outlined,
                     color: context.palette.payment),
-                title: const Text('Record payment'),
-                subtitle: const Text('Reduces the customer balance'),
+                title: Text(sheetContext.l10n.homeRecordPayment),
+                subtitle: Text(sheetContext.l10n.homeReducesBalance),
                 onTap: () =>
                     Navigator.pop(sheetContext, TransactionType.payment),
               ),
@@ -849,7 +867,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!inStore.acceptsWrites) {
           showAppMessage(
             context,
-            '${inStore.storeName} is suspended, so new entries are paused.',
+            context.l10n.homeStoreSuspendedEntriesPaused(inStore.storeName),
             tone: MessageTone.danger,
           );
           return;
@@ -876,9 +894,8 @@ class _HomeScreenState extends State<HomeScreen> {
         showAppMessage(
           context,
           store == null
-              ? 'The store this entry belongs to is no longer available.'
-              : '${store.storeName} is suspended, so its entries cannot be '
-                  'edited right now.',
+              ? context.l10n.homeEntryStoreUnavailable
+              : context.l10n.homeStoreSuspendedCannotEdit(store.storeName),
           tone: MessageTone.danger,
         );
         return;
@@ -888,9 +905,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (existing == null && customer != null && !customer.isActive) {
       showAppMessage(
         context,
-        'Reactivate ${customer.shopName} before recording a new entry.',
+        context.l10n.homeReactivateBeforeEntry(customer.shopName),
         tone: MessageTone.danger,
-        actionLabel: 'Customers',
+        actionLabel: context.l10n.homeSectionCustomers,
         onAction: () => _goTo(AppSection.customers),
       );
       return;
@@ -907,10 +924,12 @@ class _HomeScreenState extends State<HomeScreen> {
       showAppMessage(
         context,
         customers.isEmpty
-            ? 'Add a customer before recording a transaction.'
-            : 'No active customer belongs to ${store.storeName} yet.',
+            ? context.l10n.homeAddCustomerFirst
+            : context.l10n.homeNoActiveCustomerInStore(store.storeName),
         tone: MessageTone.danger,
-        actionLabel: customers.isEmpty ? 'Add' : 'Customers',
+        actionLabel: customers.isEmpty
+            ? context.l10n.homeAdd
+            : context.l10n.homeSectionCustomers,
         onAction: customers.isEmpty
             ? _saveCustomer
             : () => _goTo(AppSection.customers),
@@ -971,10 +990,9 @@ class _HomeScreenState extends State<HomeScreen> {
             existing.type != result.type)) {
       final confirmed = await confirmAction(
         context,
-        title: 'Move this ledger entry?',
-        message:
-            'Changing the customer or entry type recalculates both affected balances immediately.',
-        confirmLabel: 'Save changes',
+        title: context.l10n.homeMoveEntryTitle,
+        message: context.l10n.homeMoveEntryMessage,
+        confirmLabel: context.l10n.homeSaveChanges,
       );
       if (!confirmed || !mounted) return;
     }
@@ -984,18 +1002,17 @@ class _HomeScreenState extends State<HomeScreen> {
           ? await widget.firestoreService.createTransaction(result)
           : await widget.firestoreService.updateTransaction(result);
       if (!mounted) return;
+      final l10n = context.l10n;
       _reportWrite(
         outcome,
         existing != null
-            ? 'Entry updated. All balances have been recalculated.'
+            ? l10n.homeEntryUpdated
             : result.isSell
-                ? 'Sale of ${formatMoney(result.amount)} recorded.'
-                : 'Payment of ${formatMoney(result.amount)} recorded.',
+                ? l10n.homeSaleRecorded(formatMoney(result.amount))
+                : l10n.homePaymentRecorded(formatMoney(result.amount)),
         existing != null
-            ? 'Entry updated on this device only. It will sync to the server '
-                'when the connection is back.'
-            : 'Entry saved on this device only. It will sync to the server '
-                'when the connection is back.',
+            ? l10n.homeEntryUpdatedOffline
+            : l10n.homeEntrySavedOffline,
       );
     } catch (error) {
       if (!mounted) return;
@@ -1004,8 +1021,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _writeFailureMessage(
           error,
           existing == null
-              ? 'Could not record the transaction.'
-              : 'Could not update the entry.',
+              ? context.l10n.homeCouldNotRecordTransaction
+              : context.l10n.homeCouldNotUpdateEntry,
         ),
         tone: MessageTone.danger,
       );
@@ -1064,11 +1081,14 @@ class _HomeScreenState extends State<HomeScreen> {
         canRecord: customer.isActive && account.isActive && store.acceptsWrites,
         canEditEntries: store.acceptsWrites,
         readOnlyReason: !store.acceptsWrites
-            ? '${store.storeName} is suspended. Its history is available, but ledger changes are paused.'
+            ? context.l10n.homeLedgerStoreSuspended(store.storeName)
             : !account.isActive
-                ? '${customer.shopName} is no longer assigned to ${store.storeName}. Reactivate the store assignment before adding entries.'
+                ? context.l10n.homeLedgerCustomerUnassigned(
+                    customer.shopName,
+                    store.storeName,
+                  )
                 : !customer.isActive
-                    ? 'This customer is inactive. Reactivate them in Customers before adding an entry.'
+                    ? context.l10n.homeLedgerCustomerInactive
                     : null,
         onCall: () => _call(customer.phone),
         onWhatsApp: () => _sendReminder(
@@ -1114,7 +1134,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (digits.isEmpty) {
       showAppMessage(
         context,
-        'No mobile number saved for this customer.',
+        context.l10n.homeNoMobileNumber,
         tone: MessageTone.danger,
       );
       return;
@@ -1126,7 +1146,7 @@ class _HomeScreenState extends State<HomeScreen> {
       launched = false;
     }
     if (!launched && mounted) {
-      showAppMessage(context, 'Could not start the call.',
+      showAppMessage(context, context.l10n.homeCouldNotStartCall,
           tone: MessageTone.danger);
     }
   }
@@ -1139,9 +1159,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (phone.isEmpty) {
       showAppMessage(
         context,
-        'No WhatsApp number saved. Edit the customer to add one.',
+        context.l10n.homeNoWhatsAppNumber,
         tone: MessageTone.danger,
-        actionLabel: 'Edit',
+        actionLabel: context.l10n.commonEdit,
         onAction: () => _saveCustomer(customer),
       );
       return;
@@ -1161,7 +1181,7 @@ class _HomeScreenState extends State<HomeScreen> {
       launched = false;
     }
     if (!launched && mounted) {
-      showAppMessage(context, 'Could not open WhatsApp.',
+      showAppMessage(context, context.l10n.homeCouldNotOpenWhatsApp,
           tone: MessageTone.danger);
     }
   }
@@ -1170,9 +1190,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_signingOut) return;
     final confirmed = await confirmAction(
       context,
-      title: 'Sign out of WholesaleMate?',
-      message: 'You will need your email and password to sign back in.',
-      confirmLabel: 'Sign out',
+      title: context.l10n.homeSignOutTitle,
+      message: context.l10n.homeSignOutMessage,
+      confirmLabel: context.l10n.commonSignOut,
     );
     if (!confirmed || !mounted) return;
     _signingOut = true;
@@ -1182,7 +1202,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       showAppMessage(
         context,
-        'Could not sign out. Check your connection and try again.',
+        context.l10n.homeSignOutFailed,
         tone: MessageTone.danger,
       );
     } finally {
@@ -1253,8 +1273,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   content = AccountingCalculatorPage(calculator: _calculator);
                 } else if (error != null) {
                   content = _Page(
-                    title: _section.label,
-                    subtitle: 'Your workspace could not be refreshed',
+                    title: _section.localizedLabel(context.l10n),
+                    subtitle: context.l10n.homeWorkspaceRefreshFailed,
                     child: ErrorStateView(
                       error: error,
                       onRetry: _retryStreams,
@@ -1262,8 +1282,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 } else {
                   content = _Page(
-                    title: _section.label,
-                    subtitle: 'Syncing your live business ledger',
+                    title: _section.localizedLabel(context.l10n),
+                    subtitle: context.l10n.homeSyncingLedger,
                     child: const LoadingListSkeleton(),
                   );
                 }
@@ -1287,7 +1307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           actions: [
                             IconButton(
                               onPressed: _openCalculator,
-                              tooltip: 'Calculator',
+                              tooltip: context.l10n.homeSectionCalculator,
                               icon: const Icon(Icons.calculate_outlined),
                             ),
                             _MobileProfileMenu(
@@ -1358,7 +1378,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               NavigationDestination(
                                 icon: Icon(section.icon),
                                 selectedIcon: Icon(section.selectedIcon),
-                                label: section.label,
+                                label: section.localizedLabel(context.l10n),
                               ),
                           ],
                         )
@@ -1389,14 +1409,14 @@ class _HomeScreenState extends State<HomeScreen> {
         return FloatingActionButton.extended(
           onPressed: _saveCustomer,
           icon: const Icon(Icons.person_add_outlined),
-          label: const Text('Add customer'),
+          label: Text(context.l10n.homeAddCustomer),
         );
       case AppSection.dashboard:
       case AppSection.transactions:
         return FloatingActionButton.extended(
           onPressed: () => _chooseTransactionType(view),
           icon: const Icon(Icons.add),
-          label: const Text('New entry'),
+          label: Text(context.l10n.homeNewEntry),
         );
       case AppSection.dues:
       case AppSection.reports:
@@ -1412,29 +1432,28 @@ class _HomeScreenState extends State<HomeScreen> {
   /// exists but no store has been granted yet, and requesting one is the only
   /// way forward. Returns null when there is something real to display.
   Widget? _noStoreState(AppSection section) {
+    final l10n = context.l10n;
     final stores = _stores ?? const <Store>[];
     if (stores.isEmpty) {
       final pending = _pendingRequest;
       return _Page(
-        title: section.label,
-        subtitle: 'Your account is ready — it just needs a store',
+        title: section.localizedLabel(l10n),
+        subtitle: l10n.homeNoStoreSubtitle,
         child: EmptyState(
           icon: pending == null
               ? Icons.add_business_outlined
               : Icons.hourglass_top_outlined,
           title: pending == null
-              ? 'No store yet'
-              : '${pending.storeName} is awaiting approval',
+              ? l10n.homeNoStoreYet
+              : l10n.homeStoreAwaitingApproval(pending.storeName),
           message: pending == null
-              ? 'Customers, sales and dues all belong to a store. Request one '
-                  'and your controller will review it.'
-              : 'Your controller is reviewing this request. The workspace '
-                  'opens as soon as the store is approved.',
+              ? l10n.homeNoStoreMessage
+              : l10n.homeWorkspaceAwaitingMessage,
           action: pending == null
               ? FilledButton.icon(
                   onPressed: _requestStore,
                   icon: const Icon(Icons.add_business_outlined, size: 18),
-                  label: const Text('Request a store'),
+                  label: Text(l10n.homeRequestStore),
                 )
               : null,
         ),
@@ -1445,14 +1464,12 @@ class _HomeScreenState extends State<HomeScreen> {
     // through no fault of the data.
     if (_activeStores.isEmpty && _selectedStore == null) {
       return _Page(
-        title: section.label,
-        subtitle: 'Every store is currently suspended',
+        title: section.localizedLabel(l10n),
+        subtitle: l10n.homeAllSuspendedSubtitle,
         child: EmptyState(
           icon: Icons.pause_circle_outline,
-          title: 'All stores are suspended',
-          message: 'Contact your controller to reactivate a store. You can '
-              'still open a suspended store from the switcher to review its '
-              'ledger and dues.',
+          title: l10n.homeAllStoresSuspendedTitle,
+          message: l10n.homeAllStoresSuspendedMessage,
         ),
       );
     }
@@ -1460,13 +1477,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildSection(AppSection section, LedgerView view) {
+    final l10n = context.l10n;
     final balances = view.balances;
     void openLedger(Customer customer) => _openLedger(customer, view);
 
     final storeNames = {
       for (final store in _stores ?? const <Store>[]) store.id: store.storeName,
     };
-    final scopeLabel = _selectedStore?.storeName ?? 'All stores';
+    final scopeLabel = _selectedStore?.storeName ?? l10n.homeAllStores;
     // Rows are tagged with their store only when the view actually spans more
     // than one, so a single-store workspace looks exactly as it did before.
     final spansStores = view.stores.length > 1;
@@ -1475,7 +1493,7 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final account in view.accounts) {
         storeNamesByCustomer
             .putIfAbsent(account.customerId, () => <String>[])
-            .add(storeNames[account.storeId] ?? 'Unknown store');
+            .add(storeNames[account.storeId] ?? l10n.homeUnknownStore);
       }
     }
 
@@ -1483,9 +1501,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // excludes suspended stores, so there is nothing to warn about there.
     final selected = _selectedStore;
     final readOnlyReason = selected != null && !selected.acceptsWrites
-        ? '${selected.storeName} is suspended. You can review its ledger and '
-            'dues, but new entries and edits are paused until your controller '
-            'reactivates it.'
+        ? l10n.homeSelectedStoreSuspended(selected.storeName)
         : null;
 
     // The calculator is entirely local, so it stays useful even with no store.
@@ -1577,8 +1593,8 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       case AppSection.reports:
         return _Page(
-          title: 'Reports',
-          subtitle: '$scopeLabel · sales, collections and follow-ups',
+          title: l10n.homeSectionReports,
+          subtitle: l10n.homeReportsSubtitle(scopeLabel),
           child: ReportsView(
             transactions: view.transactions,
             customers: view.customers,
@@ -1689,6 +1705,7 @@ class _StoreSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final activeCount = stores.where((store) => store.isActive).length;
     // With one store there is nothing to combine, so the "All stores" entry
     // would just be a second name for the same view.
@@ -1700,15 +1717,15 @@ class _StoreSwitcher extends StatelessWidget {
 
     final label = selected?.storeName ??
         (showAllOption
-            ? 'All stores'
+            ? l10n.homeAllStores
             : stores.isEmpty
-                ? 'No store yet'
+                ? l10n.homeNoStoreYet
                 : stores.first.storeName);
     final foreground = light ? palette.navText : context.colors.onSurface;
     final muted = light ? palette.navMutedText : palette.subtle;
 
     return PopupMenuButton<String>(
-      tooltip: 'Stores',
+      tooltip: l10n.homeStores,
       position: PopupMenuPosition.under,
       onSelected: (value) {
         if (value == _requestValue) {
@@ -1722,8 +1739,8 @@ class _StoreSwitcher extends StatelessWidget {
           PopupMenuItem<String>(
             value: _allStoresValue,
             child: _StoreSwitcherRow(
-              title: 'All stores',
-              subtitle: 'Combined view of $activeCount active stores',
+              title: l10n.homeAllStores,
+              subtitle: l10n.homeCombinedView(activeCount),
               icon: Icons.dashboard_customize_outlined,
               selected: activeStoreId == null,
             ),
@@ -1737,10 +1754,10 @@ class _StoreSwitcher extends StatelessWidget {
               title: store.storeName,
               subtitle: switch (store.status) {
                 StoreStatus.active => store.location.trim().isEmpty
-                    ? 'Active'
-                    : 'Active • ${store.location}',
-                StoreStatus.suspended => 'Suspended • read only',
-                StoreStatus.pending => 'Waiting for approval',
+                    ? l10n.homeStoreActive
+                    : l10n.homeStoreActiveAt(store.location),
+                StoreStatus.suspended => l10n.homeStoreSuspendedReadOnly,
+                StoreStatus.pending => l10n.homeStoreWaitingApproval,
               },
               icon: store.isActive
                   ? Icons.storefront_outlined
@@ -1755,7 +1772,7 @@ class _StoreSwitcher extends StatelessWidget {
             enabled: false,
             child: _StoreSwitcherRow(
               title: pendingRequest!.storeName,
-              subtitle: 'Waiting for controller approval',
+              subtitle: l10n.homeWaitingControllerApproval,
               icon: Icons.hourglass_top_outlined,
               tint: palette.warning,
               selected: false,
@@ -1765,8 +1782,8 @@ class _StoreSwitcher extends StatelessWidget {
           PopupMenuItem<String>(
             value: _requestValue,
             child: _StoreSwitcherRow(
-              title: 'Request a new store',
-              subtitle: 'Your controller reviews it first',
+              title: l10n.homeRequestNewStore,
+              subtitle: l10n.homeControllerReviewsFirst,
               icon: Icons.add_business_outlined,
               selected: false,
             ),
@@ -1815,7 +1832,9 @@ class _StoreSwitcher extends StatelessWidget {
                   ),
                   if (!compact)
                     Text(
-                      selected == null ? 'Combined' : 'Current store',
+                      selected == null
+                          ? l10n.homeCombined
+                          : l10n.homeCurrentStore,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: muted, fontSize: 11),
@@ -1907,11 +1926,13 @@ class _MobileProfileMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final name =
-        businessName.trim().isEmpty ? 'Wholesaler' : businessName.trim();
+        businessName.trim().isEmpty ? l10n.homeWholesaler : businessName.trim();
     final appLock = AppLockScope.maybeOf(context);
+    final canChangeLanguage = LocaleScope.maybeOf(context) != null;
     return PopupMenuButton<String>(
-      tooltip: 'Account menu',
+      tooltip: l10n.homeAccountMenu,
       position: PopupMenuPosition.under,
       onSelected: (value) {
         switch (value) {
@@ -1925,6 +1946,8 @@ class _MobileProfileMenu extends StatelessWidget {
             ));
           case 'lock':
             showAppLockSettings(context);
+          case 'language':
+            showLanguageSettings(context);
           case 'signout':
             onSignOut();
         }
@@ -1960,7 +1983,7 @@ class _MobileProfileMenu extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${section.label} • $email',
+                      '${section.localizedLabel(l10n)} • $email',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.texts.bodySmall?.copyWith(
@@ -1981,41 +2004,52 @@ class _MobileProfileMenu extends StatelessWidget {
               children: [
                 const Icon(Icons.lock_outline, size: 19),
                 const SizedBox(width: 12),
-                const Expanded(child: Text('App lock')),
+                Expanded(child: Text(l10n.homeAppLock)),
                 Text(
-                  appLock!.enabled ? 'On' : 'Off',
+                  appLock!.enabled ? l10n.commonOn : l10n.commonOff,
                   style: TextStyle(color: palette.subtle),
                 ),
               ],
             ),
           ),
-        const PopupMenuItem(
+        if (canChangeLanguage)
+          PopupMenuItem(
+            value: 'language',
+            child: Row(
+              children: [
+                const Icon(Icons.translate, size: 19),
+                const SizedBox(width: 12),
+                Text(l10n.languageTitle),
+              ],
+            ),
+          ),
+        PopupMenuItem(
           value: 'privacy',
           child: Row(
             children: [
-              Icon(Icons.privacy_tip_outlined, size: 19),
-              SizedBox(width: 12),
-              Text('Privacy policy'),
+              const Icon(Icons.privacy_tip_outlined, size: 19),
+              const SizedBox(width: 12),
+              Text(l10n.homePrivacyPolicy),
             ],
           ),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: 'delete',
           child: Row(
             children: [
-              Icon(Icons.person_remove_outlined, size: 19),
-              SizedBox(width: 12),
-              Text('Delete account'),
+              const Icon(Icons.person_remove_outlined, size: 19),
+              const SizedBox(width: 12),
+              Text(l10n.homeDeleteAccount),
             ],
           ),
         ),
-        const PopupMenuItem(
+        PopupMenuItem(
           value: 'signout',
           child: Row(
             children: [
-              Icon(Icons.logout_rounded, size: 19),
-              SizedBox(width: 12),
-              Text('Sign out'),
+              const Icon(Icons.logout_rounded, size: 19),
+              const SizedBox(width: 12),
+              Text(l10n.commonSignOut),
             ],
           ),
         ),
@@ -2068,8 +2102,43 @@ class _NavigationColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final name =
-        businessName.trim().isEmpty ? 'Wholesaler' : businessName.trim();
+        businessName.trim().isEmpty ? l10n.homeWholesaler : businessName.trim();
+    final canLock = AppLockScope.maybeOf(context)?.available ?? false;
+    final canChangeLanguage = LocaleScope.maybeOf(context) != null;
+
+    final privacyButton = PrivacyMenuButton(
+      accountEmail: email,
+      iconColor: palette.navMutedText,
+    );
+    final lockButton = IconButton(
+      onPressed: () => showAppLockSettings(context),
+      tooltip: l10n.homeAppLock,
+      icon: Icon(
+        Icons.lock_outline,
+        size: 18,
+        color: palette.navMutedText,
+      ),
+    );
+    final languageButton = IconButton(
+      onPressed: () => showLanguageSettings(context),
+      tooltip: l10n.languageTitle,
+      icon: Icon(
+        Icons.translate,
+        size: 18,
+        color: palette.navMutedText,
+      ),
+    );
+    final signOutButton = IconButton(
+      onPressed: onSignOut,
+      tooltip: l10n.commonSignOut,
+      icon: Icon(
+        Icons.logout,
+        size: 18,
+        color: palette.navMutedText,
+      ),
+    );
 
     return Container(
       width: extended ? 246 : 78,
@@ -2155,7 +2224,7 @@ class _NavigationColumn extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                           child: Text(
-                            'WORKSPACE',
+                            l10n.homeWorkspaceHeading,
                             style: TextStyle(
                               color: palette.navMutedText,
                               fontSize: 10,
@@ -2182,66 +2251,61 @@ class _NavigationColumn extends StatelessWidget {
               Divider(color: palette.navMutedText.withValues(alpha: 0.25)),
               const SizedBox(height: 8),
               if (extended)
-                Row(
+                // Account details and the account actions sit on separate
+                // rows: four buttons beside the name would overflow the
+                // column's width.
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: palette.brand,
-                      foregroundColor: onAccent(palette.brand),
-                      child: Text(
-                        initialOf(name),
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.navText,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundColor: palette.brand,
+                          foregroundColor: onAccent(palette.brand),
+                          child: Text(
+                            initialOf(name),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
-                          Text(
-                            email,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.navMutedText,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PrivacyMenuButton(
-                      accountEmail: email,
-                      iconColor: palette.navMutedText,
-                    ),
-                    if (AppLockScope.maybeOf(context)?.available ?? false)
-                      IconButton(
-                        onPressed: () => showAppLockSettings(context),
-                        tooltip: 'App lock',
-                        icon: Icon(
-                          Icons.lock_outline,
-                          size: 18,
-                          color: palette.navMutedText,
                         ),
-                      ),
-                    IconButton(
-                      onPressed: onSignOut,
-                      tooltip: 'Sign out',
-                      icon: Icon(
-                        Icons.logout,
-                        size: 18,
-                        color: palette.navMutedText,
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.navText,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.navMutedText,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        privacyButton,
+                        if (canLock) lockButton,
+                        if (canChangeLanguage) languageButton,
+                        const Spacer(),
+                        signOutButton,
+                      ],
                     ),
                   ],
                 )
@@ -2261,29 +2325,10 @@ class _NavigationColumn extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    PrivacyMenuButton(
-                      accountEmail: email,
-                      iconColor: palette.navMutedText,
-                    ),
-                    if (AppLockScope.maybeOf(context)?.available ?? false)
-                      IconButton(
-                        onPressed: () => showAppLockSettings(context),
-                        tooltip: 'App lock',
-                        icon: Icon(
-                          Icons.lock_outline,
-                          size: 18,
-                          color: palette.navMutedText,
-                        ),
-                      ),
-                    IconButton(
-                      onPressed: onSignOut,
-                      tooltip: 'Sign out',
-                      icon: Icon(
-                        Icons.logout,
-                        size: 18,
-                        color: palette.navMutedText,
-                      ),
-                    ),
+                    privacyButton,
+                    if (canLock) lockButton,
+                    if (canChangeLanguage) languageButton,
+                    signOutButton,
                   ],
                 ),
             ],
@@ -2310,6 +2355,7 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final label = section.localizedLabel(context.l10n);
     final foreground = selected ? Colors.white : palette.navMutedText;
     final tile = AnimatedContainer(
       duration: AppTheme.motionFast,
@@ -2350,7 +2396,7 @@ class _NavItem extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                section.label,
+                label,
                 style: TextStyle(
                   color: foreground,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -2366,13 +2412,13 @@ class _NavItem extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      label: section.label,
+      label: label,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(11),
-          child: extended ? tile : Tooltip(message: section.label, child: tile),
+          child: extended ? tile : Tooltip(message: label, child: tile),
         ),
       ),
     );
@@ -2509,32 +2555,33 @@ class DashboardPage extends StatelessWidget {
     final customerMap = {for (final c in customers) c.id: c};
     final topDues = [...customers]..sort(balances.compareByDueDescending);
 
+    final l10n = context.l10n;
     final owner = ownerName.trim();
     final shop = businessName.trim();
-    final dayPart = today.hour < 12
-        ? 'morning'
-        : today.hour < 17
-            ? 'afternoon'
-            : 'evening';
+    final firstName = owner.split(' ').first;
     final greeting = owner.isEmpty
-        ? 'Business overview'
-        : 'Good $dayPart, ${owner.split(' ').first}';
+        ? l10n.homeBusinessOverview
+        : today.hour < 12
+            ? l10n.homeGreetingMorning(firstName)
+            : today.hour < 17
+                ? l10n.homeGreetingAfternoon(firstName)
+                : l10n.homeGreetingEvening(firstName);
 
     return _Page(
       title: greeting,
       subtitle: shop.isEmpty
-          ? '$scopeLabel • live ledger totals'
-          : '$shop • $scopeLabel • live ledger totals',
+          ? l10n.homeDashboardSubtitle(scopeLabel)
+          : l10n.homeDashboardSubtitleWithShop(shop, scopeLabel),
       actions: [
         OutlinedButton.icon(
           onPressed: onAddCustomer,
           icon: const Icon(Icons.person_add_outlined, size: 18),
-          label: const Text('Add customer'),
+          label: Text(l10n.homeAddCustomer),
         ),
         FilledButton.icon(
           onPressed: () => onAddTransaction(TransactionType.sell),
           icon: const Icon(Icons.add, size: 18),
-          label: const Text('New entry'),
+          label: Text(l10n.homeNewEntry),
         ),
       ],
       child: ListView(
@@ -2559,37 +2606,37 @@ class DashboardPage extends StatelessWidget {
             minItemWidth: 132,
             children: [
               StatCard(
-                label: 'Total customers',
-                value: '${customers.length}',
+                label: l10n.homeTotalCustomers,
+                value: formatCount(customers.length),
                 helper: customers.isEmpty
-                    ? 'Add your first store'
-                    : '$dueCustomerCount with an open balance',
+                    ? l10n.homeAddFirstStore
+                    : l10n.homeCustomersWithOpenBalance(dueCustomerCount),
                 icon: Icons.people_outline,
                 color: palette.brand,
                 onTap: () => onOpenSection(AppSection.customers),
               ),
               StatCard(
-                label: 'Outstanding due',
+                label: l10n.homeOutstandingDue,
                 value: formatCompactMoney(totalDue),
                 helper: isCombined
-                    ? 'Across ${storePerformance.length} stores'
-                    : 'Active customer balances',
+                    ? l10n.homeAcrossStores(storePerformance.length)
+                    : l10n.homeActiveCustomerBalances,
                 icon: Icons.account_balance_wallet_outlined,
                 color: palette.sell,
                 onTap: () => onOpenSection(AppSection.dues),
               ),
               StatCard(
-                label: 'Total sales',
+                label: l10n.homeTotalSales,
                 value: formatCompactMoney(totalSales),
-                helper: 'Today ${formatMoney(todaySales)}',
+                helper: l10n.homeTodayAmount(formatMoney(todaySales)),
                 icon: Icons.trending_up,
                 color: palette.warning,
                 onTap: () => onOpenSection(AppSection.transactions),
               ),
               StatCard(
-                label: 'Total received',
+                label: l10n.homeTotalReceived,
                 value: formatCompactMoney(totalPayments),
-                helper: 'Today ${formatMoney(todayPayments)}',
+                helper: l10n.homeTodayAmount(formatMoney(todayPayments)),
                 icon: Icons.savings_outlined,
                 color: palette.payment,
                 onTap: () => onOpenSection(AppSection.transactions),
@@ -2667,6 +2714,7 @@ class _QuickEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -2735,19 +2783,19 @@ class _QuickEntryCard extends StatelessWidget {
                           color: Colors.white.withValues(alpha: 0.12),
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.bolt_rounded,
                             size: 14,
                             color: Color(0xFFB7AEFF),
                           ),
-                          SizedBox(width: 6),
+                          const SizedBox(width: 6),
                           Text(
-                            'LIVE SNAPSHOT',
+                            l10n.homeLiveSnapshot,
                             textScaler: TextScaler.noScaling,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Color(0xFFD9D5FF),
                               fontSize: 10.5,
                               fontWeight: FontWeight.w800,
@@ -2760,8 +2808,8 @@ class _QuickEntryCard extends StatelessWidget {
                     const SizedBox(height: 17),
                     Text(
                       businessName.isEmpty
-                          ? 'Outstanding receivables'
-                          : '$businessName receivables',
+                          ? l10n.homeOutstandingReceivables
+                          : l10n.homeBusinessReceivables(businessName),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -2788,8 +2836,8 @@ class _QuickEntryCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       dueCount == 0
-                          ? 'All active customer balances are settled'
-                          : '$dueCount active ${dueCount == 1 ? 'account needs' : 'accounts need'} collection',
+                          ? l10n.homeAllBalancesSettled
+                          : l10n.homeAccountsNeedCollection(dueCount),
                       style: const TextStyle(
                         color: Color(0xFFB8BCD0),
                         fontSize: 12.5,
@@ -2806,7 +2854,7 @@ class _QuickEntryCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _HeroMetric(
-                            label: 'Today sales',
+                            label: l10n.homeTodaySales,
                             value: formatMoney(todaySales),
                             icon: Icons.north_east_rounded,
                           ),
@@ -2814,7 +2862,7 @@ class _QuickEntryCard extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: _HeroMetric(
-                            label: 'Today received',
+                            label: l10n.homeTodayReceived,
                             value: formatMoney(todayPayments),
                             icon: Icons.south_west_rounded,
                           ),
@@ -2827,7 +2875,7 @@ class _QuickEntryCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _QuickButton(
-                            label: 'Record sale',
+                            label: l10n.homeRecordSale,
                             icon: Icons.add_shopping_cart_outlined,
                             color: palette.sell,
                             onPressed: () =>
@@ -2835,7 +2883,7 @@ class _QuickEntryCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           _QuickButton(
-                            label: 'Record payment',
+                            label: l10n.homeRecordPayment,
                             icon: Icons.payments_outlined,
                             color: palette.payment,
                             onPressed: () =>
@@ -2854,7 +2902,7 @@ class _QuickEntryCard extends StatelessWidget {
                               Icons.calculate_outlined,
                               size: 20,
                             ),
-                            label: const Text('Accounting calculator'),
+                            label: Text(l10n.homeAccountingCalculator),
                           ),
                         ],
                       )
@@ -2863,7 +2911,7 @@ class _QuickEntryCard extends StatelessWidget {
                         children: [
                           Expanded(
                             child: _QuickButton(
-                              label: 'Sale',
+                              label: l10n.commonSale,
                               icon: Icons.add_shopping_cart_outlined,
                               color: palette.sell,
                               onPressed: () =>
@@ -2873,7 +2921,7 @@ class _QuickEntryCard extends StatelessWidget {
                           const SizedBox(width: 10),
                           Expanded(
                             child: _QuickButton(
-                              label: 'Payment',
+                              label: l10n.commonPayment,
                               icon: Icons.payments_outlined,
                               color: palette.payment,
                               onPressed: () =>
@@ -2883,7 +2931,7 @@ class _QuickEntryCard extends StatelessWidget {
                           const SizedBox(width: 10),
                           IconButton.filledTonal(
                             onPressed: onOpenCalculator,
-                            tooltip: 'Accounting calculator',
+                            tooltip: l10n.homeAccountingCalculator,
                             style: IconButton.styleFrom(
                               minimumSize: const Size.square(48),
                               backgroundColor:
@@ -3036,6 +3084,7 @@ class _StoreBreakdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final totalDue = rows.fold<double>(0, (total, row) => total + row.due);
 
     return Card(
@@ -3045,8 +3094,8 @@ class _StoreBreakdown extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionHeader(
-              title: 'Store performance',
-              subtitle: 'Each store\'s own books, side by side',
+              title: l10n.homeStorePerformance,
+              subtitle: l10n.homeStorePerformanceSubtitle,
               icon: Icons.storefront_outlined,
             ),
             const SizedBox(height: 10),
@@ -3063,7 +3112,7 @@ class _StoreBreakdown extends StatelessWidget {
             if (rows.isEmpty)
               _InlineEmpty(
                 icon: Icons.storefront_outlined,
-                message: 'No active stores yet.',
+                message: l10n.homeNoActiveStores,
               ),
             Divider(color: palette.hairline),
             const SizedBox(height: 4),
@@ -3071,7 +3120,7 @@ class _StoreBreakdown extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Combined due',
+                    l10n.homeCombinedDue,
                     style: context.texts.bodySmall?.copyWith(
                       color: palette.subtle,
                       fontWeight: FontWeight.w700,
@@ -3163,10 +3212,12 @@ class _StoreBreakdownRow extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '${row.customerCount} customer${row.customerCount == 1 ? '' : 's'} • '
-          'sales ${formatMoney(row.sales)} • '
-          'received ${formatMoney(row.payments)}'
-          '${suspended ? ' • suspended' : ''}',
+          [
+            context.l10n.homeCustomerCount(row.customerCount),
+            context.l10n.homeSalesAmount(formatMoney(row.sales)),
+            context.l10n.homeReceivedAmount(formatMoney(row.payments)),
+            if (suspended) context.l10n.homeSuspendedTag,
+          ].join(' • '),
           maxLines: 2,
           style: context.texts.bodySmall?.copyWith(
             color: suspended ? palette.warning : palette.subtle,
@@ -3196,6 +3247,7 @@ class _RecentTransactions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
@@ -3203,28 +3255,28 @@ class _RecentTransactions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionHeader(
-              title: 'Recent transactions',
-              subtitle: 'Latest ledger activity',
+              title: l10n.homeRecentTransactions,
+              subtitle: l10n.homeLatestActivity,
               icon: Icons.history_rounded,
               trailing: transactions.isEmpty
                   ? null
                   : TextButton(
                       onPressed: onViewAll,
-                      child: const Text('View all'),
+                      child: Text(l10n.homeViewAll),
                     ),
             ),
             const SizedBox(height: 6),
             if (transactions.isEmpty)
               _InlineEmpty(
                 icon: Icons.receipt_long_outlined,
-                message: 'No transactions yet.',
+                message: l10n.homeNoTransactionsYet,
               )
             else
               for (final item in transactions)
                 _TransactionRow(
                   item: item,
                   title: customerMap[item.customerId]?.shopName ??
-                      'Deleted customer',
+                      l10n.homeDeletedCustomer,
                   storeName: storeNames[item.storeId],
                   dense: true,
                 ),
@@ -3251,6 +3303,7 @@ class _TopDues extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
@@ -3258,21 +3311,21 @@ class _TopDues extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionHeader(
-              title: 'Highest dues',
-              subtitle: 'Accounts needing attention',
+              title: l10n.homeHighestDues,
+              subtitle: l10n.homeAccountsNeedingAttention,
               icon: Icons.account_balance_wallet_outlined,
               trailing: customers.isEmpty
                   ? null
                   : TextButton(
                       onPressed: onViewAll,
-                      child: const Text('View all'),
+                      child: Text(l10n.homeViewAll),
                     ),
             ),
             const SizedBox(height: 6),
             if (customers.isEmpty)
               _InlineEmpty(
                 icon: Icons.task_alt,
-                message: 'Every customer is settled up.',
+                message: l10n.homeEveryoneSettled,
               )
             else
               for (final customer in customers)
@@ -3653,9 +3706,30 @@ class CustomersPage extends StatefulWidget {
   State<CustomersPage> createState() => _CustomersPageState();
 }
 
-enum CustomerSort { recent, dueHigh, name }
+enum CustomerSort {
+  recent,
+  dueHigh,
+  name;
 
-enum CustomerStatusFilter { all, active, inactive }
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        CustomerSort.recent => l10n.homeSortRecent,
+        CustomerSort.dueHigh => l10n.homeSortHighestDue,
+        CustomerSort.name => l10n.homeSortShopName,
+      };
+}
+
+enum CustomerStatusFilter {
+  all,
+  active,
+  inactive;
+
+  /// Chip label including how many customers the filter would show.
+  String localizedLabel(AppLocalizations l10n, int count) => switch (this) {
+        CustomerStatusFilter.all => l10n.homeFilterAll(count),
+        CustomerStatusFilter.active => l10n.homeFilterActive(count),
+        CustomerStatusFilter.inactive => l10n.homeFilterInactive(count),
+      };
+}
 
 class _CustomersPageState extends State<CustomersPage> {
   String _query = '';
@@ -3698,17 +3772,20 @@ class _CustomersPageState extends State<CustomersPage> {
     final activeCount =
         widget.customers.where((customer) => customer.isActive).length;
     final inactiveCount = widget.customers.length - activeCount;
+    final l10n = context.l10n;
 
     return _Page(
-      title: 'Customers',
+      title: l10n.homeSectionCustomers,
       subtitle: hasCustomers
-          ? '$activeCount active${inactiveCount == 0 ? '' : ' • $inactiveCount inactive'}'
-          : 'Add the shops you supply on credit',
+          ? inactiveCount == 0
+              ? l10n.homeActiveCount(activeCount)
+              : l10n.homeActiveInactiveCount(activeCount, inactiveCount)
+          : l10n.homeCustomersEmptySubtitle,
       actions: [
         FilledButton.icon(
           onPressed: widget.onAdd,
           icon: const Icon(Icons.person_add_outlined, size: 18),
-          label: const Text('Add customer'),
+          label: Text(l10n.homeAddCustomer),
         ),
       ],
       child: Column(
@@ -3724,8 +3801,8 @@ class _CustomersPageState extends State<CustomersPage> {
                   child: AppSearchField(
                     controller: widget.searchController,
                     hintText: context.isCompact
-                        ? 'Search customers'
-                        : 'Search shop, owner, mobile or location',
+                        ? l10n.homeSearchCustomers
+                        : l10n.homeSearchCustomersHint,
                     onChanged: (value) => setState(
                       () => _query = value.trim().toLowerCase(),
                     ),
@@ -3735,17 +3812,16 @@ class _CustomersPageState extends State<CustomersPage> {
                 _SortMenu<CustomerSort>(
                   value: _sort,
                   onChanged: (value) => setState(() => _sort = value),
-                  options: const {
-                    CustomerSort.recent: 'Recently added',
-                    CustomerSort.dueHigh: 'Highest due',
-                    CustomerSort.name: 'Shop name',
+                  options: {
+                    for (final sort in CustomerSort.values)
+                      sort: sort.localizedLabel(l10n),
                   },
                 ),
                 if (widget.onExport != null)
                   IconButton(
                     onPressed:
                         items.isEmpty ? null : () => widget.onExport!(items),
-                    tooltip: 'Export customers as CSV',
+                    tooltip: l10n.homeExportCustomersCsv,
                     icon: const Icon(Icons.file_download_outlined),
                   ),
               ],
@@ -3757,14 +3833,20 @@ class _CustomersPageState extends State<CustomersPage> {
               runSpacing: 8,
               children: [
                 _FilterChip(
-                  label: 'All (${widget.customers.length})',
+                  label: CustomerStatusFilter.all.localizedLabel(
+                    l10n,
+                    widget.customers.length,
+                  ),
                   selected: _status == CustomerStatusFilter.all,
                   onSelected: () => setState(
                     () => _status = CustomerStatusFilter.all,
                   ),
                 ),
                 _FilterChip(
-                  label: 'Active ($activeCount)',
+                  label: CustomerStatusFilter.active.localizedLabel(
+                    l10n,
+                    activeCount,
+                  ),
                   color: context.palette.payment,
                   selected: _status == CustomerStatusFilter.active,
                   onSelected: () => setState(
@@ -3773,7 +3855,10 @@ class _CustomersPageState extends State<CustomersPage> {
                 ),
                 if (inactiveCount > 0)
                   _FilterChip(
-                    label: 'Inactive ($inactiveCount)',
+                    label: CustomerStatusFilter.inactive.localizedLabel(
+                      l10n,
+                      inactiveCount,
+                    ),
                     color: context.palette.subtle,
                     selected: _status == CustomerStatusFilter.inactive,
                     onSelected: () => setState(
@@ -3788,27 +3873,25 @@ class _CustomersPageState extends State<CustomersPage> {
             child: !hasCustomers
                 ? EmptyState(
                     icon: Icons.storefront_outlined,
-                    title: 'No customers yet',
-                    message:
-                        'Add the retail shops you supply. Their sales, payments '
-                        'and dues are tracked automatically.',
+                    title: l10n.homeNoCustomersYet,
+                    message: l10n.homeNoCustomersMessage,
                     action: FilledButton.icon(
                       onPressed: widget.onAdd,
                       icon: const Icon(Icons.person_add_outlined, size: 18),
-                      label: const Text('Add your first customer'),
+                      label: Text(l10n.homeAddFirstCustomer),
                     ),
                   )
                 : items.isEmpty
                     ? EmptyState(
                         icon: Icons.person_search_outlined,
                         title: _query.isNotEmpty
-                            ? 'No matching customers'
+                            ? l10n.homeNoMatchingCustomers
                             : _status == CustomerStatusFilter.inactive
-                                ? 'No inactive customers'
-                                : 'No customers in this view',
+                                ? l10n.homeNoInactiveCustomers
+                                : l10n.homeNoCustomersInView,
                         message: _query.isNotEmpty
-                            ? 'Try a different shop name, owner or number.'
-                            : 'Choose All to return to your complete customer list.',
+                            ? l10n.homeTryDifferentCustomerSearch
+                            : l10n.homeChooseAllHint,
                         action: TextButton.icon(
                           onPressed: () {
                             widget.searchController.clear();
@@ -3818,7 +3901,7 @@ class _CustomersPageState extends State<CustomersPage> {
                             });
                           },
                           icon: const Icon(Icons.filter_alt_off_outlined),
-                          label: const Text('Clear filters'),
+                          label: Text(l10n.homeClearFilters),
                         ),
                       )
                     : ListView.separated(
@@ -3861,7 +3944,7 @@ class _SortMenu<T> extends StatelessWidget {
     final palette = context.palette;
     return PopupMenuButton<T>(
       initialValue: value,
-      tooltip: 'Sort',
+      tooltip: context.l10n.homeSort,
       onSelected: onChanged,
       position: PopupMenuPosition.under,
       itemBuilder: (context) => [
@@ -3921,11 +4004,12 @@ class _CustomerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final (String label, String amount, Color color) = due > 0
-        ? ('Due', formatMoney(due), palette.sell)
+        ? (l10n.commonDue, formatMoney(due), palette.sell)
         : advance > 0
-            ? ('Advance', formatMoney(advance), palette.payment)
-            : ('Settled', formatMoney(0), palette.subtle);
+            ? (l10n.commonAdvance, formatMoney(advance), palette.payment)
+            : (l10n.commonSettled, formatMoney(0), palette.subtle);
     // A due at one store alongside an advance at another shows both.
     final extraAdvance = due > 0 && advance > 0 ? advance : 0.0;
 
@@ -3969,7 +4053,7 @@ class _CustomerCard extends StatelessWidget {
                   if (!customer.isActive) ...[
                     const SizedBox(height: 6),
                     StatusPill(
-                      label: 'Inactive',
+                      label: l10n.homeInactive,
                       color: palette.subtle,
                       background: palette.canvas,
                     ),
@@ -4034,7 +4118,7 @@ class _CustomerCard extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerRight,
                         child: Text(
-                          '+ ${formatMoney(extraAdvance)} advance',
+                          l10n.homePlusAdvance(formatMoney(extraAdvance)),
                           style: context.texts.bodySmall?.copyWith(
                             color: palette.payment,
                             fontSize: 11,
@@ -4047,7 +4131,7 @@ class _CustomerCard extends StatelessWidget {
               );
 
               final menu = PopupMenuButton<_CustomerCardAction>(
-                tooltip: 'Customer actions',
+                tooltip: l10n.homeCustomerActions,
                 position: PopupMenuPosition.under,
                 onSelected: (action) {
                   switch (action) {
@@ -4058,13 +4142,13 @@ class _CustomerCard extends StatelessWidget {
                   }
                 },
                 itemBuilder: (context) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: _CustomerCardAction.edit,
                     child: Row(
                       children: [
-                        Icon(Icons.edit_outlined, size: 19),
-                        SizedBox(width: 12),
-                        Text('Edit customer'),
+                        const Icon(Icons.edit_outlined, size: 19),
+                        const SizedBox(width: 12),
+                        Text(l10n.homeEditCustomer),
                       ],
                     ),
                   ),
@@ -4080,7 +4164,9 @@ class _CustomerCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          customer.isActive ? 'Mark inactive' : 'Reactivate',
+                          customer.isActive
+                              ? l10n.homeMarkInactive
+                              : l10n.homeReactivate,
                         ),
                       ],
                     ),
@@ -4116,7 +4202,7 @@ class _CustomerCard extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              '$label balance',
+                              l10n.homeBalanceLabel(label),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: context.texts.bodySmall?.copyWith(
@@ -4214,7 +4300,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
   String get _dateLabel {
     final range = _range;
-    if (_period == null || range == null) return 'Any date';
+    if (_period == null || range == null) return context.l10n.homeAnyDate;
     if (_period != ReportPeriod.custom) return _period!.label;
     return range.start == range.end
         ? formatDate(range.start)
@@ -4231,7 +4317,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
       initialDateRange: current == null
           ? null
           : DateTimeRange(start: current.start, end: current.end),
-      helpText: 'Show entries dated',
+      helpText: context.l10n.homeShowEntriesDated,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -4265,23 +4351,25 @@ class _TransactionsPageState extends State<TransactionsPage> {
           (total, item) => total + item.amount,
         );
 
+    final l10n = context.l10n;
+
     return _Page(
-      title: 'Transactions',
-      subtitle: 'Unified sales and collection history',
+      title: l10n.homeTransactionsTitle,
+      subtitle: l10n.homeTransactionsSubtitle,
       actions: [
         OutlinedButton.icon(
           onPressed: widget.readOnlyReason != null
               ? null
               : () => widget.onAdd(TransactionType.payment),
           icon: const Icon(Icons.payments_outlined, size: 18),
-          label: const Text('Payment'),
+          label: Text(l10n.commonPayment),
         ),
         FilledButton.icon(
           onPressed: widget.readOnlyReason != null
               ? null
               : () => widget.onAdd(TransactionType.sell),
           icon: const Icon(Icons.add, size: 18),
-          label: const Text('New entry'),
+          label: Text(l10n.homeNewEntry),
         ),
       ],
       child: Column(
@@ -4290,8 +4378,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
           if (widget.transactions.isNotEmpty) ...[
             AppSearchField(
               hintText: context.isCompact
-                  ? 'Search entries'
-                  : 'Search shop, description or method',
+                  ? l10n.homeSearchEntries
+                  : l10n.homeSearchEntriesHint,
               onChanged: (value) =>
                   setState(() => _query = value.trim().toLowerCase()),
             ),
@@ -4304,13 +4392,13 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     child: Row(
                       children: [
                         _FilterChip(
-                          label: 'All',
+                          label: l10n.homeAll,
                           selected: _filter == null,
                           onSelected: () => setState(() => _filter = null),
                         ),
                         const SizedBox(width: 8),
                         _FilterChip(
-                          label: 'Sales',
+                          label: l10n.commonSales,
                           color: palette.sell,
                           selected: _filter == TransactionType.sell,
                           onSelected: () =>
@@ -4318,7 +4406,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                         ),
                         const SizedBox(width: 8),
                         _FilterChip(
-                          label: 'Payments',
+                          label: l10n.commonPayments,
                           color: palette.payment,
                           selected: _filter == TransactionType.payment,
                           onSelected: () => setState(
@@ -4331,7 +4419,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                             MenuItemButton(
                               leadingIcon: const Icon(Icons.all_inclusive),
                               onPressed: () => setState(() => _period = null),
-                              child: const Text('Any date'),
+                              child: Text(l10n.homeAnyDate),
                             ),
                             for (final option in ReportPeriod.values)
                               if (option != ReportPeriod.custom)
@@ -4345,7 +4433,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                               leadingIcon:
                                   const Icon(Icons.date_range_outlined),
                               onPressed: _chooseCustomRange,
-                              child: const Text('Custom range…'),
+                              child: Text(l10n.homeCustomRange),
                             ),
                           ],
                           builder: (context, controller, _) => _FilterChip(
@@ -4365,7 +4453,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   IconButton(
                     onPressed:
                         items.isEmpty ? null : () => widget.onExport!(items),
-                    tooltip: 'Export entries as CSV',
+                    tooltip: l10n.homeExportEntriesCsv,
                     icon: const Icon(Icons.file_download_outlined),
                   ),
               ],
@@ -4387,23 +4475,21 @@ class _TransactionsPageState extends State<TransactionsPage> {
             child: widget.transactions.isEmpty
                 ? EmptyState(
                     icon: Icons.receipt_long_outlined,
-                    title: 'No transactions yet',
-                    message:
-                        'Record a credit sale or a collection and it appears '
-                        'here instantly.',
+                    title: l10n.homeNoTransactionsTitle,
+                    message: l10n.homeNoTransactionsMessage,
                     action: widget.readOnlyReason == null
                         ? FilledButton.icon(
                             onPressed: () => widget.onAdd(TransactionType.sell),
                             icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Record the first sale'),
+                            label: Text(l10n.homeRecordFirstSale),
                           )
                         : null,
                   )
                 : items.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.search_off,
-                        title: 'No matching entries',
-                        message: 'Try another search term or filter.',
+                        title: l10n.homeNoMatchingEntries,
+                        message: l10n.homeTryAnotherSearch,
                       )
                     : _GroupedTransactionList(
                         items: items,
@@ -4492,23 +4578,23 @@ class _TotalsStrip extends StatelessWidget {
         children: [
           if (filtered)
             StatusPill(
-              label: 'FILTERED',
+              label: context.l10n.homeFiltered,
               color: palette.brand,
               background: palette.brand.withValues(alpha: 0.1),
               icon: Icons.filter_alt_outlined,
             ),
           _TotalItem(
-            label: '$count ${count == 1 ? 'entry' : 'entries'}',
+            label: context.l10n.homeEntryCount(count),
             value: '',
             color: palette.subtle,
           ),
           _TotalItem(
-            label: 'Sales',
+            label: context.l10n.commonSales,
             value: formatMoney(sales),
             color: palette.sell,
           ),
           _TotalItem(
-            label: 'Received',
+            label: context.l10n.homeReceived,
             value: formatMoney(payments),
             color: palette.payment,
           ),
@@ -4668,10 +4754,10 @@ class _GroupedTransactionList extends StatelessWidget {
               child: _TransactionRow(
                 item: item,
                 title: customer == null
-                    ? 'Deleted customer'
+                    ? context.l10n.homeDeletedCustomer
                     : customer.isActive
                         ? customer.shopName
-                        : '${customer.shopName} • Inactive',
+                        : '${customer.shopName} • ${context.l10n.homeInactive}',
                 subtitleOverride: [
                   item.description,
                   if (item.paymentMethod.isNotEmpty) item.paymentMethod,
@@ -4686,7 +4772,17 @@ class _GroupedTransactionList extends StatelessWidget {
   }
 }
 
-enum DueSort { highest, name, recent }
+enum DueSort {
+  highest,
+  name,
+  recent;
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        DueSort.highest => l10n.homeSortHighestDue,
+        DueSort.name => l10n.homeSortShopName,
+        DueSort.recent => l10n.homeSortRecent,
+      };
+}
 
 class DuesPage extends StatefulWidget {
   const DuesPage({
@@ -4762,11 +4858,12 @@ class _DuesPageState extends State<DuesPage> {
       (total, customer) => total + balances.dueOf(customer.id),
     );
 
+    final l10n = context.l10n;
+
     return _Page(
-      title: 'Due management',
-      subtitle: _includeInactive
-          ? 'Active and inactive customer balances'
-          : 'Active customer balances and reminders',
+      title: l10n.homeDueManagement,
+      subtitle:
+          _includeInactive ? l10n.homeDuesSubtitleAll : l10n.homeDuesSubtitle,
       child: Column(
         children: [
           if (inactiveWithDue > 0) ...[
@@ -4780,9 +4877,7 @@ class _DuesPageState extends State<DuesPage> {
                   size: 17,
                   color: _includeInactive ? palette.brand : palette.subtle,
                 ),
-                label: Text(
-                  'Include inactive ($inactiveWithDue)',
-                ),
+                label: Text(l10n.homeIncludeInactive(inactiveWithDue)),
                 onSelected: (value) => setState(() => _includeInactive = value),
               ),
             ),
@@ -4805,8 +4900,8 @@ class _DuesPageState extends State<DuesPage> {
                 Expanded(
                   child: AppSearchField(
                     hintText: context.isCompact
-                        ? 'Search shop, number or note'
-                        : 'Search shop, owner, number, location or note',
+                        ? l10n.homeSearchDuesCompact
+                        : l10n.homeSearchDuesHint,
                     onChanged: (value) => setState(
                       () => _query = value.trim().toLowerCase(),
                     ),
@@ -4816,10 +4911,9 @@ class _DuesPageState extends State<DuesPage> {
                 _SortMenu<DueSort>(
                   value: _sort,
                   onChanged: (value) => setState(() => _sort = value),
-                  options: const {
-                    DueSort.highest: 'Highest due',
-                    DueSort.name: 'Shop name',
-                    DueSort.recent: 'Recently added',
+                  options: {
+                    for (final sort in DueSort.values)
+                      sort: sort.localizedLabel(l10n),
                   },
                 ),
               ],
@@ -4831,20 +4925,19 @@ class _DuesPageState extends State<DuesPage> {
                 ? EmptyState(
                     icon: Icons.task_alt,
                     title: _includeInactive
-                        ? 'No outstanding dues'
-                        : 'No active outstanding dues',
+                        ? l10n.homeNoOutstandingDues
+                        : l10n.homeNoActiveOutstandingDues,
                     message: widget.customers.isEmpty
-                        ? 'Add customers and record sales to start tracking dues.'
+                        ? l10n.homeDuesEmptyNoCustomers
                         : !_includeInactive && inactiveWithDue > 0
-                            ? 'Active customers are settled. Use Include inactive above to review archived balances.'
-                            : 'Every customer has settled up. Balances appear here '
-                                'automatically when a credit sale is recorded.',
+                            ? l10n.homeDuesEmptyInactiveHint
+                            : l10n.homeDuesEmptyAllSettled,
                   )
                 : items.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.search_off,
-                        title: 'No matching customers',
-                        message: 'Try a different shop or owner name.',
+                        title: l10n.homeNoMatchingCustomers,
+                        message: l10n.homeTryDifferentShopOrOwner,
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 90),
@@ -4908,9 +5001,9 @@ class _DueSummaryBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Total outstanding due',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                Text(
+                  context.l10n.homeTotalOutstandingDue,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 6),
                 FittedBox(
@@ -4929,8 +5022,11 @@ class _DueSummaryBanner extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   filtered
-                      ? '${formatMoney(shownDue)} shown • $accountCount accounts with a balance'
-                      : '$accountCount ${accountCount == 1 ? 'account has' : 'accounts have'} an open balance',
+                      ? context.l10n.homeDueShownSummary(
+                          formatMoney(shownDue),
+                          accountCount,
+                        )
+                      : context.l10n.homeAccountsWithOpenBalance(accountCount),
                   style: const TextStyle(color: Colors.white70, fontSize: 12.5),
                 ),
               ],
@@ -4987,6 +5083,7 @@ class _DueCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     return Card(
       child: InkWell(
         onTap: onOpen,
@@ -5058,7 +5155,7 @@ class _DueCard extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(left: 55),
                     child: StatusPill(
-                      label: 'Inactive',
+                      label: l10n.homeInactive,
                       color: palette.subtle,
                       background: palette.canvas,
                     ),
@@ -5067,8 +5164,9 @@ class _DueCard extends StatelessWidget {
               ],
               const SizedBox(height: 12),
               Semantics(
-                label:
-                    '${(share * 100).toStringAsFixed(0)} percent of total outstanding due',
+                label: l10n.homeDueShareSemantics(
+                  (share * 100).toStringAsFixed(0),
+                ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
@@ -5083,7 +5181,9 @@ class _DueCard extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final percentage = Text(
-                    '${(share * 100).toStringAsFixed(share >= 0.1 ? 0 : 1)}% of total due',
+                    l10n.homeDueSharePercent(
+                      (share * 100).toStringAsFixed(share >= 0.1 ? 0 : 1),
+                    ),
                     style: context.texts.bodySmall?.copyWith(
                       color: palette.subtle,
                       fontSize: 11.5,
@@ -5095,7 +5195,7 @@ class _DueCard extends StatelessWidget {
                     children: [
                       IconButton(
                         onPressed: onCall,
-                        tooltip: 'Call ${customer.ownerName}',
+                        tooltip: l10n.homeCallOwner(customer.ownerName),
                         icon: Icon(
                           Icons.call_outlined,
                           size: 19,
@@ -5104,7 +5204,7 @@ class _DueCard extends StatelessWidget {
                       ),
                       IconButton(
                         onPressed: onReminder,
-                        tooltip: 'Send WhatsApp reminder',
+                        tooltip: l10n.homeSendWhatsAppReminder,
                         icon: Icon(
                           Icons.chat_outlined,
                           size: 19,
@@ -5113,11 +5213,10 @@ class _DueCard extends StatelessWidget {
                       ),
                       Tooltip(
                         message: !canCollect
-                            ? 'This store is suspended, so payments cannot be '
-                                'recorded'
+                            ? l10n.homeCollectStoreSuspended
                             : customer.isActive
-                                ? 'Record a payment'
-                                : 'Reactivate this customer before collecting',
+                                ? l10n.homeRecordAPayment
+                                : l10n.homeReactivateBeforeCollecting,
                         child: FilledButton(
                           onPressed: canCollect && customer.isActive
                               ? onCollect
@@ -5132,7 +5231,7 @@ class _DueCard extends StatelessWidget {
                               fontSize: 13,
                             ),
                           ),
-                          child: const Text('Collect'),
+                          child: Text(l10n.homeCollect),
                         ),
                       ),
                     ],

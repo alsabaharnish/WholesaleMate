@@ -4,26 +4,25 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import 'l10n/l10n.dart';
 import 'models.dart';
 
 /// Plain-language text for a failed write, starting with [fallback].
 ///
 /// Backend and exception text is for developers: it is logged in debug builds
-/// and never shown to the person using the app.
+/// and never shown to the person using the app. The advice that follows
+/// [fallback] is in the app language; [fallback] should be translated too.
 String friendlyWriteError(Object error, String fallback) {
   if (kDebugMode) debugPrint('Write failed: $error');
   final code = error is FirebaseException ? error.code : null;
+  final l10n = L10n.current;
   return switch (code) {
-    'permission-denied' => '$fallback This change is not allowed right now. '
-        'Check that the store and customer are active, or ask your controller.',
-    'unavailable' ||
-    'deadline-exceeded' =>
-      '$fallback Check your internet connection and try again.',
-    'resource-exhausted' =>
-      '$fallback The service is busy right now. Please try again later.',
-    'unauthenticated' => '$fallback Sign in again, then retry.',
-    'not-found' => '$fallback The record no longer exists.',
-    _ => '$fallback Please try again.',
+    'permission-denied' => l10n.svcWriteNotAllowed(fallback),
+    'unavailable' || 'deadline-exceeded' => l10n.svcWriteOffline(fallback),
+    'resource-exhausted' => l10n.svcWriteBusy(fallback),
+    'unauthenticated' => l10n.svcWriteSignInAgain(fallback),
+    'not-found' => l10n.svcWriteNotFound(fallback),
+    _ => l10n.svcWriteRetry(fallback),
   };
 }
 
@@ -37,19 +36,17 @@ String authenticationErrorMessage(
       'invalid-credential' ||
       'user-not-found' ||
       'wrong-password' =>
-        'Incorrect username or password.',
-      'invalid-email' => 'Enter a valid email address.',
-      'email-already-in-use' =>
-        'An account already exists for this email. Use Sign in or Forgot password.',
-      'weak-password' => 'Use a stronger password.',
-      'user-disabled' => 'This login account has been disabled.',
-      'too-many-requests' =>
-        'Too many requests. Please wait a few minutes and try again.',
-      'network-request-failed' => 'Please check your internet connection.',
+        L10n.current.svcAuthIncorrectCredentials,
+      'invalid-email' => L10n.current.svcAuthInvalidEmail,
+      'email-already-in-use' => L10n.current.svcAuthEmailInUse,
+      'weak-password' => L10n.current.svcAuthWeakPassword,
+      'user-disabled' => L10n.current.svcAuthUserDisabled,
+      'too-many-requests' => L10n.current.svcAuthTooManyRequests,
+      'network-request-failed' => L10n.current.svcAuthNetwork,
       'requires-recent-login' ||
       'user-token-expired' ||
       'invalid-user-token' =>
-        'Your session has expired. Sign in again and try once more.',
+        L10n.current.svcAuthSessionExpired,
       _ => fallback,
     };
 
@@ -142,7 +139,7 @@ class AuthService {
     } on FirebaseAuthException catch (error) {
       throw AuthFailure(authenticationErrorMessage(
         error,
-        fallback: 'Could not sign in. Please try again.',
+        fallback: L10n.current.svcSignInFailed,
       ));
     }
   }
@@ -155,7 +152,7 @@ class AuthService {
       if (error.code == 'user-not-found') return;
       throw AuthFailure(authenticationErrorMessage(
         error,
-        fallback: 'Could not send the reset email. Please try again.',
+        fallback: L10n.current.svcResetEmailFailed,
       ));
     }
   }
@@ -201,7 +198,7 @@ class InvitationRegistrationService {
   }) async {
     final normalizedEmail = _normalizeEmail(email);
     if (!normalizedEmail.contains('@') || normalizedEmail.contains('/')) {
-      throw const RegistrationFailure('Enter a valid invited email address.');
+      throw RegistrationFailure(L10n.current.svcInvitedEmailInvalid);
     }
 
     UserCredential credential;
@@ -213,13 +210,13 @@ class InvitationRegistrationService {
     } on FirebaseAuthException catch (error) {
       throw RegistrationFailure(authenticationErrorMessage(
         error,
-        fallback: 'Could not create the account. Please try again.',
+        fallback: L10n.current.svcCreateAccountFailed,
       ));
     }
 
     final user = credential.user;
     if (user == null) {
-      throw const RegistrationFailure('Firebase did not create the account.');
+      throw RegistrationFailure(L10n.current.svcAccountNotCreated);
     }
 
     try {
@@ -227,10 +224,7 @@ class InvitationRegistrationService {
     } catch (_) {
       // Account creation has already succeeded. A transient mail failure must
       // not delete the account; the signed-in user can resend from verification.
-      throw const RegistrationFailure(
-        'Your account was created, but the verification email could not be '
-        'sent. Return to sign in and choose Resend verification email.',
-      );
+      throw RegistrationFailure(L10n.current.svcVerificationEmailNotSent);
     }
   }
 
@@ -238,27 +232,24 @@ class InvitationRegistrationService {
   Future<void> resendEmailVerification() async {
     final user = _auth.currentUser;
     if (user == null) {
-      throw const RegistrationFailure('Sign in again to verify your email.');
+      throw RegistrationFailure(L10n.current.svcSignInToVerify);
     }
     try {
       await user.reload();
       final refreshed = _auth.currentUser;
       if (refreshed == null) {
-        throw const RegistrationFailure('Sign in again to verify your email.');
+        throw RegistrationFailure(L10n.current.svcSignInToVerify);
       }
       if (refreshed.emailVerified) return;
       await refreshed.sendEmailVerification();
     } on FirebaseAuthException catch (error) {
       if (error.code == 'too-many-requests') {
-        throw const RegistrationFailure(
-          'Too many verification emails were requested. Please wait and try again.',
-        );
+        throw RegistrationFailure(L10n.current.svcTooManyVerificationEmails);
       }
       throw RegistrationFailure(
         authenticationErrorMessage(
           error,
-          fallback:
-              'Could not resend the verification email. Please try again.',
+          fallback: L10n.current.svcResendVerificationFailed,
         ),
       );
     }
@@ -280,9 +271,7 @@ class InvitationRegistrationService {
     final user = await _requireVerifiedUser();
     final normalizedEmail = _normalizeEmail(user.email ?? '');
     if (normalizedEmail.isEmpty) {
-      throw const RegistrationFailure(
-        'Firebase did not return an email for this account.',
-      );
+      throw RegistrationFailure(L10n.current.svcNoEmailForAccount);
     }
 
     try {
@@ -290,15 +279,11 @@ class InvitationRegistrationService {
           _firestore.collection('wholesalerInvites').doc(normalizedEmail);
       final inviteSnapshot = await inviteRef.get();
       if (!inviteSnapshot.exists) {
-        throw const RegistrationFailure(
-          'No WholesaleMate invitation exists for this verified email.',
-        );
+        throw RegistrationFailure(L10n.current.svcNoInvitation);
       }
       final invite = WholesalerInvite.fromDocument(inviteSnapshot);
       if (!invite.isWaiting) {
-        throw const RegistrationFailure(
-          'This invitation has already been completed or cancelled.',
-        );
+        throw RegistrationFailure(L10n.current.svcInvitationClosed);
       }
 
       final now = FieldValue.serverTimestamp();
@@ -333,10 +318,8 @@ class InvitationRegistrationService {
     } on FirebaseException catch (error) {
       throw RegistrationFailure(
         error.code == 'permission-denied'
-            ? 'This invitation cannot be completed. Ask your controller to '
-                'check that the invitation is active and uses this email.'
-            : 'Could not complete the invitation. Check your connection and '
-                'try again.',
+            ? L10n.current.svcInvitationNotAllowed
+            : L10n.current.svcInvitationFailed,
       );
     }
   }
@@ -344,18 +327,16 @@ class InvitationRegistrationService {
   Future<User> _requireVerifiedUser() async {
     final user = _auth.currentUser;
     if (user == null) {
-      throw const RegistrationFailure('Sign in again to verify your email.');
+      throw RegistrationFailure(L10n.current.svcSignInToVerify);
     }
     try {
       await user.reload();
       final refreshed = _auth.currentUser;
       if (refreshed == null) {
-        throw const RegistrationFailure('Sign in again to verify your email.');
+        throw RegistrationFailure(L10n.current.svcSignInToVerify);
       }
       if (!refreshed.emailVerified) {
-        throw const RegistrationFailure(
-          'Email is not verified yet. Open the link we sent, then try again.',
-        );
+        throw RegistrationFailure(L10n.current.svcEmailNotVerified);
       }
       // Firestore rules read `email_verified` from the ID token. Force a fresh
       // token after reload so a just-verified address is accepted immediately.
@@ -365,7 +346,7 @@ class InvitationRegistrationService {
       throw RegistrationFailure(
         authenticationErrorMessage(
           error,
-          fallback: 'Could not check email verification. Please try again.',
+          fallback: L10n.current.svcVerificationCheckFailed,
         ),
       );
     }
@@ -885,13 +866,13 @@ class SystemControllerService {
   Future<void> approveStoreRequest(StoreRequest request) async {
     final controllerUid = _auth.currentUser?.uid;
     if (controllerUid == null) {
-      throw const ControllerFailure('Controller login is required.');
+      throw ControllerFailure(L10n.current.svcControllerLoginRequired);
     }
     if (!request.isPending) {
-      throw const ControllerFailure('This request has already been reviewed.');
+      throw ControllerFailure(L10n.current.svcRequestAlreadyReviewed);
     }
     if (request.ownerId.trim().isEmpty) {
-      throw const ControllerFailure('The request has no wholesaler attached.');
+      throw ControllerFailure(L10n.current.svcRequestNoWholesaler);
     }
 
     final batch = _firestore.batch();
@@ -916,7 +897,7 @@ class SystemControllerService {
       await batch.commit();
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(error, 'Could not approve the store request.'),
+        friendlyWriteError(error, L10n.current.svcApproveRequestFailed),
       );
     }
   }
@@ -929,14 +910,14 @@ class SystemControllerService {
   }) async {
     final controllerUid = _auth.currentUser?.uid;
     if (controllerUid == null) {
-      throw const ControllerFailure('Controller login is required.');
+      throw ControllerFailure(L10n.current.svcControllerLoginRequired);
     }
     if (!request.isPending) {
-      throw const ControllerFailure('This request has already been reviewed.');
+      throw ControllerFailure(L10n.current.svcRequestAlreadyReviewed);
     }
     final trimmed = reason.trim();
     if (trimmed.length > 500) {
-      throw const ControllerFailure('The reason is too long.');
+      throw ControllerFailure(L10n.current.svcReasonTooLong);
     }
     try {
       await _firestore.collection('storeRequests').doc(request.id).update({
@@ -949,7 +930,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(error, 'Could not reject the store request.'),
+        friendlyWriteError(error, L10n.current.svcRejectRequestFailed),
       );
     }
   }
@@ -960,7 +941,7 @@ class SystemControllerService {
   /// each customer still owes it; the rules block every write.
   Future<void> setStoreStatus(String storeId, StoreStatus status) async {
     if (status == StoreStatus.pending) {
-      throw const ControllerFailure('Choose active or suspended.');
+      throw ControllerFailure(L10n.current.svcChooseActiveOrSuspended);
     }
     try {
       await _firestore.collection('stores').doc(storeId).update({
@@ -969,7 +950,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(error, 'Could not update the store status.'),
+        friendlyWriteError(error, L10n.current.svcStoreStatusFailed),
       );
     }
   }
@@ -985,29 +966,23 @@ class SystemControllerService {
     final normalizedOwner = ownerName.trim();
     final normalizedPhone = phone.trim();
     if (!normalizedEmail.contains('@') || normalizedEmail.contains('/')) {
-      throw const ControllerFailure('Enter a valid email without a slash.');
+      throw ControllerFailure(L10n.current.svcEmailWithoutSlash);
     }
     if (normalizedEmail.length > 254) {
-      throw const ControllerFailure('The email address is too long.');
+      throw ControllerFailure(L10n.current.svcEmailTooLong);
     }
     if (normalizedBusiness.isEmpty || normalizedBusiness.length > 160) {
-      throw const ControllerFailure(
-        'Business name must be between 1 and 160 characters.',
-      );
+      throw ControllerFailure(L10n.current.svcBusinessNameLength);
     }
     if (normalizedOwner.isEmpty || normalizedOwner.length > 120) {
-      throw const ControllerFailure(
-        'Owner name must be between 1 and 120 characters.',
-      );
+      throw ControllerFailure(L10n.current.svcOwnerNameLength);
     }
     if (normalizedPhone.length < 7 || normalizedPhone.length > 32) {
-      throw const ControllerFailure(
-        'Phone number must be between 7 and 32 characters.',
-      );
+      throw ControllerFailure(L10n.current.svcPhoneLength);
     }
     final controllerUid = _auth.currentUser?.uid;
     if (controllerUid == null) {
-      throw const ControllerFailure('Controller login is required.');
+      throw ControllerFailure(L10n.current.svcControllerLoginRequired);
     }
 
     try {
@@ -1016,9 +991,7 @@ class SystemControllerService {
       final existingInvite = await inviteRef.get();
       if (existingInvite.exists &&
           (existingInvite.data()?['status'] as String? ?? '') != 'cancelled') {
-        throw const ControllerFailure(
-          'An invitation already exists for this email.',
-        );
+        throw ControllerFailure(L10n.current.svcInvitationExists);
       }
 
       final existingBusiness = await _firestore
@@ -1027,9 +1000,7 @@ class SystemControllerService {
           .limit(1)
           .get();
       if (existingBusiness.docs.isNotEmpty) {
-        throw const ControllerFailure(
-          'A wholesaler account already exists for this email.',
-        );
+        throw ControllerFailure(L10n.current.svcWholesalerExists);
       }
 
       await inviteRef.set({
@@ -1046,8 +1017,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(
-            error, 'Could not create the wholesaler invitation.'),
+        friendlyWriteError(error, L10n.current.svcCreateInviteFailed),
       );
     }
   }
@@ -1064,7 +1034,7 @@ class SystemControllerService {
       });
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(error, 'Could not cancel the invitation.'),
+        friendlyWriteError(error, L10n.current.svcCancelInviteFailed),
       );
     }
   }
@@ -1079,22 +1049,16 @@ class SystemControllerService {
     final normalizedOwner = ownerName.trim();
     final normalizedPhone = phone.trim();
     if (uid.trim().isEmpty) {
-      throw const ControllerFailure('The wholesaler id is missing.');
+      throw ControllerFailure(L10n.current.svcWholesalerIdMissing);
     }
     if (normalizedBusiness.isEmpty || normalizedBusiness.length > 160) {
-      throw const ControllerFailure(
-        'Business name must be between 1 and 160 characters.',
-      );
+      throw ControllerFailure(L10n.current.svcBusinessNameLength);
     }
     if (normalizedOwner.isEmpty || normalizedOwner.length > 120) {
-      throw const ControllerFailure(
-        'Owner name must be between 1 and 120 characters.',
-      );
+      throw ControllerFailure(L10n.current.svcOwnerNameLength);
     }
     if (normalizedPhone.length < 7 || normalizedPhone.length > 32) {
-      throw const ControllerFailure(
-        'Phone number must be between 7 and 32 characters.',
-      );
+      throw ControllerFailure(L10n.current.svcPhoneLength);
     }
 
     final batch = _firestore.batch();
@@ -1112,7 +1076,7 @@ class SystemControllerService {
       await batch.commit();
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-          friendlyWriteError(error, 'Could not update wholesaler.'));
+          friendlyWriteError(error, L10n.current.svcUpdateWholesalerFailed));
     }
   }
 
@@ -1121,7 +1085,7 @@ class SystemControllerService {
     BusinessStatus status,
   ) async {
     if (status == BusinessStatus.pending) {
-      throw const ControllerFailure('Choose active or suspended.');
+      throw ControllerFailure(L10n.current.svcChooseActiveOrSuspended);
     }
     final active = status == BusinessStatus.active;
     final batch = _firestore.batch();
@@ -1138,7 +1102,7 @@ class SystemControllerService {
       await batch.commit();
     } on FirebaseException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(error, 'Could not update account status.'),
+        friendlyWriteError(error, L10n.current.svcAccountStatusFailed),
       );
     }
   }
@@ -1148,7 +1112,7 @@ class SystemControllerService {
       await _auth.sendPasswordResetEmail(email: _normalizeEmail(email));
     } on FirebaseAuthException catch (error) {
       throw ControllerFailure(
-        friendlyWriteError(error, 'Could not send the password reset email.'),
+        friendlyWriteError(error, L10n.current.svcPasswordResetFailed),
       );
     }
   }

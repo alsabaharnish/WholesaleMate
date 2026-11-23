@@ -1,4 +1,5 @@
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'models.dart';
 import 'reports.dart';
 
@@ -101,57 +102,65 @@ class CustomerStatement {
   double get closing =>
       _taka(_poisha(broughtForward) + _poisha(sales) - _poisha(payments));
 
-  /// Human description of the period, e.g. `1 Nov 2026 – 23 Nov 2026`.
+  /// Human description of the period, e.g. `1 Nov 2026 – 23 Nov 2026`, in
+  /// the app language.
   String get periodLabel {
     final range = this.range;
-    if (range == null) return 'All entries to ${formatDate(generatedAt)}';
-    return range.start == range.end
-        ? formatDate(range.start)
-        : '${formatDate(range.start)} – ${formatDate(range.end)}';
+    if (range == null) {
+      return L10n.current.statementAllEntriesTo(formatDate(generatedAt));
+    }
+    return formatDateRange(range.start, range.end);
   }
 
-  /// `৳500 due`, `৳200 advance` or `Settled`.
+  /// `৳500 due`, `৳200 advance` or `Settled`, in the app language.
   static String describeBalance(double balance) {
-    if (balance > 0) return '${formatMoney(balance)} due';
-    if (balance < 0) return '${formatMoney(-balance)} advance';
-    return 'Settled';
+    final l10n = L10n.current;
+    if (balance > 0) return l10n.statementAmountDue(formatMoney(balance));
+    if (balance < 0) return l10n.statementAmountAdvance(formatMoney(-balance));
+    return l10n.commonSettled;
   }
 
-  /// A short statement for WhatsApp or SMS. Long histories list only the
-  /// latest [maxEntries] entries; the totals always cover the full period.
+  /// A short statement for WhatsApp or SMS, in the app language. Long
+  /// histories list only the latest [maxEntries] entries; the totals always
+  /// cover the full period.
   String toText({int maxEntries = 20}) {
+    final l10n = L10n.current;
     final from = businessName.trim().isEmpty
         ? store.storeName
         : '${businessName.trim()} · ${store.storeName}';
     final buffer = StringBuffer()
-      ..writeln('*Account statement — ${customer.shopName}*')
+      ..writeln('*${l10n.statementTitleFor(customer.shopName)}*')
       ..writeln(from)
       ..writeln(periodLabel)
       ..writeln()
-      ..writeln('Brought forward: ${describeBalance(broughtForward)}')
-      ..writeln('Sales: ${formatMoney(sales)}')
-      ..writeln('Payments: ${formatMoney(payments)}')
-      ..writeln('*Balance: ${describeBalance(closing)}*');
+      ..writeln(
+          l10n.statementTextBroughtForward(describeBalance(broughtForward)))
+      ..writeln(l10n.statementTextSales(formatMoney(sales)))
+      ..writeln(l10n.statementTextPayments(formatMoney(payments)))
+      ..writeln('*${l10n.statementTextBalance(describeBalance(closing))}*');
     if (lines.isNotEmpty) {
       buffer.writeln();
       final shown = lines.length > maxEntries
           ? lines.sublist(lines.length - maxEntries)
           : lines;
       if (shown.length < lines.length) {
-        buffer.writeln('Latest ${shown.length} of ${lines.length} entries:');
+        buffer.writeln(l10n.statementTextLatest(
+          formatCount(shown.length),
+          formatCount(lines.length),
+        ));
       }
       for (final line in shown) {
         final entry = line.entry;
         buffer.writeln(
           '${formatDate(entry.date)} · '
-          '${entry.isSell ? 'Sale' : 'Payment'} '
+          '${entry.isSell ? l10n.commonSale : l10n.commonPayment} '
           '${formatMoney(entry.amount)} → ${describeBalance(line.balance)}',
         );
       }
     }
     buffer
       ..writeln()
-      ..write('Generated ${formatDate(generatedAt)} with WholesaleMate');
+      ..write(l10n.statementTextGenerated(formatDate(generatedAt)));
     return buffer.toString();
   }
 }
