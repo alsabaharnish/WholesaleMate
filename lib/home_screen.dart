@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'accounting_calculator.dart';
+import 'app_lock.dart';
 import 'dialogs.dart';
 import 'formatting.dart';
 import 'models.dart';
@@ -1908,6 +1909,7 @@ class _MobileProfileMenu extends StatelessWidget {
     final palette = context.palette;
     final name =
         businessName.trim().isEmpty ? 'Wholesaler' : businessName.trim();
+    final appLock = AppLockScope.maybeOf(context);
     return PopupMenuButton<String>(
       tooltip: 'Account menu',
       position: PopupMenuPosition.under,
@@ -1921,6 +1923,8 @@ class _MobileProfileMenu extends StatelessWidget {
             Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => AccountDeletionScreen(accountEmail: email),
             ));
+          case 'lock':
+            showAppLockSettings(context);
           case 'signout':
             onSignOut();
         }
@@ -1970,6 +1974,21 @@ class _MobileProfileMenu extends StatelessWidget {
           ),
         ),
         const PopupMenuDivider(),
+        if (appLock?.available ?? false)
+          PopupMenuItem(
+            value: 'lock',
+            child: Row(
+              children: [
+                const Icon(Icons.lock_outline, size: 19),
+                const SizedBox(width: 12),
+                const Expanded(child: Text('App lock')),
+                Text(
+                  appLock!.enabled ? 'On' : 'Off',
+                  style: TextStyle(color: palette.subtle),
+                ),
+              ],
+            ),
+          ),
         const PopupMenuItem(
           value: 'privacy',
           child: Row(
@@ -2205,6 +2224,16 @@ class _NavigationColumn extends StatelessWidget {
                       accountEmail: email,
                       iconColor: palette.navMutedText,
                     ),
+                    if (AppLockScope.maybeOf(context)?.available ?? false)
+                      IconButton(
+                        onPressed: () => showAppLockSettings(context),
+                        tooltip: 'App lock',
+                        icon: Icon(
+                          Icons.lock_outline,
+                          size: 18,
+                          color: palette.navMutedText,
+                        ),
+                      ),
                     IconButton(
                       onPressed: onSignOut,
                       tooltip: 'Sign out',
@@ -2236,6 +2265,16 @@ class _NavigationColumn extends StatelessWidget {
                       accountEmail: email,
                       iconColor: palette.navMutedText,
                     ),
+                    if (AppLockScope.maybeOf(context)?.available ?? false)
+                      IconButton(
+                        onPressed: () => showAppLockSettings(context),
+                        tooltip: 'App lock',
+                        icon: Icon(
+                          Icons.lock_outline,
+                          size: 18,
+                          color: palette.navMutedText,
+                        ),
+                      ),
                     IconButton(
                       onPressed: onSignOut,
                       tooltip: 'Sign out',

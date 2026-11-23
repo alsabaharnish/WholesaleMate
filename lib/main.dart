@@ -3,11 +3,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'app_lock.dart';
 import 'controller_dashboard.dart';
 import 'crash_reporting.dart';
 import 'firebase_options.dart';
 import 'home_screen.dart';
+import 'l10n/l10n.dart';
 import 'login_screen.dart';
 import 'models.dart';
 import 'privacy_screen.dart';
@@ -21,27 +24,76 @@ Future<void> main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     await CrashReporting.start();
-    runApp(const WholesaleMateApp());
+    // Read the lock setting before the first frame so a reopened session
+    // can never show ledger data ahead of the lock screen.
+    final appLock = AppLockController();
+    final language = LocaleController();
+    await Future.wait([appLock.load(), language.load()]);
+    runApp(WholesaleMateApp(appLock: appLock, language: language));
   } catch (error) {
     runApp(ConfigurationErrorApp(message: error.toString()));
   }
 }
 
-class WholesaleMateApp extends StatelessWidget {
-  const WholesaleMateApp({super.key});
+/// Localization delegates shared by every MaterialApp in the app.
+const appLocalizationsDelegates = <LocalizationsDelegate<Object>>[
+  AppLocalizations.delegate,
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
+
+class WholesaleMateApp extends StatefulWidget {
+  const WholesaleMateApp({this.appLock, this.language, super.key});
+
+  /// Optional device lock over the signed-in workspace.
+  final AppLockController? appLock;
+
+  /// The language chosen on this phone; follows the phone when absent.
+  final LocaleController? language;
+
+  @override
+  State<WholesaleMateApp> createState() => _WholesaleMateAppState();
+}
+
+class _WholesaleMateAppState extends State<WholesaleMateApp> {
+  late final AuthService _authService = AuthService();
+  late final LocaleController _language = widget.language ?? LocaleController();
+  late final Widget _home = AuthGate(
+    authService: _authService,
+    profileService: ProfileService(),
+    registrationService: InvitationRegistrationService(),
+  );
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'WholesaleMate',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
-      home: AuthGate(
-        authService: AuthService(),
-        profileService: ProfileService(),
-        registrationService: InvitationRegistrationService(),
+    final appLock = widget.appLock;
+    return ListenableBuilder(
+      listenable: _language,
+      builder: (context, _) => MaterialApp(
+        onGenerateTitle: (context) => context.l10n.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: ThemeMode.system,
+        locale: _language.locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: appLocalizationsDelegates,
+        builder: (context, child) {
+          // Services and formatting have no BuildContext; keep their
+          // language in step with the one on screen.
+          L10n.use(Localizations.localeOf(context));
+          Widget content = child!;
+          if (appLock != null) {
+            content = AppLockOverlay(
+              controller: appLock,
+              onSignOut: _authService.signOut,
+              child: content,
+            );
+          }
+          return LocaleScope(controller: _language, child: content);
+        },
+        home: _home,
       ),
     );
   }
@@ -124,6 +176,23 @@ class _RoleGateState extends State<_RoleGate> {
   late final SystemControllerService _controllerService =
       SystemControllerService();
   FirestoreService? _firestoreService;
+  AppLockController? _appLock;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final appLock = AppLockScope.read(context);
+    if (appLock == null || identical(appLock, _appLock)) return;
+    _appLock = appLock;
+    // A password typed moments ago is proof enough; a restored session is
+    // not, so it stays behind the lock.
+    final signedInAt = widget.user.metadata.lastSignInTime;
+    appLock.startSession(
+      fresh: signedInAt != null &&
+          DateTime.now().difference(signedInAt).abs() <
+              const Duration(minutes: 2),
+    );
+  }
 
   FirestoreService _firestoreFor(String businessId) {
     final existing = _firestoreService;
@@ -134,6 +203,7 @@ class _RoleGateState extends State<_RoleGate> {
 
   @override
   void dispose() {
+    _appLock?.endSession();
     _firestoreService?.dispose();
     super.dispose();
   }

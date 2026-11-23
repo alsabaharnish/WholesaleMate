@@ -48,6 +48,13 @@ abstract final class PrivacyInfo {
           'for 90 days.'
     ),
     (
+      'App lock',
+      'If you turn on app lock, Android checks your fingerprint, face or '
+          'screen lock before WholesaleMate opens. WholesaleMate only learns '
+          'whether unlocking succeeded and never receives biometric data. The '
+          'setting is stored on your device.'
+    ),
+    (
       'Messages you choose to share',
       'If you open a WhatsApp reminder, the selected customer’s phone number '
           'and prepared reminder are passed to WhatsApp. You decide whether '

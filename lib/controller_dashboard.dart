@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'app_lock.dart';
 import 'formatting.dart';
 import 'models.dart';
 import 'privacy_screen.dart';
@@ -426,6 +427,12 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                               ),
                             ),
                           PrivacyMenuButton(accountEmail: widget.profile.email),
+                          if (AppLockScope.maybeOf(context)?.available ?? false)
+                            IconButton(
+                              onPressed: () => showAppLockSettings(context),
+                              tooltip: 'App lock',
+                              icon: const Icon(Icons.lock_outline),
+                            ),
                           IconButton(
                             onPressed: _signOut,
                             tooltip: 'Sign out',

@@ -1,0 +1,31 @@
+{
+  "@@locale": "en",
+  "appName": "WholesaleMate",
+  "@appName": {
+    "description": "Brand name. Never translate."
+  },
+  "commonAdvance": "Advance",
+  "commonCancel": "Cancel",
+  "commonClose": "Close",
+  "commonCollected": "Collected",
+  "commonDone": "Done",
+  "commonDue": "Due",
+  "commonEdit": "Edit",
+  "commonOff": "Off",
+  "commonOn": "On",
+  "commonPayment": "Payment",
+  "commonPayments": "Payments",
+  "commonSale": "Sale",
+  "commonSales": "Sales",
+  "commonSave": "Save",
+  "commonSettled": "Settled",
+  "commonSignOut": "Sign out",
+  "commonToday": "Today",
+  "commonTryAgain": "Try again",
+  "commonYesterday": "Yesterday",
+  "languageBangla": "বাংলা",
+  "languageEnglish": "English",
+  "languageHint": "Changes the language on this phone only. Amounts, names and records are not changed.",
+  "languageSystem": "Phone's language",
+  "languageTitle": "Language"
+}

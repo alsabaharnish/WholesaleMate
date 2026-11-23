@@ -88,3 +88,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // App lock: the biometric prompt needs AppCompat themes on Android 8 and
+    // older, so the launch and normal themes extend Theme.AppCompat.
+    implementation("androidx.appcompat:appcompat:1.7.1")
+}
