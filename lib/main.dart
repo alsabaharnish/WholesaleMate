@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_lock.dart';
+import 'appearance.dart';
 import 'controller_dashboard.dart';
 import 'crash_reporting.dart';
 import 'firebase_options.dart';
@@ -30,8 +31,13 @@ Future<void> main() async {
     // can never show ledger data ahead of the lock screen.
     final appLock = AppLockController();
     final language = LocaleController();
-    await Future.wait([appLock.load(), language.load()]);
-    runApp(WholesaleMateApp(appLock: appLock, language: language));
+    final appearance = AppearanceController();
+    await Future.wait([appLock.load(), language.load(), appearance.load()]);
+    runApp(WholesaleMateApp(
+      appLock: appLock,
+      language: language,
+      appearance: appearance,
+    ));
   } catch (error) {
     runApp(ConfigurationErrorApp(message: error.toString()));
   }
@@ -46,13 +52,21 @@ const appLocalizationsDelegates = <LocalizationsDelegate<Object>>[
 ];
 
 class WholesaleMateApp extends StatefulWidget {
-  const WholesaleMateApp({this.appLock, this.language, super.key});
+  const WholesaleMateApp({
+    this.appLock,
+    this.language,
+    this.appearance,
+    super.key,
+  });
 
   /// Optional device lock over the signed-in workspace.
   final AppLockController? appLock;
 
   /// The language chosen on this phone; follows the phone when absent.
   final LocaleController? language;
+
+  /// Light or dark, as chosen on this phone; follows the phone when absent.
+  final AppearanceController? appearance;
 
   @override
   State<WholesaleMateApp> createState() => _WholesaleMateAppState();
@@ -61,6 +75,8 @@ class WholesaleMateApp extends StatefulWidget {
 class _WholesaleMateAppState extends State<WholesaleMateApp> {
   late final AuthService _authService = AuthService();
   late final LocaleController _language = widget.language ?? LocaleController();
+  late final AppearanceController _appearance =
+      widget.appearance ?? AppearanceController();
   final WorkspaceRoutes _workspaceRoutes = WorkspaceRoutes();
   late final List<NavigatorObserver> _navigatorObservers = [_workspaceRoutes];
   late final Widget _home = AuthGate(
@@ -74,13 +90,13 @@ class _WholesaleMateAppState extends State<WholesaleMateApp> {
   Widget build(BuildContext context) {
     final appLock = widget.appLock;
     return ListenableBuilder(
-      listenable: _language,
+      listenable: Listenable.merge([_language, _appearance]),
       builder: (context, _) => MaterialApp(
         onGenerateTitle: (context) => context.l10n.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode: ThemeMode.system,
+        themeMode: _appearance.mode,
         locale: _language.locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: appLocalizationsDelegates,
@@ -97,7 +113,10 @@ class _WholesaleMateAppState extends State<WholesaleMateApp> {
               child: content,
             );
           }
-          return LocaleScope(controller: _language, child: content);
+          return AppearanceScope(
+            controller: _appearance,
+            child: LocaleScope(controller: _language, child: content),
+          );
         },
         home: _home,
       ),

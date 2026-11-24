@@ -172,6 +172,45 @@ String composeDueReminder({
   return l10n.fmtDueReminder(ownerName.trim(), formatMoney(due), closing);
 }
 
+/// Confirmation sent to a customer after a sale or payment is recorded, so
+/// both sides agree on the entry and on what is still owed.
+///
+/// [balance] is the customer's signed balance at that store *now*: positive is
+/// a due, negative an advance. Written in the app language like the reminder.
+String composeEntryReceipt({
+  required String ownerName,
+  required bool isSell,
+  required double amount,
+  required DateTime date,
+  required double balance,
+  required String businessName,
+  String paymentMethod = '',
+}) {
+  final l10n = L10n.current;
+  final signature = businessName.trim();
+  final closing = signature.isEmpty
+      ? l10n.fmtReminderThanks
+      : l10n.fmtReminderThanksSigned(signature);
+  final day = formatDate(date);
+  final money = formatMoney(amount);
+  final method = paymentMethod.trim();
+  final body = isSell
+      ? l10n.fmtReceiptSale(day, money)
+      : method.isEmpty
+          ? l10n.fmtReceiptPayment(day, money)
+          : l10n.fmtReceiptPaymentBy(
+              day,
+              money,
+              paymentMethodLabel(l10n, method),
+            );
+  final standing = balance > 0
+      ? l10n.fmtReceiptBalanceDue(formatMoney(balance))
+      : balance < 0
+          ? l10n.fmtReceiptBalanceAdvance(formatMoney(-balance))
+          : l10n.fmtReceiptBalanceSettled;
+  return l10n.fmtReceipt(ownerName.trim(), body, standing, closing);
+}
+
 /// How a stored payment method is shown. The stored value (for example
 /// 'Cash') never changes; only its label is translated. Brand names and
 /// methods saved by older versions are shown as they were saved.

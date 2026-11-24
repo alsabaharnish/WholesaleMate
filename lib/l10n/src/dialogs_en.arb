@@ -243,7 +243,6 @@
   "dialogCustomerActions": "Customer actions",
   "dialogShareStatement": "Share statement",
   "dialogCallCustomer": "Call customer",
-  "dialogWhatsappReminder": "WhatsApp reminder",
   "dialogCall": "Call",
   "dialogOutstandingDue": "Outstanding due",
   "dialogAdvancePaid": "Advance paid",
@@ -278,5 +277,10 @@
   "widgetLoading": "Loading",
   "@widgetLoading": {
     "description": "Screen reader label for the loading skeleton."
-  }
+  },
+
+  "dialogSaleDefaultDescription": "Goods sold",
+  "@dialogSaleDefaultDescription": {"description": "Saved as a sale's description when the field is left blank."},
+  "dialogEntryActions": "Entry actions",
+  "dialogSendReminder": "Send reminder"
 }

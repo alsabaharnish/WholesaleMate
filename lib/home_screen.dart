@@ -5,6 +5,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'accounting_calculator.dart';
 import 'app_lock.dart';
+import 'appearance.dart';
+import 'customer_message.dart';
 import 'dialogs.dart';
 import 'formatting.dart';
 import 'l10n/l10n.dart';
@@ -501,6 +503,8 @@ class _HomeScreenState extends State<HomeScreen> {
     String synced,
     String pending, {
     Duration? syncedDuration,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) {
     final isSynced = outcome == WriteOutcome.synced;
     showAppMessage(
@@ -508,6 +512,8 @@ class _HomeScreenState extends State<HomeScreen> {
       isSynced ? synced : pending,
       tone: isSynced ? MessageTone.success : MessageTone.pending,
       duration: isSynced ? syncedDuration : null,
+      actionLabel: actionLabel,
+      onAction: onAction,
     );
   }
 
@@ -1014,6 +1020,23 @@ class _HomeScreenState extends State<HomeScreen> {
           : await widget.firestoreService.updateTransaction(result);
       if (!mounted) return;
       final l10n = context.l10n;
+      // A new entry can be confirmed to the customer straight from the
+      // toast. The balance is the one this form opened with plus the entry,
+      // because the stream has not delivered the new total yet.
+      Customer? recipient;
+      if (existing == null) {
+        for (final item in activeCustomers) {
+          if (item.id == result.customerId) {
+            recipient = item;
+            break;
+          }
+        }
+      }
+      final target = recipient;
+      final balanceAfter = sumMoneyAmounts([
+        balances.balanceOfAccount(store.id, result.customerId),
+        result.signedAmount,
+      ]);
       _reportWrite(
         outcome,
         existing != null
@@ -1024,6 +1047,13 @@ class _HomeScreenState extends State<HomeScreen> {
         existing != null
             ? l10n.homeEntryUpdatedOffline
             : l10n.homeEntrySavedOffline,
+        syncedDuration: target == null ? null : const Duration(seconds: 6),
+        actionLabel: target == null ? null : l10n.homeSendReceipt,
+        onAction: target == null
+            ? null
+            : () {
+                if (mounted) _sendReceipt(target, result, balanceAfter);
+              },
       );
     } catch (error) {
       if (!mounted) return;
@@ -1106,6 +1136,7 @@ class _HomeScreenState extends State<HomeScreen> {
           customer,
           balances.dueOfAccount(store.id, customer.id),
         ),
+        onShareEntry: (entry) => _sendReceipt(customer, entry, balance),
         onStatement: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => StatementScreen(
@@ -1162,40 +1193,69 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _sendReminder(Customer customer, double due) async {
-    final number = customer.whatsappNumber.trim().isEmpty
-        ? customer.phone
-        : customer.whatsappNumber;
-    final phone = normalizeBangladeshPhone(number);
-    if (phone.isEmpty) {
+  /// Offers the due reminder over WhatsApp, SMS or any other app.
+  Future<void> _sendReminder(Customer customer, double due) =>
+      sendCustomerMessage(
+        context,
+        title: context.l10n.msgReminderTitle,
+        customer: customer,
+        message: composeDueReminder(
+          ownerName: customer.ownerName,
+          due: due,
+          businessName: _businessName,
+        ),
+      );
+
+  /// Offers a confirmation of [entry] to the customer it was recorded for.
+  /// [balance] is their signed balance at that store with the entry applied.
+  Future<void> _sendReceipt(
+    Customer customer,
+    LedgerTransaction entry,
+    double balance,
+  ) =>
+      sendCustomerMessage(
+        context,
+        title: context.l10n.msgReceiptTitle,
+        customer: customer,
+        message: composeEntryReceipt(
+          ownerName: customer.ownerName,
+          isSell: entry.isSell,
+          amount: entry.amount,
+          date: entry.date,
+          paymentMethod: entry.paymentMethod,
+          balance: balance,
+          businessName: _businessName,
+        ),
+      );
+
+  /// Emails the signed-in wholesaler a link to choose a new password, so a
+  /// password can be changed without signing out first.
+  Future<void> _changePassword() async {
+    final email = widget.profile.email.trim();
+    if (email.isEmpty) return;
+    final confirmed = await confirmAction(
+      context,
+      title: context.l10n.homeChangePassword,
+      message: context.l10n.homeChangePasswordMessage(email),
+      confirmLabel: context.l10n.homeSendLink,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await widget.authService.sendPasswordReset(email);
+      if (!mounted) return;
       showAppMessage(
         context,
-        context.l10n.homeNoWhatsAppNumber,
-        tone: MessageTone.danger,
-        actionLabel: context.l10n.commonEdit,
-        onAction: () {
-          if (mounted) _saveCustomer(customer);
-        },
+        context.l10n.homePasswordLinkSent(email),
+        tone: MessageTone.success,
+        duration: const Duration(seconds: 6),
       );
-      return;
-    }
-    final text = Uri.encodeComponent(
-      composeDueReminder(
-        ownerName: customer.ownerName,
-        due: due,
-        businessName: _businessName,
-      ),
-    );
-    final uri = Uri.parse('https://wa.me/$phone?text=$text');
-    var launched = false;
-    try {
-      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      launched = false;
-    }
-    if (!launched && mounted) {
-      showAppMessage(context, context.l10n.homeCouldNotOpenWhatsApp,
-          tone: MessageTone.danger);
+    } catch (error) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        error is AuthFailure ? error.message : context.l10n.authResetFailed,
+        tone: MessageTone.danger,
+      );
     }
   }
 
@@ -1342,6 +1402,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               email: widget.profile.email,
                               section: _section,
                               onSignOut: _signOut,
+                              onChangePassword: _changePassword,
                             ),
                             const SizedBox(width: 4),
                           ],
@@ -1357,6 +1418,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           email: widget.profile.email,
                           onChanged: _goTo,
                           onSignOut: _signOut,
+                          onChangePassword: _changePassword,
                           stores: storeList,
                           activeStoreId: _scopeStoreId,
                           onStoreChanged: _selectStore,
@@ -1659,6 +1721,12 @@ class _HomeScreenState extends State<HomeScreen> {
           balances: balances,
           scopeId: scopeId,
           storeNamesByCustomer: owedStoreNamesByCustomer,
+          ages: dueAges(
+            transactions: view.transactions,
+            customers: view.customers,
+            balances: balances,
+            now: DateTime.now(),
+          ),
           readOnlyReason: readOnlyReason,
           onOpenLedger: openLedger,
           onReminder: _sendReminder,
@@ -1989,12 +2057,14 @@ class _MobileProfileMenu extends StatelessWidget {
     required this.email,
     required this.section,
     required this.onSignOut,
+    required this.onChangePassword,
   });
 
   final String businessName;
   final String email;
   final AppSection section;
   final Future<void> Function() onSignOut;
+  final Future<void> Function() onChangePassword;
 
   @override
   Widget build(BuildContext context) {
@@ -2004,6 +2074,7 @@ class _MobileProfileMenu extends StatelessWidget {
         businessName.trim().isEmpty ? l10n.homeWholesaler : businessName.trim();
     final appLock = AppLockScope.maybeOf(context);
     final canChangeLanguage = LocaleScope.maybeOf(context) != null;
+    final canChangeAppearance = AppearanceScope.maybeOf(context) != null;
     return PopupMenuButton<String>(
       tooltip: l10n.homeAccountMenu,
       position: PopupMenuPosition.under,
@@ -2021,6 +2092,10 @@ class _MobileProfileMenu extends StatelessWidget {
             showAppLockSettings(context);
           case 'language':
             showLanguageSettings(context);
+          case 'appearance':
+            showAppearanceSettings(context);
+          case 'password':
+            onChangePassword();
           case 'signout':
             onSignOut();
         }
@@ -2096,6 +2171,27 @@ class _MobileProfileMenu extends StatelessWidget {
               ],
             ),
           ),
+        if (canChangeAppearance)
+          PopupMenuItem(
+            value: 'appearance',
+            child: Row(
+              children: [
+                const Icon(Icons.brightness_6_outlined, size: 19),
+                const SizedBox(width: 12),
+                Text(l10n.appearanceTitle),
+              ],
+            ),
+          ),
+        PopupMenuItem(
+          value: 'password',
+          child: Row(
+            children: [
+              const Icon(Icons.key_outlined, size: 19),
+              const SizedBox(width: 12),
+              Text(l10n.homeChangePassword),
+            ],
+          ),
+        ),
         PopupMenuItem(
           value: 'privacy',
           child: Row(
@@ -2153,6 +2249,7 @@ class _NavigationColumn extends StatelessWidget {
     required this.email,
     required this.onChanged,
     required this.onSignOut,
+    required this.onChangePassword,
     required this.stores,
     required this.activeStoreId,
     required this.onStoreChanged,
@@ -2166,6 +2263,7 @@ class _NavigationColumn extends StatelessWidget {
   final String email;
   final ValueChanged<AppSection> onChanged;
   final Future<void> Function() onSignOut;
+  final Future<void> Function() onChangePassword;
   final List<Store> stores;
   final String? activeStoreId;
   final ValueChanged<String?> onStoreChanged;
@@ -2202,6 +2300,41 @@ class _NavigationColumn extends StatelessWidget {
         size: 18,
         color: palette.navMutedText,
       ),
+    );
+    // Appearance and password share one button: a fifth and sixth icon would
+    // not fit beside the others in the column's width.
+    final canChangeAppearance = AppearanceScope.maybeOf(context) != null;
+    final settingsButton = PopupMenuButton<VoidCallback>(
+      tooltip: l10n.homeSettings,
+      icon: Icon(
+        Icons.settings_outlined,
+        size: 18,
+        color: palette.navMutedText,
+      ),
+      onSelected: (action) => action(),
+      itemBuilder: (menuContext) => [
+        if (canChangeAppearance)
+          PopupMenuItem<VoidCallback>(
+            value: () => showAppearanceSettings(context),
+            child: Row(
+              children: [
+                const Icon(Icons.brightness_6_outlined, size: 19),
+                const SizedBox(width: 12),
+                Text(l10n.appearanceTitle),
+              ],
+            ),
+          ),
+        PopupMenuItem<VoidCallback>(
+          value: onChangePassword,
+          child: Row(
+            children: [
+              const Icon(Icons.key_outlined, size: 19),
+              const SizedBox(width: 12),
+              Text(l10n.homeChangePassword),
+            ],
+          ),
+        ),
+      ],
     );
     final signOutButton = IconButton(
       onPressed: onSignOut,
@@ -2373,10 +2506,24 @@ class _NavigationColumn extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        privacyButton,
-                        if (canLock) lockButton,
-                        if (canChangeLanguage) languageButton,
-                        const Spacer(),
+                        // Scales down, rather than overflowing, when every
+                        // optional button shows; sign out stays at the edge.
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                privacyButton,
+                                if (canLock) lockButton,
+                                if (canChangeLanguage) languageButton,
+                                settingsButton,
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
                         signOutButton,
                       ],
                     ),
@@ -2401,6 +2548,7 @@ class _NavigationColumn extends StatelessWidget {
                     privacyButton,
                     if (canLock) lockButton,
                     if (canChangeLanguage) languageButton,
+                    settingsButton,
                     signOutButton,
                   ],
                 ),
@@ -4898,11 +5046,13 @@ class _GroupedTransactionList extends StatelessWidget {
 
 enum DueSort {
   highest,
+  oldest,
   name,
   recent;
 
   String localizedLabel(AppLocalizations l10n) => switch (this) {
         DueSort.highest => l10n.homeSortHighestDue,
+        DueSort.oldest => l10n.homeSortLongestUnpaid,
         DueSort.name => l10n.homeSortShopName,
         DueSort.recent => l10n.homeSortRecent,
       };
@@ -4918,12 +5068,17 @@ class DuesPage extends StatefulWidget {
     required this.onCollect,
     this.scopeId,
     this.storeNamesByCustomer = const {},
+    this.ages = const {},
     this.readOnlyReason,
     super.key,
   });
 
   /// Store names each customer owes money to, when the view spans stores.
   final Map<String, List<String>> storeNamesByCustomer;
+
+  /// How long each customer's debt has waited for a payment, by customer id.
+  /// The amount says how much is at stake; this says who to call first.
+  final Map<String, DueAge> ages;
   final String? readOnlyReason;
 
   /// The store in view, or null for the combined view. A search typed for
@@ -4988,6 +5143,12 @@ class _DuesPageState extends State<DuesPage> {
     switch (_sort) {
       case DueSort.highest:
         items.sort(balances.compareByDueDescending);
+      case DueSort.oldest:
+        items.sort((a, b) {
+          final byAge = (widget.ages[b.id]?.sortDays ?? -1)
+              .compareTo(widget.ages[a.id]?.sortDays ?? -1);
+          return byAge != 0 ? byAge : balances.compareByDueDescending(a, b);
+        });
       case DueSort.name:
         items.sort(
           (a, b) =>
@@ -5098,6 +5259,7 @@ class _DuesPageState extends State<DuesPage> {
                             due: due,
                             share: totalDue == 0 ? 0 : due / totalDue,
                             accent: palette.sell,
+                            age: widget.ages[customer.id],
                             storeNames:
                                 widget.storeNamesByCustomer[customer.id] ??
                                     const <String>[],
@@ -5210,10 +5372,33 @@ class _DueCard extends StatelessWidget {
     required this.onCollect,
     this.storeNames = const [],
     this.canCollect = true,
+    this.age,
   });
 
   /// Stores this customer owes money to, shown only in a multi-store view.
   final List<String> storeNames;
+
+  /// How long this debt has waited for a payment, when that is known.
+  final DueAge? age;
+
+  /// "Last paid 12 Oct · 44 days ago", or how long a never-paid debt has
+  /// stood. Null when there is no history to describe.
+  String? _ageLabel(AppLocalizations l10n) {
+    final age = this.age;
+    if (age == null) return null;
+    final days = age.days;
+    final paid = age.lastPayment;
+    if (paid == null) {
+      return days == null || days < 1
+          ? l10n.reportNoPaymentRecorded
+          : l10n.homeNeverPaidWithAge(formatCount(days));
+    }
+    final date = formatDayLabel(paid, now: age.asOf);
+    // "Today" and "Yesterday" already say how long ago it was.
+    return days == null || days < 2
+        ? l10n.homeLastPaid(date)
+        : l10n.homeLastPaidWithAge(date, formatCount(days));
+  }
 
   /// False while the selected store is suspended, which blocks collection.
   final bool canCollect;
@@ -5231,6 +5416,8 @@ class _DueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
+    final ageLabel = _ageLabel(l10n);
+    final stale = age?.needsFollowUp ?? false;
     return Card(
       child: InkWell(
         onTap: onOpen,
@@ -5263,6 +5450,37 @@ class _DueCard extends StatelessWidget {
                           style: context.texts.bodySmall
                               ?.copyWith(color: palette.subtle),
                         ),
+                        if (ageLabel != null) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                stale
+                                    ? Icons.warning_amber_rounded
+                                    : Icons.schedule,
+                                size: 14,
+                                color: stale ? palette.warning : palette.subtle,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  ageLabel,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.texts.bodySmall?.copyWith(
+                                    color: stale
+                                        ? palette.warning
+                                        : palette.subtle,
+                                    fontWeight: stale
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (storeNames.isNotEmpty) ...[
                           const SizedBox(height: 5),
                           Wrap(
@@ -5353,7 +5571,7 @@ class _DueCard extends StatelessWidget {
                       ),
                       IconButton(
                         onPressed: onReminder,
-                        tooltip: l10n.homeSendWhatsAppReminder,
+                        tooltip: l10n.homeSendReminder,
                         icon: Icon(
                           Icons.chat_outlined,
                           size: 19,

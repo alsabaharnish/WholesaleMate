@@ -163,6 +163,96 @@ class FollowUpRow {
   final int daysSincePayment;
 }
 
+/// How long a customer's debt has waited for a payment, at whichever of
+/// their stores has waited longest.
+class DueAge {
+  const DueAge({
+    required this.lastPayment,
+    required this.days,
+    required this.asOf,
+  });
+
+  /// The most recent payment at that store, or null if they never paid there.
+  final DateTime? lastPayment;
+
+  /// Days since [lastPayment], or since that store's first entry when the
+  /// customer never paid. Null when the debt is an opening balance with no
+  /// entries at all, which gives nothing to count from.
+  final int? days;
+
+  /// The day [days] was counted to, so a label such as "Yesterday" is worded
+  /// against the same clock as the count beside it.
+  final DateTime asOf;
+
+  /// Whether the debt has gone long enough without a payment to chase.
+  bool get needsFollowUp =>
+      (days ?? LedgerReport.followUpAfterDays) >=
+      LedgerReport.followUpAfterDays;
+
+  /// Sort key that puts the longest-waiting debt first; a debt with no
+  /// history has never been followed up, so it leads.
+  int get sortDays => days ?? 1 << 30;
+}
+
+/// When each store account was last paid and first used, in one pass.
+///
+/// Keyed by store account: each store keeps its own books, so a recent
+/// payment at one store says nothing about a debt gone stale at another.
+({Map<String, DateTime> lastPayment, Map<String, DateTime> firstEntry})
+    _paymentHistory(Iterable<LedgerTransaction> all) {
+  final lastPayment = <String, DateTime>{};
+  final firstEntry = <String, DateTime>{};
+  for (final item in all) {
+    final account = StoreCustomer.idFor(item.storeId, item.customerId);
+    final first = firstEntry[account];
+    if (first == null || item.date.isBefore(first)) {
+      firstEntry[account] = item.date;
+    }
+    if (item.isSell) continue;
+    final last = lastPayment[account];
+    if (last == null || item.date.isAfter(last)) {
+      lastPayment[account] = item.date;
+    }
+  }
+  return (lastPayment: lastPayment, firstEntry: firstEntry);
+}
+
+/// Whole days from [since] to [today]; never negative for a future date.
+int _daysSince(DateTime since, DateTime today) =>
+    DayRange(since, today.isBefore(since) ? since : today).dayCount - 1;
+
+/// The age of every outstanding debt in [balances], by customer id.
+///
+/// A customer owing several stores is represented by the store that has
+/// waited longest, because that is the debt most at risk.
+Map<String, DueAge> dueAges({
+  required Iterable<LedgerTransaction> transactions,
+  required Iterable<Customer> customers,
+  required LedgerBalances balances,
+  required DateTime now,
+}) {
+  final today = DateTime(now.year, now.month, now.day);
+  final history = _paymentHistory(transactions);
+  final ages = <String, DueAge>{};
+  for (final customer in customers) {
+    DueAge? stalest;
+    for (final storeId in balances.storeIdsOf(customer.id)) {
+      if (balances.dueOfAccount(storeId, customer.id) <= 0) continue;
+      final account = StoreCustomer.idFor(storeId, customer.id);
+      final paid = history.lastPayment[account];
+      final since = paid ?? history.firstEntry[account];
+      final age = DueAge(
+        lastPayment: paid,
+        days: since == null ? null : _daysSince(since, today),
+        asOf: today,
+      );
+      if (stalest == null || age.sortDays > stalest.sortDays) stalest = age;
+    }
+    if (stalest != null) ages[customer.id] = stalest;
+  }
+  return ages;
+}
+
 /// Everything the reports screen shows for one scope and period.
 class LedgerReport {
   const LedgerReport._({
@@ -336,22 +426,7 @@ class LedgerReport {
     DateTime now,
   ) {
     final today = DateTime(now.year, now.month, now.day);
-    // Keyed by store account: each store keeps its own books, so a recent
-    // payment at one store says nothing about a debt gone stale at another.
-    final lastPayment = <String, DateTime>{};
-    final firstEntry = <String, DateTime>{};
-    for (final item in all) {
-      final account = StoreCustomer.idFor(item.storeId, item.customerId);
-      final first = firstEntry[account];
-      if (first == null || item.date.isBefore(first)) {
-        firstEntry[account] = item.date;
-      }
-      if (item.isSell) continue;
-      final last = lastPayment[account];
-      if (last == null || item.date.isAfter(last)) {
-        lastPayment[account] = item.date;
-      }
-    }
+    final (:lastPayment, :firstEntry) = _paymentHistory(all);
 
     final rows = <FollowUpRow>[];
     for (final customer in customersById.values) {
@@ -365,10 +440,8 @@ class LedgerReport {
         final account = StoreCustomer.idFor(storeId, customer.id);
         final paid = lastPayment[account];
         final since = paid ?? firstEntry[account];
-        final days = since == null
-            ? followUpAfterDays
-            : DayRange(since, today.isBefore(since) ? since : today).dayCount -
-                1;
+        final days =
+            since == null ? followUpAfterDays : _daysSince(since, today);
         // A recent first sale is not overdue yet; an opening balance with no
         // entries at all has never been followed up, so it always qualifies.
         if (days < followUpAfterDays) continue;

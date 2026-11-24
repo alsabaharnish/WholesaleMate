@@ -4,6 +4,10 @@
   "@appName": {
     "description": "Brand name. Never translate."
   },
+  "appearanceDark": "Dark",
+  "appearanceLight": "Light",
+  "appearanceSystem": "Same as phone",
+  "appearanceTitle": "Appearance",
   "authAccountCreatedVerify": "Account created. Verify the email we sent, then return to finish the invitation.",
   "authAccountEmail": "Account email",
   "authAccountNotice": "ACCOUNT NOTICE",
@@ -648,6 +652,7 @@
   },
   "dialogEditPayment": "Edit payment",
   "dialogEditSale": "Edit sale",
+  "dialogEntryActions": "Entry actions",
   "dialogEntryDate": "Entry date",
   "dialogEntryDateSemantics": "Entry date, {date}, {day}. Change date.",
   "@dialogEntryDateSemantics": {
@@ -800,10 +805,15 @@
     }
   },
   "dialogRecordSaleTitle": "Record a sale",
+  "dialogSaleDefaultDescription": "Goods sold",
+  "@dialogSaleDefaultDescription": {
+    "description": "Saved as a sale's description when the field is left blank."
+  },
   "dialogSameAsPrimaryNumber": "Same as the primary mobile number",
   "dialogSaveChanges": "Save changes",
   "dialogSelectCustomer": "Select a customer.",
   "dialogSelectShop": "Select a shop",
+  "dialogSendReminder": "Send reminder",
   "dialogSendRequest": "Send request",
   "dialogShareStatement": "Share statement",
   "dialogShopName": "Shop name",
@@ -851,7 +861,6 @@
   "dialogTotalSales": "Total sales",
   "dialogTransactionHistory": "Transaction history",
   "dialogWhatsappNumber": "WhatsApp number",
-  "dialogWhatsappReminder": "WhatsApp reminder",
   "fmtCrore": "{amount} crore",
   "@fmtCrore": {
     "description": "Compact amount in crore (10,000,000). Only used in Bangla.",
@@ -881,6 +890,77 @@
   "@fmtLakh": {
     "description": "Compact amount in lakh (100,000). Only used in Bangla.",
     "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceipt": "Assalamualaikum {ownerName} bhai,\n\n{body}\n{balance}\n\n{closing}",
+  "@fmtReceipt": {
+    "description": "Message confirming a recorded sale or payment. The English text is romanised Bangla on purpose, like fmtDueReminder.",
+    "placeholders": {
+      "ownerName": {
+        "type": "String"
+      },
+      "body": {
+        "type": "String"
+      },
+      "balance": {
+        "type": "String"
+      },
+      "closing": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptBalanceAdvance": "Ekhon apnar ogrim joma {amount}.",
+  "@fmtReceiptBalanceAdvance": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptBalanceDue": "Ekhon apnar baki {amount}.",
+  "@fmtReceiptBalanceDue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptBalanceSettled": "Apnar hisab porishodh, kono baki nei.",
+  "fmtReceiptPayment": "{date} tarikhe apnar kach theke {amount} joma peyechi.",
+  "@fmtReceiptPayment": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptPaymentBy": "{date} tarikhe apnar kach theke {amount} joma peyechi ({method}).",
+  "@fmtReceiptPaymentBy": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "method": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptSale": "{date} tarikhe apnar hisabe {amount} bikri lekha hoyeche.",
+  "@fmtReceiptSale": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
       "amount": {
         "type": "String"
       }
@@ -985,6 +1065,15 @@
   "@homeCallOwner": {
     "placeholders": {
       "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeChangePassword": "Change password",
+  "homeChangePasswordMessage": "We will email a secure link to {email}. Open it to choose a new password.",
+  "@homeChangePasswordMessage": {
+    "placeholders": {
+      "email": {
         "type": "String"
       }
     }
@@ -1318,6 +1407,25 @@
       }
     }
   },
+  "homeLastPaid": "Last paid {date}",
+  "@homeLastPaid": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLastPaidWithAge": "Last paid {date} · {days} days ago",
+  "@homeLastPaidWithAge": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
   "homeLatestActivity": "Latest ledger activity",
   "homeLedgerAction": "Ledger",
   "homeLedgerCustomerInactive": "This customer is inactive. Reactivate them in Customers before adding an entry.",
@@ -1362,6 +1470,14 @@
   },
   "homeMoveEntryMessage": "Changing the customer or entry type recalculates both affected balances immediately.",
   "homeMoveEntryTitle": "Move this ledger entry?",
+  "homeNeverPaidWithAge": "No payment yet · owing for {days} days",
+  "@homeNeverPaidWithAge": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
   "homeNewEntry": "New entry",
   "homeNewLedgerEntry": "New ledger entry",
   "homeNoActiveCustomerInStore": "No active customer belongs to {store} yet.",
@@ -1397,7 +1513,6 @@
   "homeNoTransactionsMessage": "Record a credit sale or a collection and it appears here instantly.",
   "homeNoTransactionsTitle": "No transactions yet",
   "homeNoTransactionsYet": "No transactions yet.",
-  "homeNoWhatsAppNumber": "No WhatsApp number saved. Edit the customer to add one.",
   "homeOfflineChangeRejected": "A change saved while offline was rejected and has been rolled back. {reason}",
   "@homeOfflineChangeRejected": {
     "placeholders": {
@@ -1408,6 +1523,14 @@
   },
   "homeOutstandingDue": "Outstanding due",
   "homeOutstandingReceivables": "Outstanding receivables",
+  "homePasswordLinkSent": "Password link sent to {email}. Check the inbox and spam folder.",
+  "@homePasswordLinkSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "homePaymentRecorded": "Payment of {amount} recorded.",
   "@homePaymentRecorded": {
     "placeholders": {
@@ -1511,14 +1634,18 @@
       }
     }
   },
-  "homeSendWhatsAppReminder": "Send WhatsApp reminder",
+  "homeSendLink": "Send link",
+  "homeSendReceipt": "Send receipt",
+  "homeSendReminder": "Send reminder",
   "homeServerRefusedQueuedChange": "The server refused the queued change.",
+  "homeSettings": "Settings",
   "homeShowEntriesDated": "Show entries dated",
   "homeSignOutFailed": "Could not sign out. Check your connection and try again.",
   "homeSignOutMessage": "You will need your email and password to sign back in.",
   "homeSignOutTitle": "Sign out of WholesaleMate?",
   "homeSort": "Sort",
   "homeSortHighestDue": "Highest due",
+  "homeSortLongestUnpaid": "Longest unpaid",
   "homeSortRecent": "Recently added",
   "homeSortShopName": "Shop name",
   "homeStoreActive": "Active",
@@ -1646,6 +1773,23 @@
   "lockTitle": "WholesaleMate is locked",
   "lockUnlock": "Unlock",
   "lockWaiting": "Waiting for unlock…",
+  "msgCopied": "Message copied.",
+  "msgCopy": "Copy message",
+  "msgCouldNotOpenSms": "Could not open the messaging app.",
+  "msgNoNumber": "No number saved",
+  "msgReceiptTitle": "Receipt",
+  "msgReminderTitle": "Payment reminder",
+  "msgShare": "Share with another app",
+  "msgSms": "SMS",
+  "msgTo": "To {shopName}",
+  "@msgTo": {
+    "placeholders": {
+      "shopName": {
+        "type": "String"
+      }
+    }
+  },
+  "msgWhatsApp": "WhatsApp",
   "privacyChangesBody": "If these practices change, this policy and its updated date will be revised in the app and on the WholesaleMate website.",
   "privacyChangesTitle": "Changes to this policy",
   "privacyChildrenBody": "WholesaleMate is a business bookkeeping tool for adult business operators. It is not directed to children, and accounts are only created through a business invitation.",

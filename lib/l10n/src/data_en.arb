@@ -203,5 +203,19 @@
   "calcHistorySavedCount": "{count} saved this session",
   "@calcHistorySavedCount": {"placeholders": {"count": {"type": "String"}}},
   "calcClear": "Clear",
-  "calcTapToReuse": "Tap a result to use it again"
+  "calcTapToReuse": "Tap a result to use it again",
+
+  "fmtReceipt": "Assalamualaikum {ownerName} bhai,\n\n{body}\n{balance}\n\n{closing}",
+  "@fmtReceipt": {"description": "Message confirming a recorded sale or payment. The English text is romanised Bangla on purpose, like fmtDueReminder.", "placeholders": {"ownerName": {"type": "String"}, "body": {"type": "String"}, "balance": {"type": "String"}, "closing": {"type": "String"}}},
+  "fmtReceiptSale": "{date} tarikhe apnar hisabe {amount} bikri lekha hoyeche.",
+  "@fmtReceiptSale": {"placeholders": {"date": {"type": "String"}, "amount": {"type": "String"}}},
+  "fmtReceiptPayment": "{date} tarikhe apnar kach theke {amount} joma peyechi.",
+  "@fmtReceiptPayment": {"placeholders": {"date": {"type": "String"}, "amount": {"type": "String"}}},
+  "fmtReceiptPaymentBy": "{date} tarikhe apnar kach theke {amount} joma peyechi ({method}).",
+  "@fmtReceiptPaymentBy": {"placeholders": {"date": {"type": "String"}, "amount": {"type": "String"}, "method": {"type": "String"}}},
+  "fmtReceiptBalanceDue": "Ekhon apnar baki {amount}.",
+  "@fmtReceiptBalanceDue": {"placeholders": {"amount": {"type": "String"}}},
+  "fmtReceiptBalanceAdvance": "Ekhon apnar ogrim joma {amount}.",
+  "@fmtReceiptBalanceAdvance": {"placeholders": {"amount": {"type": "String"}}},
+  "fmtReceiptBalanceSettled": "Apnar hisab porishodh, kono baki nei."
 }

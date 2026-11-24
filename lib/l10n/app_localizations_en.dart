@@ -12,6 +12,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appName => 'WholesaleMate';
 
   @override
+  String get appearanceDark => 'Dark';
+
+  @override
+  String get appearanceLight => 'Light';
+
+  @override
+  String get appearanceSystem => 'Same as phone';
+
+  @override
+  String get appearanceTitle => 'Appearance';
+
+  @override
   String get authAccountCreatedVerify =>
       'Account created. Verify the email we sent, then return to finish the invitation.';
 
@@ -1050,6 +1062,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogEditSale => 'Edit sale';
 
   @override
+  String get dialogEntryActions => 'Entry actions';
+
+  @override
   String get dialogEntryDate => 'Entry date';
 
   @override
@@ -1236,6 +1251,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogRecordSaleTitle => 'Record a sale';
 
   @override
+  String get dialogSaleDefaultDescription => 'Goods sold';
+
+  @override
   String get dialogSameAsPrimaryNumber => 'Same as the primary mobile number';
 
   @override
@@ -1246,6 +1264,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogSelectShop => 'Select a shop';
+
+  @override
+  String get dialogSendReminder => 'Send reminder';
 
   @override
   String get dialogSendRequest => 'Send request';
@@ -1335,9 +1356,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogWhatsappNumber => 'WhatsApp number';
 
   @override
-  String get dialogWhatsappReminder => 'WhatsApp reminder';
-
-  @override
   String fmtCrore(String amount) {
     return '$amount crore';
   }
@@ -1350,6 +1368,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String fmtLakh(String amount) {
     return '$amount lakh';
+  }
+
+  @override
+  String fmtReceipt(
+      String ownerName, String body, String balance, String closing) {
+    return 'Assalamualaikum $ownerName bhai,\n\n$body\n$balance\n\n$closing';
+  }
+
+  @override
+  String fmtReceiptBalanceAdvance(String amount) {
+    return 'Ekhon apnar ogrim joma $amount.';
+  }
+
+  @override
+  String fmtReceiptBalanceDue(String amount) {
+    return 'Ekhon apnar baki $amount.';
+  }
+
+  @override
+  String get fmtReceiptBalanceSettled =>
+      'Apnar hisab porishodh, kono baki nei.';
+
+  @override
+  String fmtReceiptPayment(String date, String amount) {
+    return '$date tarikhe apnar kach theke $amount joma peyechi.';
+  }
+
+  @override
+  String fmtReceiptPaymentBy(String date, String amount, String method) {
+    return '$date tarikhe apnar kach theke $amount joma peyechi ($method).';
+  }
+
+  @override
+  String fmtReceiptSale(String date, String amount) {
+    return '$date tarikhe apnar hisabe $amount bikri lekha hoyeche.';
   }
 
   @override
@@ -1497,6 +1550,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String homeCallOwner(String name) {
     return 'Call $name';
+  }
+
+  @override
+  String get homeChangePassword => 'Change password';
+
+  @override
+  String homeChangePasswordMessage(String email) {
+    return 'We will email a secure link to $email. Open it to choose a new password.';
   }
 
   @override
@@ -1858,6 +1919,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String homeLastPaid(String date) {
+    return 'Last paid $date';
+  }
+
+  @override
+  String homeLastPaidWithAge(String date, String days) {
+    return 'Last paid $date · $days days ago';
+  }
+
+  @override
   String get homeLatestActivity => 'Latest ledger activity';
 
   @override
@@ -1903,6 +1974,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeMoveEntryTitle => 'Move this ledger entry?';
+
+  @override
+  String homeNeverPaidWithAge(String days) {
+    return 'No payment yet · owing for $days days';
+  }
 
   @override
   String get homeNewEntry => 'New entry';
@@ -1977,10 +2053,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNoTransactionsYet => 'No transactions yet.';
 
   @override
-  String get homeNoWhatsAppNumber =>
-      'No WhatsApp number saved. Edit the customer to add one.';
-
-  @override
   String homeOfflineChangeRejected(String reason) {
     return 'A change saved while offline was rejected and has been rolled back. $reason';
   }
@@ -1990,6 +2062,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeOutstandingReceivables => 'Outstanding receivables';
+
+  @override
+  String homePasswordLinkSent(String email) {
+    return 'Password link sent to $email. Check the inbox and spam folder.';
+  }
 
   @override
   String homePaymentRecorded(String amount) {
@@ -2115,11 +2192,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeSendWhatsAppReminder => 'Send WhatsApp reminder';
+  String get homeSendLink => 'Send link';
+
+  @override
+  String get homeSendReceipt => 'Send receipt';
+
+  @override
+  String get homeSendReminder => 'Send reminder';
 
   @override
   String get homeServerRefusedQueuedChange =>
       'The server refused the queued change.';
+
+  @override
+  String get homeSettings => 'Settings';
 
   @override
   String get homeShowEntriesDated => 'Show entries dated';
@@ -2140,6 +2226,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeSortHighestDue => 'Highest due';
+
+  @override
+  String get homeSortLongestUnpaid => 'Longest unpaid';
 
   @override
   String get homeSortRecent => 'Recently added';
@@ -2351,6 +2440,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lockWaiting => 'Waiting for unlock…';
+
+  @override
+  String get msgCopied => 'Message copied.';
+
+  @override
+  String get msgCopy => 'Copy message';
+
+  @override
+  String get msgCouldNotOpenSms => 'Could not open the messaging app.';
+
+  @override
+  String get msgNoNumber => 'No number saved';
+
+  @override
+  String get msgReceiptTitle => 'Receipt';
+
+  @override
+  String get msgReminderTitle => 'Payment reminder';
+
+  @override
+  String get msgShare => 'Share with another app';
+
+  @override
+  String get msgSms => 'SMS';
+
+  @override
+  String msgTo(String shopName) {
+    return 'To $shopName';
+  }
+
+  @override
+  String get msgWhatsApp => 'WhatsApp';
 
   @override
   String get privacyChangesBody =>

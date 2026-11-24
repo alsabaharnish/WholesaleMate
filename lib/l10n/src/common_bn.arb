@@ -21,5 +21,10 @@
   "commonAdvance": "অগ্রিম",
   "commonSettled": "পরিশোধিত",
   "commonToday": "আজ",
-  "commonYesterday": "গতকাল"
+  "commonYesterday": "গতকাল",
+
+  "appearanceTitle": "থিম",
+  "appearanceSystem": "ফোনের মতো",
+  "appearanceLight": "লাইট",
+  "appearanceDark": "ডার্ক"
 }

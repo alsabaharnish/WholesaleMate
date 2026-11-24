@@ -1355,6 +1355,18 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     return false;
   }
 
+  /// What the entry is saved with. A description is optional on the form but
+  /// the ledger requires one, so a blank field falls back to a plain label
+  /// for the entry type. The amount and customer are what the wholesaler is
+  /// in a hurry to record; the wording can be filled in when it matters.
+  String get _descriptionToSave {
+    final typed = _description.text.trim();
+    if (typed.isNotEmpty) return typed;
+    return _type == TransactionType.sell
+        ? context.l10n.dialogSaleDefaultDescription
+        : context.l10n.dialogPaymentReceived;
+  }
+
   void _submit() {
     final validForm = _formKey.currentState!.validate();
     final hasCustomer = _pickerShowsSelection;
@@ -1374,7 +1386,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         storeId: widget.transaction?.storeId ?? widget.storeId,
         customerId: _customerId!,
         type: _type,
-        description: _description.text,
+        description: _descriptionToSave,
         amount: double.parse(_amount.text.trim()),
         date: _date,
         paymentMethod: _type == TransactionType.payment ? _paymentMethod : '',
@@ -1626,16 +1638,15 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: isSell
-                        ? '${l10n.dialogProductDescription} *'
-                        : '${l10n.dialogDescription} *',
+                        ? l10n.dialogProductDescription
+                        : l10n.dialogDescription,
                     hintText: isSell
                         ? l10n.dialogProductDescriptionHint
                         : l10n.dialogPaymentReceived,
                     prefixIcon: const Icon(Icons.notes_outlined, size: 19),
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? l10n.dialogFieldRequired(l10n.dialogDescription)
-                      : _ruleTooLong(context, value, 200),
+                  // Optional: a blank description is saved with a default.
+                  validator: (value) => _ruleTooLong(context, value, 200),
                 ),
                 if (!isSell) ...[
                   const SizedBox(height: 16),
@@ -1910,6 +1921,7 @@ class LedgerDialog extends StatelessWidget {
     required this.onCall,
     required this.onWhatsApp,
     this.onStatement,
+    this.onShareEntry,
     this.canRecord = true,
     this.canEditEntries = true,
     this.readOnlyReason,
@@ -1934,6 +1946,10 @@ class LedgerDialog extends StatelessWidget {
   /// Opens a shareable statement of this ledger. Available even when the
   /// ledger is read-only, since it never changes any records.
   final VoidCallback? onStatement;
+
+  /// Sends the customer a confirmation of one entry. Like the statement, it
+  /// changes nothing, so it stays available on a read-only ledger.
+  final ValueChanged<LedgerTransaction>? onShareEntry;
   final bool canRecord;
   final bool canEditEntries;
   final String? readOnlyReason;
@@ -2032,16 +2048,17 @@ class LedgerDialog extends StatelessWidget {
                       ],
                     ),
                   ),
-                  PopupMenuItem(
-                    value: 'message',
-                    child: Row(
-                      children: [
-                        const Icon(Icons.chat_outlined, size: 19),
-                        const SizedBox(width: 12),
-                        Text(l10n.dialogWhatsappReminder),
-                      ],
+                  if (isDue)
+                    PopupMenuItem(
+                      value: 'message',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.chat_outlined, size: 19),
+                          const SizedBox(width: 12),
+                          Text(l10n.dialogSendReminder),
+                        ],
+                      ),
                     ),
-                  ),
                   PopupMenuItem(
                     value: 'edit',
                     child: Row(
@@ -2066,11 +2083,12 @@ class LedgerDialog extends StatelessWidget {
                 tooltip: l10n.dialogCall,
                 icon: const Icon(Icons.call_outlined),
               ),
-              IconButton(
-                onPressed: onWhatsApp,
-                tooltip: l10n.dialogWhatsappReminder,
-                icon: const Icon(Icons.chat_outlined),
-              ),
+              if (isDue)
+                IconButton(
+                  onPressed: onWhatsApp,
+                  tooltip: l10n.dialogSendReminder,
+                  icon: const Icon(Icons.chat_outlined),
+                ),
               TextButton.icon(
                 onPressed: () =>
                     Navigator.pop(context, const LedgerActionEdit()),
@@ -2101,6 +2119,9 @@ class LedgerDialog extends StatelessWidget {
                                 LedgerActionEditTransaction(item),
                               )
                           : null,
+                      onShare: onShareEntry == null
+                          ? null
+                          : () => onShareEntry!(item),
                     ),
                   );
                 }
@@ -2336,11 +2357,13 @@ class _LedgerRow extends StatelessWidget {
     required this.item,
     required this.runningBalance,
     required this.onEdit,
+    this.onShare,
   });
 
   final LedgerTransaction item;
   final double runningBalance;
   final VoidCallback? onEdit;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -2416,13 +2439,39 @@ class _LedgerRow extends StatelessWidget {
         ),
       ],
     );
-    final editButton = onEdit == null
+    // One menu rather than a button per action: two 48px targets beside
+    // the description would leave it almost no room on a phone.
+    final editButton = onEdit == null && onShare == null
         ? null
-        : IconButton(
-            onPressed: onEdit,
-            tooltip: l10n.dialogEditEntry,
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            icon: const Icon(Icons.edit_outlined, size: 18),
+        : PopupMenuButton<VoidCallback>(
+            tooltip: l10n.dialogEntryActions,
+            constraints: const BoxConstraints(minWidth: 200),
+            icon: const Icon(Icons.more_vert, size: 20),
+            onSelected: (action) => action(),
+            itemBuilder: (context) => [
+              if (onShare != null)
+                PopupMenuItem(
+                  value: onShare,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.send_outlined, size: 19),
+                      const SizedBox(width: 12),
+                      Text(l10n.homeSendReceipt),
+                    ],
+                  ),
+                ),
+              if (onEdit != null)
+                PopupMenuItem(
+                  value: onEdit,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_outlined, size: 19),
+                      const SizedBox(width: 12),
+                      Text(l10n.dialogEditEntry),
+                    ],
+                  ),
+                ),
+            ],
           );
 
     return Padding(

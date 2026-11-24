@@ -12,6 +12,18 @@ class AppLocalizationsBn extends AppLocalizations {
   String get appName => 'WholesaleMate';
 
   @override
+  String get appearanceDark => 'ডার্ক';
+
+  @override
+  String get appearanceLight => 'লাইট';
+
+  @override
+  String get appearanceSystem => 'ফোনের মতো';
+
+  @override
+  String get appearanceTitle => 'থিম';
+
+  @override
   String get authAccountCreatedVerify =>
       'অ্যাকাউন্ট তৈরি হয়েছে। আমাদের পাঠানো ইমেইলটি যাচাই করুন, তারপর আমন্ত্রণ শেষ করতে ফিরে আসুন।';
 
@@ -1032,6 +1044,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogEditSale => 'বিক্রি সম্পাদনা';
 
   @override
+  String get dialogEntryActions => 'লেনদেনের অপশন';
+
+  @override
   String get dialogEntryDate => 'লেনদেনের তারিখ';
 
   @override
@@ -1219,6 +1234,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogRecordSaleTitle => 'নতুন বিক্রি';
 
   @override
+  String get dialogSaleDefaultDescription => 'মাল বিক্রি';
+
+  @override
   String get dialogSameAsPrimaryNumber => 'প্রধান মোবাইল নম্বরই';
 
   @override
@@ -1229,6 +1247,9 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get dialogSelectShop => 'দোকান বেছে নিন';
+
+  @override
+  String get dialogSendReminder => 'তাগাদা পাঠান';
 
   @override
   String get dialogSendRequest => 'অনুরোধ পাঠান';
@@ -1319,9 +1340,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogWhatsappNumber => 'WhatsApp নম্বর';
 
   @override
-  String get dialogWhatsappReminder => 'WhatsApp-এ তাগাদা';
-
-  @override
   String fmtCrore(String amount) {
     return '$amount কোটি';
   }
@@ -1334,6 +1352,40 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String fmtLakh(String amount) {
     return '$amount লাখ';
+  }
+
+  @override
+  String fmtReceipt(
+      String ownerName, String body, String balance, String closing) {
+    return 'আসসালামু আলাইকুম $ownerName ভাই,\n\n$body\n$balance\n\n$closing';
+  }
+
+  @override
+  String fmtReceiptBalanceAdvance(String amount) {
+    return 'এখন আপনার অগ্রিম জমা $amount।';
+  }
+
+  @override
+  String fmtReceiptBalanceDue(String amount) {
+    return 'এখন আপনার বাকি $amount।';
+  }
+
+  @override
+  String get fmtReceiptBalanceSettled => 'আপনার হিসাব পরিশোধিত, কোনো বাকি নেই।';
+
+  @override
+  String fmtReceiptPayment(String date, String amount) {
+    return '$date তারিখে আপনার কাছ থেকে $amount জমা পেয়েছি।';
+  }
+
+  @override
+  String fmtReceiptPaymentBy(String date, String amount, String method) {
+    return '$date তারিখে আপনার কাছ থেকে $amount জমা পেয়েছি ($method)।';
+  }
+
+  @override
+  String fmtReceiptSale(String date, String amount) {
+    return '$date তারিখে আপনার হিসাবে $amount বিক্রি লেখা হয়েছে।';
   }
 
   @override
@@ -1467,6 +1519,14 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String homeCallOwner(String name) {
     return '$name-কে কল করুন';
+  }
+
+  @override
+  String get homeChangePassword => 'পাসওয়ার্ড পরিবর্তন';
+
+  @override
+  String homeChangePasswordMessage(String email) {
+    return '$email ঠিকানায় একটি নিরাপদ লিংক পাঠানো হবে। লিংকটি খুলে নতুন পাসওয়ার্ড ঠিক করুন।';
   }
 
   @override
@@ -1808,6 +1868,16 @@ class AppLocalizationsBn extends AppLocalizations {
   }
 
   @override
+  String homeLastPaid(String date) {
+    return 'শেষ জমা $date';
+  }
+
+  @override
+  String homeLastPaidWithAge(String date, String days) {
+    return 'শেষ জমা $date · $days দিন আগে';
+  }
+
+  @override
   String get homeLatestActivity => 'খাতার সর্বশেষ কার্যকলাপ';
 
   @override
@@ -1853,6 +1923,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get homeMoveEntryTitle => 'এই লেনদেনটি সরাবেন?';
+
+  @override
+  String homeNeverPaidWithAge(String days) {
+    return 'এখনো কোনো জমা নেই · $days দিন ধরে বাকি';
+  }
 
   @override
   String get homeNewEntry => 'নতুন লেনদেন';
@@ -1927,10 +2002,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get homeNoTransactionsYet => 'এখনো কোনো লেনদেন নেই।';
 
   @override
-  String get homeNoWhatsAppNumber =>
-      'কোনো WhatsApp নম্বর সেভ করা নেই। গ্রাহকের তথ্য সম্পাদনা করে নম্বর যোগ করুন।';
-
-  @override
   String homeOfflineChangeRejected(String reason) {
     return 'অফলাইনে সেভ করা একটি পরিবর্তন সার্ভার গ্রহণ করেনি, তাই সেটি বাতিল করা হয়েছে। $reason';
   }
@@ -1940,6 +2011,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get homeOutstandingReceivables => 'মোট পাওনা';
+
+  @override
+  String homePasswordLinkSent(String email) {
+    return '$email ঠিকানায় পাসওয়ার্ডের লিংক পাঠানো হয়েছে। ইনবক্স ও স্প্যাম ফোল্ডার দেখুন।';
+  }
 
   @override
   String homePaymentRecorded(String amount) {
@@ -2065,11 +2141,20 @@ class AppLocalizationsBn extends AppLocalizations {
   }
 
   @override
-  String get homeSendWhatsAppReminder => 'WhatsApp-এ তাগাদা পাঠান';
+  String get homeSendLink => 'লিংক পাঠান';
+
+  @override
+  String get homeSendReceipt => 'রসিদ পাঠান';
+
+  @override
+  String get homeSendReminder => 'তাগাদা পাঠান';
 
   @override
   String get homeServerRefusedQueuedChange =>
       'অপেক্ষমাণ পরিবর্তনটি সার্ভার গ্রহণ করেনি।';
+
+  @override
+  String get homeSettings => 'সেটিংস';
 
   @override
   String get homeShowEntriesDated => 'যে তারিখের লেনদেন দেখাবেন';
@@ -2090,6 +2175,9 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get homeSortHighestDue => 'সবচেয়ে বেশি বাকি';
+
+  @override
+  String get homeSortLongestUnpaid => 'সবচেয়ে পুরোনো বাকি';
 
   @override
   String get homeSortRecent => 'সম্প্রতি যোগ করা';
@@ -2301,6 +2389,38 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get lockWaiting => 'আনলকের অপেক্ষায়…';
+
+  @override
+  String get msgCopied => 'বার্তা কপি হয়েছে।';
+
+  @override
+  String get msgCopy => 'বার্তা কপি করুন';
+
+  @override
+  String get msgCouldNotOpenSms => 'মেসেজ অ্যাপ খোলা যায়নি।';
+
+  @override
+  String get msgNoNumber => 'কোনো নম্বর সেভ করা নেই';
+
+  @override
+  String get msgReceiptTitle => 'রসিদ';
+
+  @override
+  String get msgReminderTitle => 'বাকির তাগাদা';
+
+  @override
+  String get msgShare => 'অন্য অ্যাপে শেয়ার করুন';
+
+  @override
+  String get msgSms => 'SMS';
+
+  @override
+  String msgTo(String shopName) {
+    return 'প্রাপক: $shopName';
+  }
+
+  @override
+  String get msgWhatsApp => 'WhatsApp';
 
   @override
   String get privacyChangesBody =>

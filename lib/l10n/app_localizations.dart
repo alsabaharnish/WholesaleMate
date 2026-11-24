@@ -104,6 +104,30 @@ abstract class AppLocalizations {
   /// **'WholesaleMate'**
   String get appName;
 
+  /// No description provided for @appearanceDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// No description provided for @appearanceLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// No description provided for @appearanceSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as phone'**
+  String get appearanceSystem;
+
+  /// No description provided for @appearanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get appearanceTitle;
+
   /// No description provided for @authAccountCreatedVerify.
   ///
   /// In en, this message translates to:
@@ -1784,6 +1808,12 @@ abstract class AppLocalizations {
   /// **'Edit sale'**
   String get dialogEditSale;
 
+  /// No description provided for @dialogEntryActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry actions'**
+  String get dialogEntryActions;
+
   /// No description provided for @dialogEntryDate.
   ///
   /// In en, this message translates to:
@@ -2084,6 +2114,12 @@ abstract class AppLocalizations {
   /// **'Record a sale'**
   String get dialogRecordSaleTitle;
 
+  /// Saved as a sale's description when the field is left blank.
+  ///
+  /// In en, this message translates to:
+  /// **'Goods sold'**
+  String get dialogSaleDefaultDescription;
+
   /// No description provided for @dialogSameAsPrimaryNumber.
   ///
   /// In en, this message translates to:
@@ -2107,6 +2143,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select a shop'**
   String get dialogSelectShop;
+
+  /// No description provided for @dialogSendReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Send reminder'**
+  String get dialogSendReminder;
 
   /// No description provided for @dialogSendRequest.
   ///
@@ -2258,12 +2300,6 @@ abstract class AppLocalizations {
   /// **'WhatsApp number'**
   String get dialogWhatsappNumber;
 
-  /// No description provided for @dialogWhatsappReminder.
-  ///
-  /// In en, this message translates to:
-  /// **'WhatsApp reminder'**
-  String get dialogWhatsappReminder;
-
   /// Compact amount in crore (10,000,000). Only used in Bangla.
   ///
   /// In en, this message translates to:
@@ -2281,6 +2317,49 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{amount} lakh'**
   String fmtLakh(String amount);
+
+  /// Message confirming a recorded sale or payment. The English text is romanised Bangla on purpose, like fmtDueReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Assalamualaikum {ownerName} bhai,\n\n{body}\n{balance}\n\n{closing}'**
+  String fmtReceipt(
+      String ownerName, String body, String balance, String closing);
+
+  /// No description provided for @fmtReceiptBalanceAdvance.
+  ///
+  /// In en, this message translates to:
+  /// **'Ekhon apnar ogrim joma {amount}.'**
+  String fmtReceiptBalanceAdvance(String amount);
+
+  /// No description provided for @fmtReceiptBalanceDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Ekhon apnar baki {amount}.'**
+  String fmtReceiptBalanceDue(String amount);
+
+  /// No description provided for @fmtReceiptBalanceSettled.
+  ///
+  /// In en, this message translates to:
+  /// **'Apnar hisab porishodh, kono baki nei.'**
+  String get fmtReceiptBalanceSettled;
+
+  /// No description provided for @fmtReceiptPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} tarikhe apnar kach theke {amount} joma peyechi.'**
+  String fmtReceiptPayment(String date, String amount);
+
+  /// No description provided for @fmtReceiptPaymentBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} tarikhe apnar kach theke {amount} joma peyechi ({method}).'**
+  String fmtReceiptPaymentBy(String date, String amount, String method);
+
+  /// No description provided for @fmtReceiptSale.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} tarikhe apnar hisabe {amount} bikri lekha hoyeche.'**
+  String fmtReceiptSale(String date, String amount);
 
   /// No description provided for @fmtReminderThanks.
   ///
@@ -2461,6 +2540,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Call {name}'**
   String homeCallOwner(String name);
+
+  /// No description provided for @homeChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get homeChangePassword;
+
+  /// No description provided for @homeChangePasswordMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'We will email a secure link to {email}. Open it to choose a new password.'**
+  String homeChangePasswordMessage(String email);
 
   /// No description provided for @homeChooseAllHint.
   ///
@@ -2900,6 +2991,18 @@ abstract class AppLocalizations {
   /// **'Include inactive ({count})'**
   String homeIncludeInactive(int count);
 
+  /// No description provided for @homeLastPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Last paid {date}'**
+  String homeLastPaid(String date);
+
+  /// No description provided for @homeLastPaidWithAge.
+  ///
+  /// In en, this message translates to:
+  /// **'Last paid {date} · {days} days ago'**
+  String homeLastPaidWithAge(String date, String days);
+
   /// No description provided for @homeLatestActivity.
   ///
   /// In en, this message translates to:
@@ -2971,6 +3074,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Move this ledger entry?'**
   String get homeMoveEntryTitle;
+
+  /// No description provided for @homeNeverPaidWithAge.
+  ///
+  /// In en, this message translates to:
+  /// **'No payment yet · owing for {days} days'**
+  String homeNeverPaidWithAge(String days);
 
   /// No description provided for @homeNewEntry.
   ///
@@ -3098,12 +3207,6 @@ abstract class AppLocalizations {
   /// **'No transactions yet.'**
   String get homeNoTransactionsYet;
 
-  /// No description provided for @homeNoWhatsAppNumber.
-  ///
-  /// In en, this message translates to:
-  /// **'No WhatsApp number saved. Edit the customer to add one.'**
-  String get homeNoWhatsAppNumber;
-
   /// No description provided for @homeOfflineChangeRejected.
   ///
   /// In en, this message translates to:
@@ -3121,6 +3224,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Outstanding receivables'**
   String get homeOutstandingReceivables;
+
+  /// No description provided for @homePasswordLinkSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Password link sent to {email}. Check the inbox and spam folder.'**
+  String homePasswordLinkSent(String email);
 
   /// No description provided for @homePaymentRecorded.
   ///
@@ -3326,17 +3435,35 @@ abstract class AppLocalizations {
   /// **'{store} is suspended. You can review its ledger and dues, but new entries and edits are paused until your controller reactivates it.'**
   String homeSelectedStoreSuspended(String store);
 
-  /// No description provided for @homeSendWhatsAppReminder.
+  /// No description provided for @homeSendLink.
   ///
   /// In en, this message translates to:
-  /// **'Send WhatsApp reminder'**
-  String get homeSendWhatsAppReminder;
+  /// **'Send link'**
+  String get homeSendLink;
+
+  /// No description provided for @homeSendReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Send receipt'**
+  String get homeSendReceipt;
+
+  /// No description provided for @homeSendReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Send reminder'**
+  String get homeSendReminder;
 
   /// No description provided for @homeServerRefusedQueuedChange.
   ///
   /// In en, this message translates to:
   /// **'The server refused the queued change.'**
   String get homeServerRefusedQueuedChange;
+
+  /// No description provided for @homeSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get homeSettings;
 
   /// No description provided for @homeShowEntriesDated.
   ///
@@ -3373,6 +3500,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Highest due'**
   String get homeSortHighestDue;
+
+  /// No description provided for @homeSortLongestUnpaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Longest unpaid'**
+  String get homeSortLongestUnpaid;
 
   /// No description provided for @homeSortRecent.
   ///
@@ -3733,6 +3866,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for unlock…'**
   String get lockWaiting;
+
+  /// No description provided for @msgCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Message copied.'**
+  String get msgCopied;
+
+  /// No description provided for @msgCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy message'**
+  String get msgCopy;
+
+  /// No description provided for @msgCouldNotOpenSms.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the messaging app.'**
+  String get msgCouldNotOpenSms;
+
+  /// No description provided for @msgNoNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'No number saved'**
+  String get msgNoNumber;
+
+  /// No description provided for @msgReceiptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt'**
+  String get msgReceiptTitle;
+
+  /// No description provided for @msgReminderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment reminder'**
+  String get msgReminderTitle;
+
+  /// No description provided for @msgShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with another app'**
+  String get msgShare;
+
+  /// No description provided for @msgSms.
+  ///
+  /// In en, this message translates to:
+  /// **'SMS'**
+  String get msgSms;
+
+  /// No description provided for @msgTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To {shopName}'**
+  String msgTo(String shopName);
+
+  /// No description provided for @msgWhatsApp.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp'**
+  String get msgWhatsApp;
 
   /// No description provided for @privacyChangesBody.
   ///

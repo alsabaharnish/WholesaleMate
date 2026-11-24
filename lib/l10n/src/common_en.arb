@@ -22,5 +22,10 @@
   "commonAdvance": "Advance",
   "commonSettled": "Settled",
   "commonToday": "Today",
-  "commonYesterday": "Yesterday"
+  "commonYesterday": "Yesterday",
+
+  "appearanceTitle": "Appearance",
+  "appearanceSystem": "Same as phone",
+  "appearanceLight": "Light",
+  "appearanceDark": "Dark"
 }

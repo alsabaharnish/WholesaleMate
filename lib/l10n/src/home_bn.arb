@@ -87,7 +87,6 @@
 
   "homeNoMobileNumber": "এই গ্রাহকের কোনো মোবাইল নম্বর সেভ করা নেই।",
   "homeCouldNotStartCall": "কল করা যায়নি।",
-  "homeNoWhatsAppNumber": "কোনো WhatsApp নম্বর সেভ করা নেই। গ্রাহকের তথ্য সম্পাদনা করে নম্বর যোগ করুন।",
   "homeCouldNotOpenWhatsApp": "WhatsApp খোলা যায়নি।",
 
   "homeSignOutTitle": "WholesaleMate থেকে সাইন আউট করবেন?",
@@ -240,9 +239,30 @@
   "homeDueShareSemantics": "মোট বাকির {percent} শতাংশ",
   "homeDueSharePercent": "মোট বাকির {percent}%",
   "homeCallOwner": "{name}-কে কল করুন",
-  "homeSendWhatsAppReminder": "WhatsApp-এ তাগাদা পাঠান",
   "homeCollectStoreSuspended": "এই স্টোর স্থগিত, তাই জমা লেখা যাবে না",
   "homeRecordAPayment": "জমা লিখুন",
   "homeReactivateBeforeCollecting": "আদায়ের আগে এই গ্রাহককে আবার সক্রিয় করুন",
-  "homeCollect": "আদায় করুন"
+  "homeCollect": "আদায় করুন",
+
+  "homeSendReminder": "তাগাদা পাঠান",
+  "homeSendReceipt": "রসিদ পাঠান",
+  "homeSortLongestUnpaid": "সবচেয়ে পুরোনো বাকি",
+  "homeLastPaid": "শেষ জমা {date}",
+  "homeLastPaidWithAge": "শেষ জমা {date} · {days} দিন আগে",
+  "homeNeverPaidWithAge": "এখনো কোনো জমা নেই · {days} দিন ধরে বাকি",
+  "homeSettings": "সেটিংস",
+  "homeChangePassword": "পাসওয়ার্ড পরিবর্তন",
+  "homeChangePasswordMessage": "{email} ঠিকানায় একটি নিরাপদ লিংক পাঠানো হবে। লিংকটি খুলে নতুন পাসওয়ার্ড ঠিক করুন।",
+  "homeSendLink": "লিংক পাঠান",
+  "homePasswordLinkSent": "{email} ঠিকানায় পাসওয়ার্ডের লিংক পাঠানো হয়েছে। ইনবক্স ও স্প্যাম ফোল্ডার দেখুন।",
+  "msgReminderTitle": "বাকির তাগাদা",
+  "msgReceiptTitle": "রসিদ",
+  "msgTo": "প্রাপক: {shopName}",
+  "msgWhatsApp": "WhatsApp",
+  "msgSms": "SMS",
+  "msgCopy": "বার্তা কপি করুন",
+  "msgShare": "অন্য অ্যাপে শেয়ার করুন",
+  "msgNoNumber": "কোনো নম্বর সেভ করা নেই",
+  "msgCopied": "বার্তা কপি হয়েছে।",
+  "msgCouldNotOpenSms": "মেসেজ অ্যাপ খোলা যায়নি।"
 }

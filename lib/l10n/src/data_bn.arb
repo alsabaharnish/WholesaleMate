@@ -158,5 +158,13 @@
   "calcHistorySessionOnly": "শুধু এই সেশনের জন্য সংরক্ষিত",
   "calcHistorySavedCount": "এই সেশনে {count}টি সংরক্ষিত",
   "calcClear": "মুছুন",
-  "calcTapToReuse": "আবার ব্যবহার করতে কোনো ফলাফলে ট্যাপ করুন"
+  "calcTapToReuse": "আবার ব্যবহার করতে কোনো ফলাফলে ট্যাপ করুন",
+
+  "fmtReceipt": "আসসালামু আলাইকুম {ownerName} ভাই,\n\n{body}\n{balance}\n\n{closing}",
+  "fmtReceiptSale": "{date} তারিখে আপনার হিসাবে {amount} বিক্রি লেখা হয়েছে।",
+  "fmtReceiptPayment": "{date} তারিখে আপনার কাছ থেকে {amount} জমা পেয়েছি।",
+  "fmtReceiptPaymentBy": "{date} তারিখে আপনার কাছ থেকে {amount} জমা পেয়েছি ({method})।",
+  "fmtReceiptBalanceDue": "এখন আপনার বাকি {amount}।",
+  "fmtReceiptBalanceAdvance": "এখন আপনার অগ্রিম জমা {amount}।",
+  "fmtReceiptBalanceSettled": "আপনার হিসাব পরিশোধিত, কোনো বাকি নেই।"
 }
