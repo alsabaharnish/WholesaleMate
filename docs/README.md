@@ -47,6 +47,10 @@ Owner: Impact Sol engineering. Last reviewed 1 December 2026.
 - [Incident response](operations/incident-response.md)
 - [Data migration](operations/data-migration.md)
 
+**Brand**
+- [Brand book](brand/README.md) — name, logo, colour, type, writing, components, and how WholesaleMate sits under Impact Sol
+- Logo files: [`docs/brand/logos/`](brand/logos/README.md)
+
 **Reference**
 - [Glossary](glossary.md)
 - [Changelog](../CHANGELOG.md)

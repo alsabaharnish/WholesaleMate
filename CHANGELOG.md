@@ -14,6 +14,9 @@ All notable changes to WholesaleMate are recorded here. The format follows
   security policies, PR and issue templates (2026-12-01).
 - Controller business figures computed through owner-scoped queries
   (`lib/business_figures.dart`) — in the working tree, not yet committed.
+- Brand book under `docs/brand/`: foundations, the Impact Sol endorsement,
+  logo kit, colour and type tokens, writing rules and component guidelines
+  (2026-12-01).
 
 ### Changed
 - Documentation reorganised under `docs/`; obsolete setup and patch notes moved
@@ -28,6 +31,12 @@ All notable changes to WholesaleMate are recorded here. The format follows
 - Input fields rest with the new `AppPalette.outline` border (3:1 or more)
   instead of the hairline.
 - `web/privacy.css` uses the app's ink, link and muted colours.
+- In-app logo: the sign-in, splash and navigation marks now draw the ledger
+  from the launcher icon (`BrandTile`, `LedgerGlyph` in `lib/widgets.dart`)
+  on a flat Ledger Violet tile, replacing the Material storefront icon and
+  the gradient (2026-12-01).
+- The "A product of Impact Sol" credit sets the company name in Impact Sol
+  Forest (#194538) on light grounds and Paper (#F7F6EF) on dark ones.
 
 ### Fixed
 - Editing an entry without changing its day no longer moves it a day on a
