@@ -1,0 +1,20 @@
+# Code owners must approve changes to these paths. See CONTRIBUTING.md.
+# Add more owners as the team grows.
+
+*                               @alsabaharnish
+
+# Security-critical: the rules are the backend.
+/firestore.rules                @alsabaharnish
+/firestore.indexes.json         @alsabaharnish
+/tool/security-tests/           @alsabaharnish
+
+# Release signing, CI and data migrations.
+/android/app/build.gradle.kts   @alsabaharnish
+/.github/                       @alsabaharnish
+/tool/migrate_multistore.js     @alsabaharnish
+/tool/verify_migration.js       @alsabaharnish
+
+# Public legal pages.
+/web/privacy.html               @alsabaharnish
+/web/delete-account.html        @alsabaharnish
+/lib/privacy_screen.dart        @alsabaharnish

@@ -70,7 +70,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             throw GradleException(
                 "Release signing is not configured. Copy android/key.properties.example to " +
                     "android/key.properties and supply your upload keystore. " +
-                    "See docs/ANDROID_RELEASE.md."
+                    "See docs/release/android-release.md."
             )
         }
     }

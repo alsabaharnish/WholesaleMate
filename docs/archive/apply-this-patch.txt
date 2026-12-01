@@ -1,0 +1,9 @@
+ARCHIVED 1 December 2026: instructions from the old ZIP/patch delivery process. Changes now arrive through Git pull requests (see CONTRIBUTING.md). Do not follow.
+
+Apply this patch on top of your existing configured WholesaleMate project.
+
+Important:
+- Keep your existing lib/firebase_options.dart because it contains your Firebase project configuration.
+- Keep your existing .firebaserc and .github workflow files.
+- Copy/merge the files from this patch into the project root, replacing matching files.
+- Then follow MULTI_TENANT_SETUP.md.

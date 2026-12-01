@@ -24,5 +24,5 @@ Suggested screenshot alt text:
 - Sign-in: WholesaleMate sign-in screen with account access and invitation options.
 - Invitation: Create a wholesaler login using a controller invitation and email verification.
 
-See [the submission handoff](../docs/PLAY_STORE_SUBMISSION.md) for store listing
+See [the submission handoff](../docs/release/play-store-submission.md) for store listing
 copy, required Console declarations and remaining publication work.
