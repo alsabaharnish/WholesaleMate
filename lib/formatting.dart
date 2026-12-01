@@ -111,11 +111,15 @@ String formatCompactMoney(num value) {
 
 /// Strips trailing zeros so an opening balance of `5000.0` edits as `5000`.
 /// Always ASCII digits, because the result fills an editable field.
+///
+/// Rounded to the poisha: a stored float such as `0.30000000000000004`, or a
+/// legacy balance with more than two decimals, would otherwise fill the field
+/// with a value the form's own two-decimal check rejects.
 String formatAmountForInput(num value) {
-  if (value == 0) return '';
-  return value == value.roundToDouble()
-      ? value.toStringAsFixed(0)
-      : value.toString();
+  if (value == 0 || !value.isFinite) return '';
+  final fixed = value.toStringAsFixed(2);
+  if (fixed == '0.00' || fixed == '-0.00') return '';
+  return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
 String formatDate(DateTime value) => formatDateWith('dd MMM yyyy', value);
@@ -133,7 +137,11 @@ String formatDateRange(DateTime start, DateTime end) {
 String formatDayLabel(DateTime value, {DateTime? now}) {
   final today = _startOfDay(now ?? DateTime.now());
   final day = _startOfDay(value);
-  final difference = today.difference(day).inDays;
+  // Counted on UTC calendar days: across a daylight-saving change a local
+  // day lasts 23 or 25 hours, and `inDays` would call yesterday "Today".
+  final difference = DateTime.utc(today.year, today.month, today.day)
+      .difference(DateTime.utc(day.year, day.month, day.day))
+      .inDays;
   if (difference == 0) return L10n.current.commonToday;
   if (difference == 1) return L10n.current.commonYesterday;
   if (difference > 1 && difference < 7) return formatDateWith('EEEE', value);
@@ -148,7 +156,10 @@ DateTime _startOfDay(DateTime value) =>
 /// Converts a locally written Bangladeshi mobile number into the international
 /// form expected by `wa.me` and `tel:` links.
 String normalizeBangladeshPhone(String value) {
-  final digits = value.replaceAll(RegExp(r'\D'), '');
+  // Bangla digits are converted first, or `\D` would strip them all.
+  var digits = asciiDigits(value).replaceAll(RegExp(r'\D'), '');
+  // `00` is the international dialling prefix, the same as a leading `+`.
+  if (digits.startsWith('00')) digits = digits.substring(2);
   if (digits.isEmpty) return digits;
   if (digits.startsWith('880')) return digits;
   if (digits.startsWith('0')) return '88$digits';

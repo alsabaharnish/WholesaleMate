@@ -19,6 +19,7 @@ import 'models.dart';
 import 'privacy_screen.dart';
 import 'services.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -167,6 +168,9 @@ class WorkspaceRoutes extends NavigatorObserver {
       if (route.isFirst || !route.isActive) continue;
       navigator.removeRoute(route);
     }
+    // A message from the session that ended ("Reset email sent to …", a
+    // customer's name) must not stay on screen over the next one.
+    ScaffoldMessenger.maybeOf(navigator.context)?.clearSnackBars();
   }
 
   /// [closeAll] once the current frame has finished; the navigator cannot
@@ -260,16 +264,47 @@ class _RoleGate extends StatefulWidget {
 }
 
 class _RoleGateState extends State<_RoleGate> {
-  late final Stream<AppUserProfile?> _profile =
+  /// How long the profile may take to arrive before the splash screen admits
+  /// it is still waiting and offers a way out. A first launch with no
+  /// connection never receives an answer, and a spinner alone would leave the
+  /// person with no option but to clear the app's data.
+  static const Duration slowProfileAfter = Duration(seconds: 12);
+
+  late Stream<AppUserProfile?> _profile =
       widget.profileService.watchProfile(widget.user.uid);
   late final SystemControllerService _controllerService =
       SystemControllerService();
   FirestoreService? _firestoreService;
   AppLockController? _appLock;
+  Timer? _slowTimer;
+  bool _slow = false;
 
   /// Which workspace is on screen — the controller's, or one business's — or
   /// null when the profile shows an access screen instead.
   String? _workspace;
+
+  @override
+  void initState() {
+    super.initState();
+    _startSlowTimer();
+  }
+
+  void _startSlowTimer() {
+    _slowTimer?.cancel();
+    _slow = false;
+    _slowTimer = Timer(slowProfileAfter, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  /// A Firestore listener ends at its first error, so recovering from a
+  /// refused or failed profile read needs a fresh one.
+  void _retryProfile() {
+    setState(() {
+      _profile = widget.profileService.watchProfile(widget.user.uid);
+      _startSlowTimer();
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -304,6 +339,7 @@ class _RoleGateState extends State<_RoleGate> {
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     // Scheduled before the lock is released, so the next frame shows neither
     // the lock nor anything the session had open.
     _showWorkspace(null);
@@ -333,8 +369,13 @@ class _RoleGateState extends State<_RoleGate> {
     AsyncSnapshot<AppUserProfile?> snapshot,
   ) {
     if (snapshot.connectionState == ConnectionState.waiting) {
-      return const SplashScreen();
+      if (!_slow) return const SplashScreen();
+      return SplashScreen(
+        slowMessage: context.l10n.auditAuthStillConnecting,
+        authService: widget.authService,
+      );
     }
+    _slowTimer?.cancel();
     if (snapshot.hasError) {
       return AccessStateScreen(
         icon: Icons.gpp_bad_outlined,
@@ -342,6 +383,7 @@ class _RoleGateState extends State<_RoleGate> {
         message: context.l10n.authProfileErrorMessage,
         authService: widget.authService,
         tone: AccessTone.danger,
+        onRetry: _retryProfile,
       );
     }
     final profile = snapshot.data;
@@ -370,7 +412,12 @@ class _RoleGateState extends State<_RoleGate> {
         tone: AccessTone.warning,
       );
     }
-    if (!profile.active || profile.isSuspended) {
+    // The rules open a wholesaler's books only when the status is exactly
+    // "active"; anything else would open a workspace whose every read is
+    // refused, so it is treated as paused access.
+    if (!profile.active ||
+        profile.isSuspended ||
+        (profile.isWholesaler && profile.status != 'active')) {
       return AccessStateScreen(
         icon: Icons.pause_circle_outline,
         title: context.l10n.authSuspendedTitle,
@@ -386,7 +433,9 @@ class _RoleGateState extends State<_RoleGate> {
         controllerService: _controllerService,
       );
     }
-    if (profile.businessId.isEmpty) {
+    // A wholesaler's business is their own account: the rules refuse every
+    // read when the two differ, so that workspace would only show errors.
+    if (profile.businessId.isEmpty || profile.businessId != widget.user.uid) {
       return AccessStateScreen(
         icon: Icons.storefront_outlined,
         title: context.l10n.authIncompleteTitle,
@@ -488,13 +537,19 @@ class _InvitationVerificationScreenState
     }
   }
 
+  bool _signingOut = false;
+
   Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
     try {
       await widget.authService.signOut();
     } catch (_) {
       if (mounted) {
         setState(() => _error = context.l10n.authSignOutFailed);
       }
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
     }
   }
 
@@ -578,7 +633,9 @@ class _InvitationVerificationScreenState
                         ],
                         const SizedBox(height: 24),
                         FilledButton.icon(
-                          onPressed: _busy || _resending ? null : _continue,
+                          onPressed: _busy || _resending || _signingOut
+                              ? null
+                              : _continue,
                           icon: _busy
                               ? const SizedBox.square(
                                   dimension: 18,
@@ -596,7 +653,9 @@ class _InvitationVerificationScreenState
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
-                          onPressed: _busy || _resending ? null : _resend,
+                          onPressed: _busy || _resending || _signingOut
+                              ? null
+                              : _resend,
                           icon: const Icon(Icons.refresh_outlined, size: 19),
                           label: Text(
                             _resending
@@ -606,8 +665,18 @@ class _InvitationVerificationScreenState
                         ),
                         const SizedBox(height: 8),
                         TextButton(
-                          onPressed: _signOut,
-                          child: Text(l10n.authUseDifferentAccount),
+                          // Stays available while a check is running: a claim
+                          // that never hears back from the server must not
+                          // trap the person on this screen.
+                          onPressed: _signingOut ? null : _signOut,
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          child: Text(
+                            _signingOut
+                                ? l10n.authSigningOut
+                                : l10n.authUseDifferentAccount,
+                          ),
                         ),
                         PrivacyLinks(accountEmail: widget.email),
                       ],
@@ -746,54 +815,118 @@ class _BrandLogo extends StatelessWidget {
 }
 
 class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({this.slowMessage, this.authService, super.key});
+
+  /// Shown, with a way to sign out, once loading has taken long enough that
+  /// the person may be stuck, for example on a first launch with no
+  /// connection.
+  final String? slowMessage;
+  final AuthService? authService;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
+    final slowMessage = this.slowMessage;
+    final authService = this.authService;
     return Scaffold(
       body: _StateBackdrop(
         child: Center(
-          child: Semantics(
-            container: true,
-            liveRegion: true,
-            label: l10n.authSplashSemantics,
-            child: ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const _BrandLogo(size: 68),
-                    const SizedBox(height: 26),
-                    Text(
-                      'WholesaleMate',
-                      style: context.texts.headlineSmall,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.authPreparingWorkspace,
-                      style: context.texts.bodyMedium?.copyWith(
-                        color: palette.subtle,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: slowMessage ?? l10n.authSplashSemantics,
+                    child: ExcludeSemantics(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const _BrandLogo(size: 68),
+                          const SizedBox(height: 26),
+                          Text(
+                            'WholesaleMate',
+                            style: context.texts.headlineSmall,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            slowMessage ?? l10n.authPreparingWorkspace,
+                            textAlign: TextAlign.center,
+                            style: context.texts.bodyMedium?.copyWith(
+                              color: palette.subtle,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          SizedBox(
+                            width: 168,
+                            child: LinearProgressIndicator(
+                              minHeight: 4,
+                              borderRadius: BorderRadius.circular(4),
+                              backgroundColor: palette.hairline,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                  ),
+                  if (slowMessage != null && authService != null) ...[
                     const SizedBox(height: 24),
-                    SizedBox(
-                      width: 168,
-                      child: LinearProgressIndicator(
-                        minHeight: 4,
-                        borderRadius: BorderRadius.circular(4),
-                        backgroundColor: palette.hairline,
-                      ),
-                    ),
+                    _SplashSignOutButton(authService: authService),
                   ],
-                ),
+                ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SplashSignOutButton extends StatefulWidget {
+  const _SplashSignOutButton({required this.authService});
+
+  final AuthService authService;
+
+  @override
+  State<_SplashSignOutButton> createState() => _SplashSignOutButtonState();
+}
+
+class _SplashSignOutButtonState extends State<_SplashSignOutButton> {
+  bool _signingOut = false;
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          context,
+          context.l10n.authSignOutConnectionFailed,
+          tone: MessageTone.danger,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return OutlinedButton.icon(
+      onPressed: _signingOut ? null : _signOut,
+      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+      icon: const Icon(Icons.logout, size: 19),
+      label: Text(_signingOut ? l10n.authSigningOut : l10n.commonSignOut),
     );
   }
 }
@@ -807,6 +940,7 @@ class AccessStateScreen extends StatelessWidget {
     required this.message,
     required this.authService,
     this.tone = AccessTone.warning,
+    this.onRetry,
     super.key,
   });
 
@@ -816,6 +950,10 @@ class AccessStateScreen extends StatelessWidget {
   final AuthService authService;
   final AccessTone tone;
 
+  /// Offered beside sign-out when the problem may clear by itself, such as a
+  /// profile that could not be loaded.
+  final VoidCallback? onRetry;
+
   @override
   Widget build(BuildContext context) {
     return _AccessStateBody(
@@ -824,6 +962,7 @@ class AccessStateScreen extends StatelessWidget {
       message: message,
       authService: authService,
       tone: tone,
+      onRetry: onRetry,
     );
   }
 }
@@ -835,6 +974,7 @@ class _AccessStateBody extends StatefulWidget {
     required this.message,
     required this.authService,
     required this.tone,
+    this.onRetry,
   });
 
   final IconData icon;
@@ -842,6 +982,7 @@ class _AccessStateBody extends StatefulWidget {
   final String message;
   final AuthService authService;
   final AccessTone tone;
+  final VoidCallback? onRetry;
 
   @override
   State<_AccessStateBody> createState() => _AccessStateBodyState();
@@ -1088,6 +1229,17 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
                           ),
                         ],
                         const SizedBox(height: 24),
+                        if (widget.onRetry != null) ...[
+                          OutlinedButton.icon(
+                            onPressed: _signingOut ? null : widget.onRetry,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52),
+                            ),
+                            icon: const Icon(Icons.refresh, size: 19),
+                            label: Text(l10n.commonTryAgain),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         FilledButton.icon(
                           onPressed: _signingOut ? null : _signOut,
                           style: FilledButton.styleFrom(

@@ -128,6 +128,90 @@ abstract class AppLocalizations {
   /// **'Appearance'**
   String get appearanceTitle;
 
+  /// No description provided for @auditAuthActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'That did not work. Check your connection and try again.'**
+  String get auditAuthActionFailed;
+
+  /// No description provided for @auditAuthAlreadyChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was already changed, perhaps on another phone. The list shows its current status.'**
+  String auditAuthAlreadyChanged(String name);
+
+  /// No description provided for @auditAuthChangeQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'No reply from the server yet. The change is saved on this phone and finishes when the connection returns. Check the list before trying again.'**
+  String get auditAuthChangeQueued;
+
+  /// No description provided for @auditAuthClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search and filters'**
+  String get auditAuthClearFilters;
+
+  /// No description provided for @auditAuthLateRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The server refused a change made earlier. Check the list and try again.'**
+  String get auditAuthLateRefused;
+
+  /// No description provided for @auditAuthReactivateStoreNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivate {store}'**
+  String auditAuthReactivateStoreNamed(String store);
+
+  /// No description provided for @auditAuthRequestsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Store requests could not be loaded, so some may be waiting.'**
+  String get auditAuthRequestsUnavailable;
+
+  /// No description provided for @auditAuthSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get auditAuthSaving;
+
+  /// No description provided for @auditAuthSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get auditAuthSending;
+
+  /// No description provided for @auditAuthSendingReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending reset email…'**
+  String get auditAuthSendingReset;
+
+  /// No description provided for @auditAuthStillConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Still connecting… Check your internet connection. Your account opens as soon as it loads, or you can sign out and try later.'**
+  String get auditAuthStillConnecting;
+
+  /// No description provided for @auditAuthSuspendStoreNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspend {store}'**
+  String auditAuthSuspendStoreNamed(String store);
+
+  /// No description provided for @audithomeSearchEntriesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search shop, description, method or amount'**
+  String get audithomeSearchEntriesHint;
+
+  /// Tooltip on the icon-only store switcher in the navigation rail.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch store (showing {store})'**
+  String audithomeStoreSwitcherTooltip(String store);
+
   /// No description provided for @authAccountCreatedVerify.
   ///
   /// In en, this message translates to:
@@ -722,6 +806,12 @@ abstract class AppLocalizations {
   /// **'Clear calculation'**
   String get calcClearCalculation;
 
+  /// No description provided for @calcCopyResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy result'**
+  String get calcCopyResult;
+
   /// No description provided for @calcCurrentAmount.
   ///
   /// In en, this message translates to:
@@ -799,6 +889,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Percent'**
   String get calcPercent;
+
+  /// No description provided for @calcResultCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied {amount}. Paste it into an amount box.'**
+  String calcResultCopied(String amount);
 
   /// No description provided for @calcSubtitle.
   ///
@@ -1658,6 +1754,12 @@ abstract class AppLocalizations {
   /// **'That amount looks too large.'**
   String get dialogAmountTooLarge;
 
+  /// No description provided for @dialogBangladeshMobileLength.
+  ///
+  /// In en, this message translates to:
+  /// **'A Bangladeshi mobile number has 11 digits, like 01712345678.'**
+  String get dialogBangladeshMobileLength;
+
   /// No description provided for @dialogBkashNumber.
   ///
   /// In en, this message translates to:
@@ -1765,6 +1867,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Different WhatsApp number'**
   String get dialogDifferentWhatsappNumber;
+
+  /// No description provided for @dialogDiscardChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get dialogDiscardChanges;
+
+  /// No description provided for @dialogDiscardChangesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed in this form will be lost.'**
+  String get dialogDiscardChangesMessage;
+
+  /// No description provided for @dialogDiscardChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get dialogDiscardChangesTitle;
 
   /// amount is already formatted money.
   ///
@@ -1886,6 +2006,12 @@ abstract class AppLocalizations {
   /// **'Enter a valid mobile number.'**
   String get dialogInvalidMobileNumber;
 
+  /// No description provided for @dialogKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get dialogKeepEditing;
+
   /// No description provided for @dialogLedgerReadOnly.
   ///
   /// In en, this message translates to:
@@ -1909,6 +2035,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mobile number'**
   String get dialogMobileNumber;
+
+  /// No description provided for @dialogMobileNumberHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a mobile number like 01712345678.'**
+  String get dialogMobileNumberHint;
 
   /// No description provided for @dialogNidOptional.
   ///
@@ -2053,6 +2185,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Person in charge'**
   String get dialogPersonInCharge;
+
+  /// No description provided for @dialogPhoneTooManyDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many digits. Check the number and try again.'**
+  String get dialogPhoneTooManyDigits;
 
   /// No description provided for @dialogPickStoreMessage.
   ///
@@ -3861,6 +3999,12 @@ abstract class AppLocalizations {
   /// **'Unlock'**
   String get lockUnlock;
 
+  /// No description provided for @lockUnlockFailedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not unlocked. Tap Unlock to try again — your phone\'s PIN, pattern or password works too. Still stuck? Sign out, then sign in with your WholesaleMate password.'**
+  String get lockUnlockFailedHint;
+
   /// No description provided for @lockWaiting.
   ///
   /// In en, this message translates to:
@@ -4353,6 +4497,12 @@ abstract class AppLocalizations {
   /// **'This year'**
   String get reportPeriodThisYear;
 
+  /// No description provided for @reportRangeDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{countText} days}}'**
+  String reportRangeDays(int count, String countText);
+
   /// No description provided for @reportSaleCount.
   ///
   /// In en, this message translates to:
@@ -4526,6 +4676,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Statement period'**
   String get statementPeriodHelp;
+
+  /// No description provided for @statementPreparingPdf.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing PDF…'**
+  String get statementPreparingPdf;
 
   /// No description provided for @statementSendWhatsApp.
   ///

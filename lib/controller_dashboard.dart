@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_lock.dart';
 import 'formatting.dart';
@@ -28,8 +29,18 @@ class ControllerDashboard extends StatefulWidget {
 }
 
 class _ControllerDashboardState extends State<ControllerDashboard> {
+  /// How long a change waits for the server before the controller is told it
+  /// is still on its way. Firestore keeps an offline write queued and its
+  /// future never completes, which otherwise leaves the screen silent.
+  static const Duration _ackTimeout = Duration(seconds: 10);
+
   String _query = '';
   BusinessStatus? _statusFilter;
+
+  /// Owned here rather than by the search field, so the words on screen and
+  /// the filter applied to the list stay the same after the list is replaced
+  /// by a loading or error view and comes back.
+  final TextEditingController _search = TextEditingController();
 
   /// Kept outside `build` so a search keystroke does not reopen Firestore
   /// listeners. A manual retry deliberately replaces them with fresh streams.
@@ -37,6 +48,10 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   late Stream<List<WholesalerInvite>> _invites;
   late Stream<List<Customer>> _customers;
   late Stream<List<LedgerTransaction>> _transactions;
+
+  /// The latest account list on screen, so an action confirmed in a dialog
+  /// acts on the account as it is now rather than as it was when tapped.
+  List<BusinessAccount> _latestBusinesses = const [];
 
   /// Stores and customer-to-store links, held in state rather than adding two
   /// more levels of `StreamBuilder` nesting. Both feed the money figures, so
@@ -49,7 +64,12 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   List<StoreRequest> _storeRequests = const [];
   Object? _storeError;
   Object? _accountError;
+  Object? _requestError;
   bool _signingOut = false;
+
+  /// Accounts, stores and requests with a change on its way, so a second tap
+  /// cannot send the same change twice.
+  final Set<String> _inFlight = <String>{};
 
   @override
   void initState() {
@@ -64,7 +84,6 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
     _transactions = widget.controllerService.watchAllTransactions();
     _storeSubscription?.cancel();
     _accountSubscription?.cancel();
-    _requestSubscription?.cancel();
     _stores = null;
     _storeAccounts = null;
     _storeError = null;
@@ -90,13 +109,25 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
               onError: (Object error) =>
                   mounted ? setState(() => _accountError = error) : null,
             );
-    // Losing this only hides the approval queue, never the account list, so it
-    // must not take the whole dashboard down.
+    _bindRequests();
+  }
+
+  /// Losing this only hides the approval queue, never the account list, so it
+  /// must not take the whole dashboard down — but it must not vanish
+  /// silently either, or waiting applications look like there are none.
+  void _bindRequests() {
+    _requestSubscription?.cancel();
+    _requestError = null;
     _requestSubscription =
         widget.controllerService.watchAllStoreRequests().listen(
-              (requests) =>
-                  mounted ? setState(() => _storeRequests = requests) : null,
-              onError: (_) {},
+              (requests) => mounted
+                  ? setState(() {
+                      _storeRequests = requests;
+                      _requestError = null;
+                    })
+                  : null,
+              onError: (Object error) =>
+                  mounted ? setState(() => _requestError = error) : null,
             );
   }
 
@@ -104,65 +135,158 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
     if (mounted) setState(_bindStreams);
   }
 
+  void _retryRequests() {
+    if (mounted) setState(_bindRequests);
+  }
+
   @override
   void dispose() {
     _storeSubscription?.cancel();
     _accountSubscription?.cancel();
     _requestSubscription?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
-  Future<void> _addWholesaler() async {
-    final input = await showDialog<_InviteInput>(
-      context: context,
-      builder: (_) => const _AddInviteDialog(),
-    );
-    if (input == null || !mounted) return;
+  /// Waits for the server to accept [write], reporting a write that is still
+  /// queued on this phone instead of claiming a save the server never saw.
+  Future<WriteOutcome> _acknowledge(Future<void> write) => acknowledgeWrite(
+        write,
+        timeout: _ackTimeout,
+        onLateError: (error, _) {
+          if (!mounted) return;
+          showAppMessage(
+            context,
+            error is ControllerFailure
+                ? error.message
+                : context.l10n.auditAuthLateRefused,
+            tone: MessageTone.danger,
+          );
+        },
+      );
+
+  /// Runs one controller change: refuses a second while [key] is busy, waits
+  /// for the server, and reports success, a queued change, or the failure.
+  Future<void> _perform({
+    required String key,
+    required Future<void> Function() write,
+    required String success,
+    bool waitForServer = true,
+  }) async {
+    if (!_inFlight.add(key)) return;
+    setState(() {});
     try {
-      await widget.controllerService.createWholesalerInvite(
-        businessName: input.businessName,
-        ownerName: input.ownerName,
-        email: input.email,
-        phone: input.phone,
-      );
+      final outcome = waitForServer
+          ? await _acknowledge(write())
+          : await write().then((_) => WriteOutcome.synced);
       if (!mounted) return;
-      showAppMessage(
-        context,
-        context.l10n.controllerInviteCreated(input.email),
-        tone: MessageTone.success,
-      );
+      if (outcome == WriteOutcome.pending) {
+        showAppMessage(
+          context,
+          context.l10n.auditAuthChangeQueued,
+          tone: MessageTone.pending,
+        );
+        return;
+      }
+      showAppMessage(context, success, tone: MessageTone.success);
     } on ControllerFailure catch (error) {
       if (!mounted) return;
       showAppMessage(context, error.message, tone: MessageTone.danger);
+    } catch (_) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        context.l10n.auditAuthActionFailed,
+        tone: MessageTone.danger,
+      );
+    } finally {
+      _inFlight.remove(key);
+      if (mounted) setState(() {});
     }
+  }
+
+  void _showAlreadyDone(String name) {
+    showAppMessage(context, context.l10n.auditAuthAlreadyChanged(name));
+  }
+
+  Future<void> _addWholesaler() async {
+    final l10n = context.l10n;
+    WriteOutcome? outcome;
+    final input = await showDialog<_InviteInput>(
+      context: context,
+      builder: (_) => _AddInviteDialog(
+        onSubmit: (input) async {
+          try {
+            outcome = await _acknowledge(
+              widget.controllerService.createWholesalerInvite(
+                businessName: input.businessName,
+                ownerName: input.ownerName,
+                email: input.email,
+                phone: input.phone,
+              ),
+            );
+            return null;
+          } on ControllerFailure catch (error) {
+            return error.message;
+          } catch (_) {
+            return l10n.auditAuthActionFailed;
+          }
+        },
+      ),
+    );
+    if (input == null || !mounted) return;
+    showAppMessage(
+      context,
+      outcome == WriteOutcome.pending
+          ? context.l10n.auditAuthChangeQueued
+          : context.l10n.controllerInviteCreated(input.email),
+      tone: outcome == WriteOutcome.pending
+          ? MessageTone.pending
+          : MessageTone.success,
+    );
   }
 
   Future<void> _editWholesaler(BusinessAccount business) async {
+    final l10n = context.l10n;
+    WriteOutcome? outcome;
     final input = await showDialog<_ProfileInput>(
       context: context,
-      builder: (_) => _EditWholesalerDialog(business: business),
+      builder: (_) => _EditWholesalerDialog(
+        business: business,
+        onSubmit: (input) async {
+          try {
+            outcome = await _acknowledge(
+              widget.controllerService.updateWholesaler(
+                uid: business.id,
+                businessName: input.businessName,
+                ownerName: input.ownerName,
+                phone: input.phone,
+              ),
+            );
+            return null;
+          } on ControllerFailure catch (error) {
+            return error.message;
+          } catch (_) {
+            return l10n.auditAuthActionFailed;
+          }
+        },
+      ),
     );
     if (input == null || !mounted) return;
-    try {
-      await widget.controllerService.updateWholesaler(
-        uid: business.id,
-        businessName: input.businessName,
-        ownerName: input.ownerName,
-        phone: input.phone,
-      );
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        context.l10n.controllerProfileUpdated(input.businessName),
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
-    }
+    showAppMessage(
+      context,
+      outcome == WriteOutcome.pending
+          ? context.l10n.auditAuthChangeQueued
+          : context.l10n.controllerProfileUpdated(input.businessName),
+      tone: outcome == WriteOutcome.pending
+          ? MessageTone.pending
+          : MessageTone.success,
+    );
   }
 
   Future<void> _changeStatus(BusinessAccount business) async {
+    final key = 'business:${business.id}';
+    if (_inFlight.contains(key)) return;
     final next =
         business.isActive ? BusinessStatus.suspended : BusinessStatus.active;
     final activating = next == BusinessStatus.active;
@@ -180,70 +304,75 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
       destructive: !activating,
     );
     if (!confirmed || !mounted) return;
-    try {
-      await widget.controllerService.setWholesalerStatus(business.id, next);
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        activating
-            ? context.l10n.controllerNowActive(business.businessName)
-            : context.l10n.controllerNowSuspended(business.businessName),
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
+    // Another controller may have made this change while the dialog was open.
+    final latest =
+        _latestBusinesses.where((item) => item.id == business.id).firstOrNull;
+    if (latest != null && latest.status == next) {
+      _showAlreadyDone(latest.businessName);
+      return;
     }
+    await _perform(
+      key: key,
+      write: () => widget.controllerService.setWholesalerStatus(
+        business.id,
+        next,
+      ),
+      success: activating
+          ? l10n.controllerNowActive(business.businessName)
+          : l10n.controllerNowSuspended(business.businessName),
+    );
   }
+
+  /// The request as it is now, which may have been reviewed elsewhere while
+  /// a dialog was open; the service refuses one that is no longer pending.
+  StoreRequest _latestRequest(StoreRequest request) =>
+      _storeRequests.where((item) => item.id == request.id).firstOrNull ??
+      request;
 
   /// Approves a store application, which is the only way a store comes into
   /// existence — the rules let nobody but a controller create one.
   Future<void> _approveStoreRequest(StoreRequest request) async {
+    final key = 'request:${request.id}';
+    if (_inFlight.contains(key)) return;
+    final l10n = context.l10n;
     final confirmed = await confirmAction(
       context,
-      title: context.l10n.controllerApproveStoreTitle(request.storeName),
-      message: context.l10n.controllerApproveStoreMessage,
-      confirmLabel: context.l10n.controllerApproveStore,
+      title: l10n.controllerApproveStoreTitle(request.storeName),
+      message: l10n.controllerApproveStoreMessage,
+      confirmLabel: l10n.controllerApproveStore,
     );
     if (!confirmed || !mounted) return;
-    try {
-      await widget.controllerService.approveStoreRequest(request);
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        context.l10n.controllerStoreOpened(request.storeName),
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
-    }
+    final latest = _latestRequest(request);
+    await _perform(
+      key: key,
+      write: () => widget.controllerService.approveStoreRequest(latest),
+      success: l10n.controllerStoreOpened(request.storeName),
+    );
   }
 
   /// Rejects an application, optionally saying why so the wholesaler can fix
   /// the details and apply again rather than guessing.
   Future<void> _rejectStoreRequest(StoreRequest request) async {
+    final key = 'request:${request.id}';
+    if (_inFlight.contains(key)) return;
+    final l10n = context.l10n;
     final reason = await showDialog<String>(
       context: context,
       builder: (_) => _RejectStoreDialog(storeName: request.storeName),
     );
     if (reason == null || !mounted) return;
-    try {
-      await widget.controllerService
-          .rejectStoreRequest(request, reason: reason);
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        context.l10n.controllerStoreRejected(request.storeName),
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
-    }
+    final latest = _latestRequest(request);
+    await _perform(
+      key: key,
+      write: () =>
+          widget.controllerService.rejectStoreRequest(latest, reason: reason),
+      success: l10n.controllerStoreRejected(request.storeName),
+    );
   }
 
   Future<void> _changeStoreStatus(Store store) async {
+    final key = 'store:${store.id}';
+    if (_inFlight.contains(key)) return;
     final next = store.isActive ? StoreStatus.suspended : StoreStatus.active;
     final activating = next == StoreStatus.active;
     final l10n = context.l10n;
@@ -260,66 +389,59 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
       destructive: !activating,
     );
     if (!confirmed || !mounted) return;
-    try {
-      await widget.controllerService.setStoreStatus(store.id, next);
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        activating
-            ? context.l10n.controllerNowActive(store.storeName)
-            : context.l10n.controllerNowSuspended(store.storeName),
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
+    final latest = _stores?.where((item) => item.id == store.id).firstOrNull;
+    if (latest != null && latest.status == next) {
+      _showAlreadyDone(latest.storeName);
+      return;
     }
+    await _perform(
+      key: key,
+      write: () => widget.controllerService.setStoreStatus(store.id, next),
+      success: activating
+          ? l10n.controllerNowActive(store.storeName)
+          : l10n.controllerNowSuspended(store.storeName),
+    );
   }
 
   Future<void> _sendPasswordReset(BusinessAccount business) async {
+    final key = 'reset:${business.id}';
+    if (_inFlight.contains(key)) return;
+    final l10n = context.l10n;
     final confirmed = await confirmAction(
       context,
-      title: context.l10n.controllerResetTitle,
-      message: context.l10n.controllerResetMessage(business.email),
-      confirmLabel: context.l10n.controllerResetConfirm,
+      title: l10n.controllerResetTitle,
+      message: l10n.controllerResetMessage(business.email),
+      confirmLabel: l10n.controllerResetConfirm,
     );
     if (!confirmed || !mounted) return;
-    try {
-      await widget.controllerService.sendPasswordReset(business.email);
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        context.l10n.controllerResetSent(business.email),
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
-    }
+    // Not a Firestore write: an offline request fails at once instead of
+    // queueing, so there is nothing to wait out.
+    await _perform(
+      key: key,
+      waitForServer: false,
+      write: () => widget.controllerService.sendPasswordReset(business.email),
+      success: l10n.controllerResetSent(business.email),
+    );
   }
 
   Future<void> _cancelInvite(WholesalerInvite invite) async {
+    final key = 'invite:${invite.email}';
+    if (_inFlight.contains(key)) return;
+    final l10n = context.l10n;
     final confirmed = await confirmAction(
       context,
-      title: context.l10n.controllerCancelInviteTitle,
-      message: context.l10n.controllerCancelInviteMessage(invite.email),
-      confirmLabel: context.l10n.controllerCancelInvite,
-      cancelLabel: context.l10n.controllerKeepInvite,
+      title: l10n.controllerCancelInviteTitle,
+      message: l10n.controllerCancelInviteMessage(invite.email),
+      confirmLabel: l10n.controllerCancelInvite,
+      cancelLabel: l10n.controllerKeepInvite,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    try {
-      await widget.controllerService.cancelInvite(invite.email);
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        context.l10n.controllerInviteCancelled,
-        tone: MessageTone.success,
-      );
-    } on ControllerFailure catch (error) {
-      if (!mounted) return;
-      showAppMessage(context, error.message, tone: MessageTone.danger);
-    }
+    await _perform(
+      key: key,
+      write: () => widget.controllerService.cancelInvite(invite.email),
+      success: l10n.controllerInviteCancelled,
+    );
   }
 
   Future<void> _signOut() async {
@@ -330,8 +452,8 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
       message: context.l10n.controllerSignOutMessage,
       confirmLabel: context.l10n.commonSignOut,
     );
-    if (!confirmed || !mounted) return;
-    _signingOut = true;
+    if (!confirmed || !mounted || _signingOut) return;
+    setState(() => _signingOut = true);
     try {
       await widget.authService.signOut();
     } catch (_) {
@@ -342,7 +464,7 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
         tone: MessageTone.danger,
       );
     } finally {
-      _signingOut = false;
+      if (mounted) setState(() => _signingOut = false);
     }
   }
 
@@ -375,6 +497,8 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                           _stores,
                           _storeAccounts,
                         ].any((data) => data == null);
+                    _latestBusinesses =
+                        businessSnapshot.data ?? _latestBusinesses;
                     final compact =
                         MediaQuery.sizeOf(context).width < Breakpoints.compact;
 
@@ -440,7 +564,7 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                             icon: const Icon(Icons.translate),
                           ),
                           IconButton(
-                            onPressed: _signOut,
+                            onPressed: _signingOut ? null : _signOut,
                             tooltip: context.l10n.commonSignOut,
                             style: IconButton.styleFrom(
                               minimumSize: const Size.square(48),
@@ -468,6 +592,10 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                                   stores: _stores!,
                                   accounts: _storeAccounts!,
                                   storeRequests: _storeRequests,
+                                  requestError: _requestError,
+                                  onRetryRequests: _retryRequests,
+                                  busy: Set.unmodifiable(_inFlight),
+                                  searchController: _search,
                                   onApproveStore: _approveStoreRequest,
                                   onRejectStore: _rejectStoreRequest,
                                   onToggleStore: _changeStoreStatus,
@@ -513,6 +641,10 @@ class _ControllerBody extends StatelessWidget {
     required this.stores,
     required this.accounts,
     required this.storeRequests,
+    required this.requestError,
+    required this.onRetryRequests,
+    required this.busy,
+    required this.searchController,
     required this.onApproveStore,
     required this.onRejectStore,
     required this.onToggleStore,
@@ -534,6 +666,13 @@ class _ControllerBody extends StatelessWidget {
   final List<Store> stores;
   final List<StoreCustomer> accounts;
   final List<StoreRequest> storeRequests;
+  final Object? requestError;
+  final VoidCallback onRetryRequests;
+
+  /// Keys of the accounts, stores, requests and invitations with a change on
+  /// its way; their buttons wait for it rather than sending it twice.
+  final Set<String> busy;
+  final TextEditingController searchController;
   final ValueChanged<StoreRequest> onApproveStore;
   final ValueChanged<StoreRequest> onRejectStore;
   final ValueChanged<Store> onToggleStore;
@@ -666,6 +805,10 @@ class _ControllerBody extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (requestError != null) ...[
+                      const SizedBox(height: 20),
+                      _RequestsUnavailable(onRetry: onRetryRequests),
+                    ],
                     if (pendingRequests.isNotEmpty) ...[
                       const SizedBox(height: 30),
                       SectionHeader(
@@ -684,6 +827,7 @@ class _ControllerBody extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _StoreRequestCard(
                             request: request,
+                            busy: busy.contains('request:${request.id}'),
                             businessName: businessNameById[request.ownerId] ??
                                 l10n.controllerUnknownWholesaler,
                             onApprove: () => onApproveStore(request),
@@ -709,6 +853,7 @@ class _ControllerBody extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _InviteCard(
                             invite: invite,
+                            busy: busy.contains('invite:${invite.email}'),
                             onCancel: () => onCancelInvite(invite),
                           ),
                         ),
@@ -723,6 +868,7 @@ class _ControllerBody extends StatelessWidget {
                     LayoutBuilder(
                       builder: (context, inner) {
                         final searchField = AppSearchField(
+                          controller: searchController,
                           hintText: inner.maxWidth < 520
                               ? l10n.controllerSearchShort
                               : l10n.controllerSearchLong,
@@ -774,6 +920,19 @@ class _ControllerBody extends StatelessWidget {
                         icon: Icons.search_off,
                         title: l10n.controllerNoMatchesTitle,
                         message: l10n.controllerNoMatchesMessage,
+                        action: OutlinedButton.icon(
+                          onPressed: () {
+                            searchController.clear();
+                            onQueryChanged('');
+                            onStatusFilterChanged(null);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          icon: const Icon(Icons.filter_alt_off_outlined,
+                              size: 18),
+                          label: Text(l10n.auditAuthClearFilters),
+                        ),
                       )
                     else
                       for (final business in filtered)
@@ -799,6 +958,7 @@ class _ControllerBody extends StatelessWidget {
                               return _BusinessCard(
                                 business: business,
                                 stores: businessStores,
+                                busy: busy,
                                 onToggleStore: onToggleStore,
                                 storeCount: businessStores.length,
                                 activeStoreCount: businessStores
@@ -869,23 +1029,30 @@ class _ControllerHero extends StatelessWidget {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  StatusPill(
-                    label: l10n.controllerWorkspacePill,
-                    color: palette.brand,
-                    background: context.colors.primaryContainer,
-                    icon: Icons.admin_panel_settings_outlined,
+                  _FitPill(
+                    child: StatusPill(
+                      label: l10n.controllerWorkspacePill,
+                      color: palette.brand,
+                      background: context.colors.primaryContainer,
+                      icon: Icons.admin_panel_settings_outlined,
+                    ),
                   ),
-                  StatusPill(
-                    label: l10n.controllerAccountCountPill(accountCount),
-                    color: palette.subtle,
-                    background: palette.canvas,
+                  _FitPill(
+                    child: StatusPill(
+                      label: l10n.controllerAccountCountPill(accountCount),
+                      color: palette.subtle,
+                      background: palette.canvas,
+                    ),
                   ),
                   if (pendingCount > 0)
-                    StatusPill(
-                      label: l10n.controllerAwaitingApprovalPill(pendingCount),
-                      color: palette.warning,
-                      background: palette.warningContainer,
-                      icon: Icons.schedule_outlined,
+                    _FitPill(
+                      child: StatusPill(
+                        label:
+                            l10n.controllerAwaitingApprovalPill(pendingCount),
+                        color: palette.warning,
+                        background: palette.warningContainer,
+                        icon: Icons.schedule_outlined,
+                      ),
                     ),
                 ],
               ),
@@ -970,10 +1137,15 @@ class _StatusFilters extends StatelessWidget {
 }
 
 class _InviteCard extends StatelessWidget {
-  const _InviteCard({required this.invite, required this.onCancel});
+  const _InviteCard({
+    required this.invite,
+    required this.onCancel,
+    this.busy = false,
+  });
 
   final WholesalerInvite invite;
   final VoidCallback onCancel;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -1036,7 +1208,7 @@ class _InviteCard extends StatelessWidget {
       ],
     );
     final cancelButton = TextButton.icon(
-      onPressed: onCancel,
+      onPressed: busy ? null : onCancel,
       style: TextButton.styleFrom(
         foregroundColor: palette.sell,
         minimumSize: const Size(48, 48),
@@ -1121,6 +1293,7 @@ class _BusinessCard extends StatelessWidget {
   const _BusinessCard({
     required this.business,
     required this.stores,
+    required this.busy,
     required this.onToggleStore,
     required this.storeCount,
     required this.activeStoreCount,
@@ -1140,6 +1313,9 @@ class _BusinessCard extends StatelessWidget {
   final List<Store> stores;
   final ValueChanged<Store> onToggleStore;
 
+  /// Keys of changes on their way, from the dashboard.
+  final Set<String> busy;
+
   /// Stores under this wholesaler's umbrella, and how many are active. The
   /// figures below cover the active ones only.
   final int storeCount;
@@ -1155,6 +1331,8 @@ class _BusinessCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final statusBusy = busy.contains('business:${business.id}');
+    final resetBusy = busy.contains('reset:${business.id}');
     final (Color statusColor, Color statusSurface, IconData statusIcon) =
         switch (business.status) {
       BusinessStatus.active => (
@@ -1221,14 +1399,16 @@ class _BusinessCard extends StatelessWidget {
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          StatusPill(
-                            label: _businessStatusLabel(
-                              context.l10n,
-                              business.status,
-                            ).toUpperCase(),
-                            color: statusColor,
-                            background: statusSurface,
-                            icon: statusIcon,
+                          _FitPill(
+                            child: StatusPill(
+                              label: _businessStatusLabel(
+                                context.l10n,
+                                business.status,
+                              ).toUpperCase(),
+                              color: statusColor,
+                              background: statusSurface,
+                              icon: statusIcon,
+                            ),
                           ),
                           if (business.createdAt != null)
                             Text(
@@ -1286,6 +1466,7 @@ class _BusinessCard extends StatelessWidget {
                       ),
                       PopupMenuItem(
                         value: _BusinessCardAction.toggleStatus,
+                        enabled: !statusBusy,
                         height: 48,
                         child: _PopupActionLabel(
                           icon: business.isActive
@@ -1301,6 +1482,7 @@ class _BusinessCard extends StatelessWidget {
                       ),
                       PopupMenuItem(
                         value: _BusinessCardAction.passwordReset,
+                        enabled: !resetBusy,
                         height: 48,
                         child: _PopupActionLabel(
                           icon: Icons.lock_reset_outlined,
@@ -1346,13 +1528,17 @@ class _BusinessCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              _StoreList(stores: stores, onToggleStatus: onToggleStore),
+              _StoreList(
+                stores: stores,
+                onToggleStatus: onToggleStore,
+                busy: busy,
+              ),
             ],
             if (business.isPending) ...[
               const SizedBox(height: 14),
               _PendingActivationBanner(
                 businessName: business.businessName,
-                onActivate: onStatus,
+                onActivate: statusBusy ? null : onStatus,
               ),
             ],
           ],
@@ -1435,7 +1621,7 @@ class _PendingActivationBanner extends StatelessWidget {
   });
 
   final String businessName;
-  final VoidCallback onActivate;
+  final VoidCallback? onActivate;
 
   @override
   Widget build(BuildContext context) {
@@ -1553,8 +1739,109 @@ class _InviteInput {
   final String phone;
 }
 
+/// Sends a dialog's input; returns null once it is saved (or queued), or the
+/// message to show inside the dialog so nothing typed is lost.
+typedef _DialogSubmit<T> = Future<String?> Function(T input);
+
+/// Length as the services below check it. A field's own counter counts
+/// letters, but one Bangla conjunct such as "ক্ষ" is several characters to
+/// the server, so a letter count would let a name look short enough and
+/// still be refused. Never shorter than the rules' count, so text that
+/// passes here passes there.
+int _serverLength(String? value) => (value ?? '').trim().length;
+
+/// A field counter that agrees with [_serverLength] and the validators.
+InputCounterWidgetBuilder _counterFor(TextEditingController controller) => (
+      BuildContext context, {
+      required int currentLength,
+      required int? maxLength,
+      required bool isFocused,
+    }) {
+      final used = _serverLength(controller.text);
+      final over = maxLength != null && used > maxLength;
+      return Text(
+        '${formatCount(used)}/${formatCount(maxLength ?? 0)}',
+        style: context.texts.bodySmall?.copyWith(
+          color: over ? context.colors.error : context.palette.subtle,
+        ),
+      );
+    };
+
+/// The error banner shown inside a controller dialog when sending failed.
+class _DialogError extends StatelessWidget {
+  const _DialogError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: context.colors.errorContainer,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline, size: 18, color: context.colors.error),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: context.texts.bodySmall?.copyWith(
+                  color: context.colors.error,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The confirm button of a controller dialog, with a spinner while sending.
+class _DialogSubmitButton extends StatelessWidget {
+  const _DialogSubmitButton({
+    required this.busy,
+    required this.onPressed,
+    required this.label,
+    required this.busyLabel,
+    required this.icon,
+  });
+
+  final bool busy;
+  final VoidCallback onPressed;
+  final String label;
+  final String busyLabel;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: busy ? null : onPressed,
+      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+      icon: busy
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(icon, size: 18),
+      label: Text(busy ? busyLabel : label),
+    );
+  }
+}
+
 class _AddInviteDialog extends StatefulWidget {
-  const _AddInviteDialog();
+  const _AddInviteDialog({required this.onSubmit});
+
+  final _DialogSubmit<_InviteInput> onSubmit;
 
   @override
   State<_AddInviteDialog> createState() => _AddInviteDialogState();
@@ -1566,6 +1853,8 @@ class _AddInviteDialogState extends State<_AddInviteDialog> {
   final _owner = TextEditingController();
   final _email = TextEditingController();
   final _phone = TextEditingController();
+  bool _busy = false;
+  String? _error;
 
   static final RegExp _emailPattern = RegExp(r'^[^\s@/]+@[^\s@/]+\.[^\s@/]+$');
 
@@ -1590,153 +1879,187 @@ class _AddInviteDialogState extends State<_AddInviteDialog> {
   ) {
     final missing = _required(value, label);
     if (missing != null) return missing;
-    if (value!.trim().length > maxLength) {
+    if (_serverLength(value) > maxLength) {
       return context.l10n.controllerFieldTooLong(label, maxLength);
     }
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     if (!_formKey.currentState!.validate()) return;
-    Navigator.pop(
-      context,
-      _InviteInput(
-        businessName: _business.text.trim(),
-        ownerName: _owner.text.trim(),
-        email: _email.text.trim().toLowerCase(),
-        phone: _phone.text.trim(),
-      ),
+    final input = _InviteInput(
+      businessName: _business.text.trim(),
+      ownerName: _owner.text.trim(),
+      email: _email.text.trim().toLowerCase(),
+      phone: _phone.text.trim(),
     );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.onSubmit(input);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, input);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    return AlertDialog(
-      insetPadding: const EdgeInsets.all(16),
-      title: Text(l10n.controllerInviteDialogTitle),
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: _business,
-                  autofocus: true,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: l10n.controllerBusinessName,
-                    prefixIcon: const Icon(Icons.storefront_outlined, size: 19),
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        insetPadding: const EdgeInsets.all(16),
+        scrollable: true,
+        title: Text(l10n.controllerInviteDialogTitle),
+        content: SizedBox(
+          width: 460,
+          child: AutofillGroup(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: _business,
+                    autofocus: true,
+                    enabled: !_busy,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: l10n.controllerBusinessName,
+                      prefixIcon:
+                          const Icon(Icons.storefront_outlined, size: 19),
+                    ),
+                    validator: (value) => _boundedRequired(
+                        value, l10n.controllerBusinessName, 160),
                   ),
-                  validator: (value) =>
-                      _boundedRequired(value, l10n.controllerBusinessName, 160),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _owner,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: l10n.controllerOwnerName,
-                    prefixIcon: const Icon(Icons.person_outline, size: 19),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _owner,
+                    enabled: !_busy,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: l10n.controllerOwnerName,
+                      prefixIcon: const Icon(Icons.person_outline, size: 19),
+                    ),
+                    validator: (value) =>
+                        _boundedRequired(value, l10n.controllerOwnerName, 120),
                   ),
-                  validator: (value) =>
-                      _boundedRequired(value, l10n.controllerOwnerName, 120),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: l10n.controllerLoginEmail,
-                    prefixIcon: const Icon(Icons.mail_outline, size: 19),
-                    helperText: l10n.controllerLoginEmailHelper,
-                    helperMaxLines: 2,
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _email,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: l10n.controllerLoginEmail,
+                      prefixIcon: const Icon(Icons.mail_outline, size: 19),
+                      helperText: l10n.controllerLoginEmailHelper,
+                      helperMaxLines: 3,
+                    ),
+                    validator: (value) {
+                      final missing = _required(value, l10n.controllerEmail);
+                      if (missing != null) return missing;
+                      final email = value!.trim().toLowerCase();
+                      if (email.length > 254) {
+                        return l10n.controllerFieldTooLong(
+                          l10n.controllerEmail,
+                          254,
+                        );
+                      }
+                      if (!_emailPattern.hasMatch(email)) {
+                        return l10n.controllerInvalidEmail;
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    final missing = _required(value, l10n.controllerEmail);
-                    if (missing != null) return missing;
-                    final email = value!.trim().toLowerCase();
-                    if (email.length > 254) {
-                      return l10n.controllerFieldTooLong(
-                        l10n.controllerEmail,
-                        254,
-                      );
-                    }
-                    if (!_emailPattern.hasMatch(email)) {
-                      return l10n.controllerInvalidEmail;
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: l10n.controllerPhoneNumber,
-                    prefixIcon: const Icon(Icons.call_outlined, size: 19),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _phone,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: InputDecoration(
+                      labelText: l10n.controllerPhoneNumber,
+                      prefixIcon: const Icon(Icons.call_outlined, size: 19),
+                    ),
+                    validator: (value) {
+                      final missing =
+                          _required(value, l10n.controllerPhoneNumber);
+                      if (missing != null) return missing;
+                      final phone = value!.trim();
+                      if (phone.length < 7 || phone.length > 32) {
+                        return l10n.controllerPhoneLength;
+                      }
+                      return null;
+                    },
                   ),
-                  validator: (value) {
-                    final missing =
-                        _required(value, l10n.controllerPhoneNumber);
-                    if (missing != null) return missing;
-                    final phone = value!.trim();
-                    if (phone.length < 7 || phone.length > 32) {
-                      return l10n.controllerPhoneLength;
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: palette.canvas,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: palette.hairline),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.lightbulb_outline,
-                        size: 16,
-                        color: palette.subtle,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          l10n.controllerInviteTip,
-                          style: context.texts.bodySmall?.copyWith(
-                            color: palette.subtle,
-                            height: 1.5,
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: palette.canvas,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: palette.hairline),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.lightbulb_outline,
+                          size: 16,
+                          color: palette.subtle,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.controllerInviteTip,
+                            style: context.texts.bodySmall?.copyWith(
+                              color: palette.subtle,
+                              height: 1.5,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    _DialogError(message: _error!),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(l10n.commonCancel),
+          ),
+          _DialogSubmitButton(
+            busy: _busy,
+            onPressed: _submit,
+            icon: Icons.mark_email_unread_outlined,
+            label: l10n.controllerCreateInvite,
+            busyLabel: l10n.auditAuthSending,
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton.icon(
-          onPressed: _submit,
-          icon: const Icon(Icons.mark_email_unread_outlined, size: 18),
-          label: Text(l10n.controllerCreateInvite),
-        ),
-      ],
     );
   }
 }
@@ -1754,9 +2077,13 @@ class _ProfileInput {
 }
 
 class _EditWholesalerDialog extends StatefulWidget {
-  const _EditWholesalerDialog({required this.business});
+  const _EditWholesalerDialog({
+    required this.business,
+    required this.onSubmit,
+  });
 
   final BusinessAccount business;
+  final _DialogSubmit<_ProfileInput> onSubmit;
 
   @override
   State<_EditWholesalerDialog> createState() => _EditWholesalerDialogState();
@@ -1770,6 +2097,8 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
       TextEditingController(text: widget.business.ownerName);
   late final TextEditingController _phone =
       TextEditingController(text: widget.business.phone);
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -1787,43 +2116,63 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
   String? _boundedRequired(String? value, String label, int maxLength) {
     final missing = _required(value, label);
     if (missing != null) return missing;
-    if (value!.trim().length > maxLength) {
+    if (_serverLength(value) > maxLength) {
       return context.l10n.controllerFieldTooLong(label, maxLength);
     }
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
     if (!_formKey.currentState!.validate()) return;
-    Navigator.pop(
-      context,
-      _ProfileInput(
-        businessName: _business.text.trim(),
-        ownerName: _owner.text.trim(),
-        phone: _phone.text.trim(),
-      ),
+    final input = _ProfileInput(
+      businessName: _business.text.trim(),
+      ownerName: _owner.text.trim(),
+      phone: _phone.text.trim(),
     );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.onSubmit(input);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context, input);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AlertDialog(
-      insetPadding: const EdgeInsets.all(16),
-      title: Text(l10n.controllerEditDialogTitle),
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        insetPadding: const EdgeInsets.all(16),
+        scrollable: true,
+        title: Text(l10n.controllerEditDialogTitle),
+        content: SizedBox(
+          width: 460,
+          child: Form(
+            key: _formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextFormField(
                   controller: _business,
+                  // Counted and refused by the validator rather than cut off
+                  // by letter count, which is not how the server counts.
                   maxLength: 160,
+                  maxLengthEnforcement: MaxLengthEnforcement.none,
+                  buildCounter: _counterFor(_business),
                   autofocus: true,
+                  enabled: !_busy,
                   textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: l10n.controllerBusinessName,
                     prefixIcon: const Icon(Icons.storefront_outlined, size: 19),
@@ -1835,7 +2184,11 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
                 TextFormField(
                   controller: _owner,
                   maxLength: 120,
+                  maxLengthEnforcement: MaxLengthEnforcement.none,
+                  buildCounter: _counterFor(_owner),
+                  enabled: !_busy,
                   textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: l10n.controllerOwnerName,
                     prefixIcon: const Icon(Icons.person_outline, size: 19),
@@ -1851,14 +2204,19 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
                     labelText: l10n.controllerLoginEmail,
                     prefixIcon: const Icon(Icons.lock_outline, size: 19),
                     helperText: l10n.controllerEmailLockedHelper,
-                    helperMaxLines: 2,
+                    helperMaxLines: 3,
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _phone,
                   maxLength: 32,
+                  maxLengthEnforcement: MaxLengthEnforcement.none,
+                  buildCounter: _counterFor(_phone),
+                  enabled: !_busy,
                   keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
                     labelText: l10n.controllerPhoneNumber,
                     prefixIcon: const Icon(Icons.call_outlined, size: 19),
@@ -1874,22 +2232,29 @@ class _EditWholesalerDialogState extends State<_EditWholesalerDialog> {
                     return null;
                   },
                 ),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  _DialogError(message: _error!),
+                ],
               ],
             ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: Text(l10n.commonCancel),
+          ),
+          _DialogSubmitButton(
+            busy: _busy,
+            onPressed: _submit,
+            icon: Icons.check,
+            label: l10n.controllerSaveChanges,
+            busyLabel: l10n.auditAuthSaving,
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(l10n.controllerSaveChanges),
-        ),
-      ],
     );
   }
 }
@@ -1909,6 +2274,9 @@ class _RejectStoreDialog extends StatefulWidget {
 }
 
 class _RejectStoreDialogState extends State<_RejectStoreDialog> {
+  static const int _maxReason = 500;
+
+  final _formKey = GlobalKey<FormState>();
   final _reason = TextEditingController();
 
   @override
@@ -1917,49 +2285,127 @@ class _RejectStoreDialogState extends State<_RejectStoreDialog> {
     super.dispose();
   }
 
+  void _submit() {
+    // Checked here, as the server checks it, so a long Bangla reason is not
+    // refused after the dialog has closed and taken the typing with it.
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.pop(context, _reason.text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.all(16),
       title: Text(l10n.controllerRejectTitle(widget.storeName)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.controllerRejectMessage,
-            style: context.texts.bodySmall
-                ?.copyWith(color: context.palette.subtle),
+      content: SizedBox(
+        width: 460,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.controllerRejectMessage,
+                style: context.texts.bodySmall
+                    ?.copyWith(color: context.palette.subtle),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _reason,
+                maxLines: 3,
+                maxLength: _maxReason,
+                maxLengthEnforcement: MaxLengthEnforcement.none,
+                buildCounter: _counterFor(_reason),
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: l10n.controllerReasonLabel,
+                  hintText: l10n.controllerReasonHint,
+                  alignLabelWithHint: true,
+                ),
+                validator: (value) => _serverLength(value) > _maxReason
+                    ? l10n.controllerFieldTooLong(
+                        l10n.controllerReasonLabel,
+                        _maxReason,
+                      )
+                    : null,
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _reason,
-            maxLines: 3,
-            maxLength: 500,
-            autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: l10n.controllerReasonLabel,
-              hintText: l10n.controllerReasonHint,
-              alignLabelWithHint: true,
-            ),
-          ),
-        ],
+        ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           child: Text(l10n.controllerKeepPending),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, _reason.text),
+          onPressed: _submit,
           style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
             backgroundColor: context.colors.error,
             foregroundColor: context.colors.onError,
           ),
           child: Text(l10n.controllerRejectRequest),
         ),
       ],
+    );
+  }
+}
+
+/// Shown in place of the approval queue when it could not be loaded, so
+/// waiting store applications never look like there are none.
+class _RequestsUnavailable extends StatelessWidget {
+  const _RequestsUnavailable({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: palette.warningContainer.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+        border: Border.all(color: palette.warning.withValues(alpha: 0.22)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sync_problem_outlined,
+                  size: 18, color: palette.warning),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  l10n.auditAuthRequestsUnavailable,
+                  style: context.texts.bodySmall?.copyWith(
+                    color: palette.warning,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          TextButton.icon(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            icon: const Icon(Icons.refresh, size: 18),
+            label: Text(l10n.commonTryAgain),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1971,9 +2417,11 @@ class _StoreRequestCard extends StatelessWidget {
     required this.businessName,
     required this.onApprove,
     required this.onReject,
+    this.busy = false,
   });
 
   final StoreRequest request;
+  final bool busy;
 
   /// The umbrella the store would sit under, so the controller can see whose
   /// account is growing without cross-referencing ids.
@@ -2029,7 +2477,7 @@ class _StoreRequestCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         context.l10n.controllerRequestedBy(businessName),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: context.texts.bodySmall
                             ?.copyWith(color: palette.subtle),
@@ -2048,7 +2496,7 @@ class _StoreRequestCard extends StatelessWidget {
                         context.l10n.controllerPersonInCharge(
                           request.ownerName,
                         ),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: context.texts.bodySmall
                             ?.copyWith(color: palette.subtle),
@@ -2080,7 +2528,7 @@ class _StoreRequestCard extends StatelessWidget {
               alignment: WrapAlignment.end,
               children: [
                 OutlinedButton.icon(
-                  onPressed: onReject,
+                  onPressed: busy ? null : onReject,
                   icon: const Icon(Icons.close, size: 17),
                   label: Text(context.l10n.controllerReject),
                   style: OutlinedButton.styleFrom(
@@ -2089,8 +2537,13 @@ class _StoreRequestCard extends StatelessWidget {
                   ),
                 ),
                 FilledButton.icon(
-                  onPressed: onApprove,
-                  icon: const Icon(Icons.check, size: 17),
+                  onPressed: busy ? null : onApprove,
+                  icon: busy
+                      ? const SizedBox.square(
+                          dimension: 17,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check, size: 17),
                   label: Text(context.l10n.controllerApproveStore),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 48),
@@ -2107,10 +2560,15 @@ class _StoreRequestCard extends StatelessWidget {
 
 /// The stores under one wholesaler, with a per-store suspend control.
 class _StoreList extends StatelessWidget {
-  const _StoreList({required this.stores, required this.onToggleStatus});
+  const _StoreList({
+    required this.stores,
+    required this.onToggleStatus,
+    this.busy = const <String>{},
+  });
 
   final List<Store> stores;
   final ValueChanged<Store> onToggleStatus;
+  final Set<String> busy;
 
   @override
   Widget build(BuildContext context) {
@@ -2121,57 +2579,113 @@ class _StoreList extends StatelessWidget {
         style: context.texts.bodySmall?.copyWith(color: palette.subtle),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // On a small phone, or with large text, the status and the button
+        // no longer fit beside the name: they move to a line of their own
+        // rather than squeezing the name away or overflowing the card.
+        final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+        final stacked = constraints.maxWidth < 400 || largeText;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final store in stores)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _storeRow(context, store, stacked),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _storeRow(BuildContext context, Store store, bool stacked) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final color = store.isActive ? palette.payment : palette.warning;
+    final name = Row(
       children: [
-        for (final store in stores)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                Icon(
-                  store.isActive
-                      ? Icons.storefront_outlined
-                      : Icons.pause_circle_outline,
-                  size: 17,
-                  color: store.isActive ? palette.payment : palette.warning,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    store.storeName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                StatusPill(
-                  label: store.isActive
-                      ? context.l10n.controllerStatusActive
-                      : context.l10n.controllerStatusSuspended,
-                  color: store.isActive ? palette.payment : palette.warning,
-                  background: store.isActive
-                      ? palette.paymentContainer
-                      : palette.warningContainer,
-                ),
-                TextButton(
-                  onPressed: () => onToggleStatus(store),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    foregroundColor:
-                        store.isActive ? palette.warning : palette.payment,
-                  ),
-                  child: Text(
-                    store.isActive
-                        ? context.l10n.controllerSuspend
-                        : context.l10n.controllerReactivate,
-                  ),
-                ),
-              ],
-            ),
+        Icon(
+          store.isActive
+              ? Icons.storefront_outlined
+              : Icons.pause_circle_outline,
+          size: 17,
+          color: color,
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text(
+            store.storeName,
+            maxLines: stacked ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
+        ),
+      ],
+    );
+    final pill = _FitPill(
+      child: StatusPill(
+        label: store.isActive
+            ? l10n.controllerStatusActive
+            : l10n.controllerStatusSuspended,
+        color: color,
+        background: store.isActive
+            ? palette.paymentContainer
+            : palette.warningContainer,
+      ),
+    );
+    final button = TextButton(
+      onPressed: busy.contains('store:${store.id}')
+          ? null
+          : () => onToggleStatus(store),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: store.isActive ? palette.warning : palette.payment,
+      ),
+      child: Text(
+        store.isActive ? l10n.controllerSuspend : l10n.controllerReactivate,
+        semanticsLabel: store.isActive
+            ? l10n.auditAuthSuspendStoreNamed(store.storeName)
+            : l10n.auditAuthReactivateStoreNamed(store.storeName),
+      ),
+    );
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          name,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [pill, button],
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: name),
+        const SizedBox(width: 8),
+        pill,
+        button,
       ],
     );
   }
+}
+
+/// A status pill that shrinks to fit instead of overflowing when a long
+/// label meets large text on a small phone.
+class _FitPill extends StatelessWidget {
+  const _FitPill({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: child,
+      );
 }

@@ -44,6 +44,31 @@ class DayRange {
   int get hashCode => Object.hash(start, end);
 }
 
+/// The days a period picker can offer, from the oldest entry (or 2020, if
+/// every entry is newer) up to today, and [current] fitted inside them.
+///
+/// History imported from paper books can be older than 2020, and a phone
+/// whose clock is wrong can put "today" before it; a fixed first day would
+/// hide that history or make the picker refuse to open.
+({DateTime first, DateTime last, DayRange initial}) pickableDays(
+  Iterable<LedgerTransaction> entries,
+  DateTime now, {
+  DayRange? current,
+}) {
+  final last = DayRange._day(now);
+  var first = DateTime(2020);
+  for (final entry in entries) {
+    if (entry.date.isBefore(first)) first = DayRange._day(entry.date);
+  }
+  if (last.isBefore(first)) first = last;
+  DateTime fit(DateTime day) =>
+      day.isBefore(first) ? first : (day.isAfter(last) ? last : day);
+  final initial = current == null
+      ? DayRange.day(last)
+      : DayRange(fit(current.start), fit(current.end));
+  return (first: first, last: last, initial: initial);
+}
+
 /// Preset periods for reports and the entry filter.
 enum ReportPeriod {
   today,

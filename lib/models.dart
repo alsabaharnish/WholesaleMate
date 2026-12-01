@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'formatting.dart' show asciiDigits;
+
 /// Sums stored decimal amounts without binary floating-point remainders.
 /// Existing records with more than two decimal places retain their value;
 /// new writes are separately validated to use at most two decimal places.
@@ -56,6 +58,30 @@ class _DecimalAmount {
   double toDouble() => double.parse('${units}e-$scale');
 }
 
+// Readers for stored fields. A document written by an older version, by hand
+// in the console or by a migration script can hold a field of an unexpected
+// type; one such document must not throw inside a snapshot listener and take
+// the whole ledger, dashboard or controller console down with it.
+String? _textOrNull(Object? value) => value is String ? value : null;
+
+String _text(Object? value) =>
+    _textOrNull(value) ?? (value is num ? '$value' : '');
+
+bool? _flag(Object? value) => value is bool ? value : null;
+
+DateTime? _time(Object? value) => value is Timestamp ? value.toDate() : null;
+
+/// A stored amount, or 0 when it is missing or unusable. Non-finite values
+/// would otherwise throw while every balance in scope is being summed.
+double _amount(Object? value) {
+  final number = value is num
+      ? value.toDouble()
+      : value is String
+          ? double.tryParse(value.trim())
+          : null;
+  return number != null && number.isFinite ? number : 0;
+}
+
 enum TransactionType { sell, payment }
 
 enum AccountRole { controller, wholesaler }
@@ -103,19 +129,19 @@ class AppUserProfile {
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
-    final active = data['active'] as bool? ?? false;
+    final active = _flag(data['active']) ?? false;
     return AppUserProfile(
       uid: doc.id,
-      email: data['email'] as String? ?? '',
-      displayName: data['displayName'] as String? ?? '',
+      email: _text(data['email']),
+      displayName: _text(data['displayName']),
       role: data['role'] == 'controller'
           ? AccountRole.controller
           : AccountRole.wholesaler,
       active: active,
-      status: data['status'] as String? ?? (active ? 'active' : 'suspended'),
-      businessId: data['businessId'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      status: _textOrNull(data['status']) ?? (active ? 'active' : 'suspended'),
+      businessId: _text(data['businessId']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 }
@@ -150,15 +176,17 @@ class BusinessAccount {
   /// [query] is expected to be trimmed and lower-cased by the caller.
   bool matches(String query) {
     if (query.isEmpty) return true;
+    // The query arrives with ASCII digits; a phone saved with Bangla digits
+    // must be compared the same way or it can never be found.
     return [businessName, ownerName, email, phone]
-        .any((value) => value.toLowerCase().contains(query));
+        .any((value) => asciiDigits(value).toLowerCase().contains(query));
   }
 
   factory BusinessAccount.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
-    final rawStatus = data['status'] as String? ?? 'active';
+    final rawStatus = _textOrNull(data['status']) ?? 'active';
     final status = switch (rawStatus) {
       'active' => BusinessStatus.active,
       'suspended' => BusinessStatus.suspended,
@@ -166,14 +194,14 @@ class BusinessAccount {
     };
     return BusinessAccount(
       id: doc.id,
-      businessName: data['businessName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      email: data['email'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
+      businessName: _text(data['businessName']),
+      ownerName: _text(data['ownerName']),
+      email: _text(data['email']),
+      phone: _text(data['phone']),
       status: status,
-      createdBy: data['createdBy'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      createdBy: _text(data['createdBy']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 }
@@ -213,16 +241,16 @@ class WholesalerInvite {
     final data = doc.data() ?? <String, dynamic>{};
     return WholesalerInvite(
       id: doc.id,
-      businessName: data['businessName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      email: data['email'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      status: data['status'] as String? ?? 'invited',
-      createdBy: data['createdBy'] as String? ?? '',
-      claimedBy: data['claimedBy'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
-      registeredAt: (data['registeredAt'] as Timestamp?)?.toDate(),
+      businessName: _text(data['businessName']),
+      ownerName: _text(data['ownerName']),
+      email: _text(data['email']),
+      phone: _text(data['phone']),
+      status: _textOrNull(data['status']) ?? 'invited',
+      createdBy: _text(data['createdBy']),
+      claimedBy: _text(data['claimedBy']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
+      registeredAt: _time(data['registeredAt']),
     );
   }
 }
@@ -276,7 +304,7 @@ class Store {
   bool matches(String query) {
     if (query.isEmpty) return true;
     return [storeName, ownerName, location, phone]
-        .any((value) => value.toLowerCase().contains(query));
+        .any((value) => asciiDigits(value).toLowerCase().contains(query));
   }
 
   static StoreStatus statusFrom(String? raw) => switch (raw) {
@@ -294,17 +322,17 @@ class Store {
   }) {
     return Store(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      storeName: data['storeName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      location: data['location'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      notes: data['notes'] as String? ?? '',
-      status: statusFrom(data['status'] as String?),
-      createdBy: data['createdBy'] as String? ?? '',
-      approvedBy: data['approvedBy'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      ownerId: _text(data['ownerId']),
+      storeName: _text(data['storeName']),
+      ownerName: _text(data['ownerName']),
+      location: _text(data['location']),
+      phone: _text(data['phone']),
+      notes: _text(data['notes']),
+      status: statusFrom(_textOrNull(data['status'])),
+      createdBy: _text(data['createdBy']),
+      approvedBy: _text(data['approvedBy']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -418,23 +446,23 @@ class StoreRequest {
   }) {
     return StoreRequest(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      storeName: data['storeName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      location: data['location'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      notes: data['notes'] as String? ?? '',
-      status: switch (data['status'] as String?) {
+      ownerId: _text(data['ownerId']),
+      storeName: _text(data['storeName']),
+      ownerName: _text(data['ownerName']),
+      location: _text(data['location']),
+      phone: _text(data['phone']),
+      notes: _text(data['notes']),
+      status: switch (_textOrNull(data['status'])) {
         'approved' => StoreRequestStatus.approved,
         'rejected' => StoreRequestStatus.rejected,
         _ => StoreRequestStatus.pending,
       },
-      rejectionReason: data['rejectionReason'] as String? ?? '',
-      reviewedBy: data['reviewedBy'] as String? ?? '',
-      storeId: data['storeId'] as String? ?? '',
-      reviewedAt: (data['reviewedAt'] as Timestamp?)?.toDate(),
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      rejectionReason: _text(data['rejectionReason']),
+      reviewedBy: _text(data['reviewedBy']),
+      storeId: _text(data['storeId']),
+      reviewedAt: _time(data['reviewedAt']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -515,14 +543,14 @@ class StoreCustomer {
 
   factory StoreCustomer.fromMap(Map<String, dynamic> data) {
     return StoreCustomer(
-      ownerId: data['ownerId'] as String? ?? '',
-      storeId: data['storeId'] as String? ?? '',
-      customerId: data['customerId'] as String? ?? '',
-      openingBalance: (data['openingBalance'] as num?)?.toDouble() ?? 0,
-      notes: data['notes'] as String? ?? '',
-      active: data['active'] as bool? ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      ownerId: _text(data['ownerId']),
+      storeId: _text(data['storeId']),
+      customerId: _text(data['customerId']),
+      openingBalance: _amount(data['openingBalance']),
+      notes: _text(data['notes']),
+      active: _flag(data['active']) ?? true,
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -624,8 +652,11 @@ class Customer {
 
     final digits = query.replaceAll(RegExp(r'\D'), '');
     if (digits.isEmpty) return false;
+    // Numbers saved before Bangla digits were converted on entry still hold
+    // ০–৯, which `\D` would strip.
     return [phone, whatsappNumber, bkashNumber].any(
-      (value) => value.replaceAll(RegExp(r'\D'), '').contains(digits),
+      (value) =>
+          asciiDigits(value).replaceAll(RegExp(r'\D'), '').contains(digits),
     );
   }
 
@@ -645,18 +676,18 @@ class Customer {
   }) {
     return Customer(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      shopName: data['shopName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      location: data['location'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      nid: data['nid'] as String? ?? '',
-      bkashNumber: data['bkashNumber'] as String? ?? '',
-      whatsappNumber: data['whatsappNumber'] as String? ?? '',
-      notes: data['notes'] as String? ?? '',
-      active: data['active'] as bool? ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      ownerId: _text(data['ownerId']),
+      shopName: _text(data['shopName']),
+      ownerName: _text(data['ownerName']),
+      location: _text(data['location']),
+      phone: _text(data['phone']),
+      nid: _text(data['nid']),
+      bkashNumber: _text(data['bkashNumber']),
+      whatsappNumber: _text(data['whatsappNumber']),
+      notes: _text(data['notes']),
+      active: _flag(data['active']) ?? true,
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -792,21 +823,23 @@ class LedgerTransaction {
     required Map<String, dynamic> data,
     DateTime? pendingWriteTime,
   }) {
+    final createdAt = _time(data['createdAt']) ?? pendingWriteTime;
     return LedgerTransaction(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      storeId: data['storeId'] as String? ?? '',
-      customerId: data['customerId'] as String? ?? '',
+      ownerId: _text(data['ownerId']),
+      storeId: _text(data['storeId']),
+      customerId: _text(data['customerId']),
       type: data['type'] == 'payment'
           ? TransactionType.payment
           : TransactionType.sell,
-      description: data['description'] as String? ?? '',
-      amount: (data['amount'] as num?)?.toDouble() ?? 0,
-      date: (data['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      paymentMethod: data['paymentMethod'] as String? ?? '',
-      createdAt:
-          (data['createdAt'] as Timestamp?)?.toDate() ?? pendingWriteTime,
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      description: _text(data['description']),
+      amount: _amount(data['amount']),
+      // An entry without a business date falls back to when it was written,
+      // not to "now", which would move it to today on every rebuild.
+      date: _time(data['date']) ?? createdAt ?? DateTime.now(),
+      paymentMethod: _text(data['paymentMethod']),
+      createdAt: createdAt,
+      updatedAt: _time(data['updatedAt']),
     );
   }
 

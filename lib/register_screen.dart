@@ -221,6 +221,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     AutofillHints.username,
                     AutofillHints.email,
                   ],
+                  autocorrect: false,
+                  enableSuggestions: false,
                   decoration: InputDecoration(
                     labelText: l10n.authInvitedEmail,
                     prefixIcon: const Icon(Icons.mail_outline, size: 19),

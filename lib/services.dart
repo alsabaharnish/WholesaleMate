@@ -34,6 +34,7 @@ String authenticationErrorMessage(
 }) =>
     switch (error.code) {
       'invalid-credential' ||
+      'invalid-login-credentials' ||
       'user-not-found' ||
       'wrong-password' =>
         L10n.current.svcAuthIncorrectCredentials,
@@ -41,7 +42,9 @@ String authenticationErrorMessage(
       'email-already-in-use' => L10n.current.svcAuthEmailInUse,
       'weak-password' => L10n.current.svcAuthWeakPassword,
       'user-disabled' => L10n.current.svcAuthUserDisabled,
-      'too-many-requests' => L10n.current.svcAuthTooManyRequests,
+      'too-many-requests' ||
+      'quota-exceeded' =>
+        L10n.current.svcAuthTooManyRequests,
       'network-request-failed' => L10n.current.svcAuthNetwork,
       'requires-recent-login' ||
       'user-token-expired' ||
@@ -111,6 +114,33 @@ Future<WriteOutcome> acknowledgeWrite(
     },
   );
   return completer.future;
+}
+
+/// [docs] newest first by `createdAt`.
+///
+/// A document this device has just written carries an unresolved server
+/// timestamp, so it reads as having none; it is the newest and goes first.
+/// A document that genuinely has no write time is legacy data and goes last.
+List<DocumentSnapshot<Map<String, dynamic>>> newestCreatedFirst(
+  Iterable<DocumentSnapshot<Map<String, dynamic>>> docs,
+) {
+  final now = DateTime.now();
+  DateTime? createdAt(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final value = doc.data()?['createdAt'];
+    if (value is Timestamp) return value.toDate();
+    return doc.metadata.hasPendingWrites ? now : null;
+  }
+
+  final keyed = [for (final doc in docs) (doc: doc, at: createdAt(doc))];
+  keyed.sort((a, b) {
+    final aAt = a.at;
+    final bAt = b.at;
+    if (aAt == null && bAt == null) return 0;
+    if (aAt == null) return 1;
+    if (bAt == null) return -1;
+    return bAt.compareTo(aAt);
+  });
+  return [for (final entry in keyed) entry.doc];
 }
 
 class AuthService {
@@ -458,15 +488,26 @@ class FirestoreService {
       .snapshots()
       .map((doc) => doc.exists ? BusinessAccount.fromDocument(doc) : null);
 
+  /// Every customer under this wholesaler, newest first.
+  ///
+  /// Sorted in memory rather than with `orderBy('createdAt')`: Firestore
+  /// leaves documents without the ordered field out of such a query, so a
+  /// customer saved before write times were recorded would vanish — and their
+  /// store accounts and dues with them.
   Stream<List<Customer>> watchCustomers() => _customers
       .where('ownerId', isEqualTo: ownerId)
-      .orderBy('createdAt', descending: true)
       .snapshots()
-      .map((snapshot) => snapshot.docs.map(Customer.fromDocument).toList());
+      .map((snapshot) => newestCreatedFirst(snapshot.docs)
+          .map(Customer.fromDocument)
+          .toList());
 
+  /// Every ledger entry under this wholesaler, newest first.
+  ///
+  /// No `orderBy('createdAt')` for the same reason as [watchCustomers]: a
+  /// legacy entry without a write time would silently drop out of every
+  /// balance. [LedgerTransaction.byNewest] already orders them in memory.
   Stream<List<LedgerTransaction>> watchTransactions() => _transactions
           .where('ownerId', isEqualTo: ownerId)
-          .orderBy('createdAt', descending: true)
           .snapshots()
           .map((snapshot) {
         final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
@@ -661,9 +702,12 @@ class FirestoreService {
     }
     for (final account in existingById.values) {
       if (desiredById.containsKey(account.id) || !account.isActive) continue;
+      // Only the flag: [existing] is this device's copy, and writing its
+      // opening balance and notes back would undo a correction made to them
+      // on another phone since.
       linkWrites.add((batch) => batch.update(
             _storeCustomers.doc(account.id),
-            account.copyWith(active: false).toUpdateMap(),
+            {'active': false, 'updatedAt': FieldValue.serverTimestamp()},
           ));
     }
     return _commitWithLinks(
@@ -780,17 +824,17 @@ class SystemControllerService {
         (snapshot) => snapshot.docs.map(WholesalerInvite.fromDocument).toList(),
       );
 
+  // Like the wholesaler's own lists, these are sorted in memory so a legacy
+  // document without `createdAt` still counts towards the totals.
   Stream<List<Customer>> watchAllCustomers() => _firestore
       .collection('customers')
-      .orderBy('createdAt', descending: true)
       .snapshots()
-      .map((snapshot) => snapshot.docs.map(Customer.fromDocument).toList());
+      .map((snapshot) => newestCreatedFirst(snapshot.docs)
+          .map(Customer.fromDocument)
+          .toList());
 
-  Stream<List<LedgerTransaction>> watchAllTransactions() => _firestore
-          .collection('transactions')
-          .orderBy('createdAt', descending: true)
-          .snapshots()
-          .map((snapshot) {
+  Stream<List<LedgerTransaction>> watchAllTransactions() =>
+      _firestore.collection('transactions').snapshots().map((snapshot) {
         final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
           ..sort(LedgerTransaction.byNewest);
         return items;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 
 import 'l10n/l10n.dart';
@@ -19,6 +20,11 @@ void showAppMessage(
   VoidCallback? onAction,
   Duration? duration,
 }) {
+  // Callers often report the outcome of an await; by then the page that
+  // started the work may be gone, and looking up its messenger would throw.
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
   final palette = context.palette;
   final (Color background, IconData icon) = switch (tone) {
     MessageTone.success => (palette.payment, Icons.check_circle_outline),
@@ -27,7 +33,7 @@ void showAppMessage(
     MessageTone.neutral => (palette.navSurface, Icons.info_outline),
   };
   final foreground = onAccent(background);
-  ScaffoldMessenger.of(context)
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
@@ -282,6 +288,14 @@ class _AppSearchFieldState extends State<AppSearchField> {
     });
   }
 
+  /// Pressing the keyboard's search key should show results at once rather
+  /// than waiting out the debounce.
+  void _submit(String value) {
+    _timer?.cancel();
+    _lastValue = value;
+    widget.onChanged(value);
+  }
+
   void _clear() {
     _timer?.cancel();
     // Suppress the controller listener's debounced callback; a clear action is
@@ -304,6 +318,8 @@ class _AppSearchFieldState extends State<AppSearchField> {
     return TextField(
       controller: _controller,
       textInputAction: TextInputAction.search,
+      onSubmitted: _submit,
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       decoration: InputDecoration(
         hintText: widget.hintText,
         prefixIcon: const Icon(Icons.search, size: 20),
@@ -369,7 +385,14 @@ class EmptyState extends StatelessWidget {
               child: Icon(icon, size: 32, color: palette.brand),
             ),
             const SizedBox(height: 20),
-            Text(title, style: context.texts.titleLarge),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: context.texts.titleLarge,
+              ),
+            ),
             const SizedBox(height: 7),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
@@ -399,10 +422,21 @@ class ErrorStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final text = error.toString();
-    final isPermission = text.toLowerCase().contains('permission');
-    final isOffline = text.toLowerCase().contains('unavailable') ||
-        text.toLowerCase().contains('network');
+    // Prefer the structured Firebase code; fall back to the message text for
+    // plain exceptions and strings.
+    final code = error is FirebaseException
+        ? (error as FirebaseException).code.toLowerCase()
+        : '';
+    final text = '$code ${error.toString().toLowerCase()}';
+    final isPermission = code == 'permission-denied' ||
+        code == 'unauthenticated' ||
+        text.contains('permission');
+    final isOffline = !isPermission &&
+        (code == 'unavailable' ||
+            code == 'deadline-exceeded' ||
+            code == 'network-request-failed' ||
+            text.contains('unavailable') ||
+            text.contains('network'));
 
     final l10n = context.l10n;
     final title = isPermission
@@ -697,13 +731,19 @@ class StatusPill extends StatelessWidget {
             Icon(icon, size: 13, color: color),
             const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
+          // Flexible so a long Bangla label or large text ellipsises inside
+          // a narrow row instead of overflowing it.
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
         ],

@@ -183,6 +183,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.firestoreService, oldWidget.firestoreService) ||
         widget.firestoreService.ownerId != _ownerId) {
+      // Another account's books: a store id or search from the previous one
+      // would point at nothing, or at the wrong figures.
+      if (widget.firestoreService.ownerId != _ownerId) {
+        _activeStoreId = null;
+        _customerSearch.clear();
+      }
       _bindStreams();
     }
   }
@@ -346,7 +352,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _syncSectionPage() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_sectionController.hasClients) return;
+      // Exactly one page view must be attached. During a loading or retry
+      // cross-fade the outgoing page view can still hold the controller, and
+      // reading `position` then throws.
+      if (!mounted || _sectionController.positions.length != 1) return;
       // A section change from [_goTo] is still animating towards its page;
       // jumping now would cut that animation short.
       if (_sectionController.position.isScrollingNotifier.value) return;
@@ -750,6 +759,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ? l10n.homeMarkInactiveMessage
             : l10n.homeMarkInactiveMessageWithBalance(held),
         confirmLabel: l10n.homeMarkInactive,
+        // Recording stops for this customer at every store, so the warning
+        // styling is shown rather than the neutral question.
+        destructive: true,
       );
       if (!confirmed || !mounted) return;
     }
@@ -1172,7 +1184,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _call(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
+    final digits = asciiDigits(phone).replaceAll(RegExp(r'[^\d+]'), '');
     if (digits.isEmpty) {
       showAppMessage(
         context,
@@ -1376,7 +1388,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
 
                 final storeList = stores ?? const <Store>[];
-                return Scaffold(
+                final scaffold = Scaffold(
                   appBar: compact
                       ? AppBar(
                           titleSpacing: 16,
@@ -1476,6 +1488,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   floatingActionButton: error != null || loading
                       ? null
                       : _buildFab(view!, compact),
+                );
+                // Android back steps out of a section to the dashboard first,
+                // as the bottom bar suggests, rather than closing the app from
+                // wherever the wholesaler happens to be.
+                return PopScope(
+                  canPop: _section == AppSection.dashboard,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop && mounted) _goTo(AppSection.dashboard);
+                  },
+                  child: scaffold,
                 );
               },
             );
@@ -1799,13 +1821,22 @@ class _BrandMark extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Text(
-          'WholesaleMate',
-          style: TextStyle(
-            color: light ? palette.navText : null,
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
+        // Shrinks to fit the sidebar with large system text rather than
+        // overflowing it; the name is never cut short.
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'WholesaleMate',
+              maxLines: 1,
+              style: TextStyle(
+                color: light ? palette.navText : null,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
           ),
         ),
       ],
@@ -1826,6 +1857,7 @@ class _StoreSwitcher extends StatelessWidget {
     this.pendingRequest,
     this.light = false,
     this.compact = false,
+    this.iconOnly = false,
   });
 
   final List<Store> stores;
@@ -1842,6 +1874,10 @@ class _StoreSwitcher extends StatelessWidget {
   /// Rendered on the dark navigation column.
   final bool light;
   final bool compact;
+
+  /// The navigation rail has no room for a name, so only the store's icon
+  /// shows there, with the name in the tooltip.
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -1864,9 +1900,30 @@ class _StoreSwitcher extends StatelessWidget {
                 : stores.first.storeName);
     final foreground = light ? palette.navText : context.colors.onSurface;
     final muted = light ? palette.navMutedText : palette.subtle;
+    final storeIcon = Icon(
+      selected == null
+          ? Icons.dashboard_customize_outlined
+          : selected.isActive
+              ? Icons.storefront_outlined
+              : Icons.pause_circle_outline,
+      size: iconOnly ? 20 : 17,
+      color: selected != null && !selected.isActive
+          ? palette.warning
+          : light
+              ? palette.navText
+              : palette.brand,
+    );
+    final decoration = BoxDecoration(
+      color: light
+          ? palette.navMutedText.withValues(alpha: 0.14)
+          : palette.brand.withValues(alpha: 0.09),
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+    );
 
     return PopupMenuButton<String>(
-      tooltip: l10n.homeStores,
+      tooltip: iconOnly
+          ? l10n.audithomeStoreSwitcherTooltip(label)
+          : l10n.homeStores,
       position: PopupMenuPosition.under,
       onSelected: (value) {
         if (value == _requestValue) {
@@ -1930,64 +1987,57 @@ class _StoreSwitcher extends StatelessWidget {
             ),
           ),
       ],
-      child: Container(
-        padding:
-            EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: light
-              ? palette.navMutedText.withValues(alpha: 0.14)
-              : palette.brand.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              selected == null
-                  ? Icons.dashboard_customize_outlined
-                  : selected.isActive
-                      ? Icons.storefront_outlined
-                      : Icons.pause_circle_outline,
-              size: 17,
-              color: selected != null && !selected.isActive
-                  ? palette.warning
-                  : light
-                      ? palette.navText
-                      : palette.brand,
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(
+      child: iconOnly
+          ? Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: decoration,
+              child: storeIcon,
+            )
+          : Container(
+              // A full 48dp touch target, whatever the text size.
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 10 : 12, vertical: 6),
+              decoration: decoration,
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: foreground,
-                      fontWeight: FontWeight.w700,
-                      fontSize: compact ? 14 : 13,
+                  storeIcon,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: foreground,
+                            fontWeight: FontWeight.w700,
+                            fontSize: compact ? 14 : 13,
+                          ),
+                        ),
+                        if (!compact)
+                          Text(
+                            selected == null
+                                ? l10n.homeCombined
+                                : l10n.homeCurrentStore,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: muted, fontSize: 11),
+                          ),
+                      ],
                     ),
                   ),
-                  if (!compact)
-                    Text(
-                      selected == null
-                          ? l10n.homeCombined
-                          : l10n.homeCurrentStore,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: muted, fontSize: 11),
-                    ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.expand_more, size: 18, color: muted),
                 ],
               ),
             ),
-            const SizedBox(width: 6),
-            Icon(Icons.expand_more, size: 18, color: muted),
-          ],
-        ),
-      ),
     );
   }
 
@@ -2224,7 +2274,8 @@ class _MobileProfileMenu extends StatelessWidget {
         ),
       ],
       child: Padding(
-        padding: const EdgeInsets.all(5),
+        // 7 + 34 + 7: a full 48dp touch target around the avatar.
+        padding: const EdgeInsets.all(7),
         child: CircleAvatar(
           radius: 17,
           backgroundColor: palette.brand.withValues(alpha: 0.13),
@@ -2346,6 +2397,192 @@ class _NavigationColumn extends StatelessWidget {
       ),
     );
 
+    final column = Padding(
+      padding: EdgeInsets.fromLTRB(
+        extended ? 16 : 12,
+        20,
+        extended ? 16 : 12,
+        14,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (extended)
+            const _BrandMark(light: true)
+          else
+            Center(
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: palette.brandSolid,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.storefront_outlined,
+                  color: Colors.white,
+                  size: 21,
+                ),
+              ),
+            ),
+          const SizedBox(height: 18),
+          if (extended)
+            _StoreSwitcher(
+              stores: stores,
+              activeStoreId: activeStoreId,
+              onChanged: onStoreChanged,
+              onRequestStore: onRequestStore,
+              pendingRequest: pendingRequest,
+              light: true,
+            )
+          else
+            // The rail is too narrow for a label, so the icon alone opens
+            // the same menu.
+            Center(
+              child: _StoreSwitcher(
+                stores: stores,
+                activeStoreId: activeStoreId,
+                onChanged: onStoreChanged,
+                onRequestStore: onRequestStore,
+                pendingRequest: pendingRequest,
+                light: true,
+                compact: true,
+                iconOnly: true,
+              ),
+            ),
+          const SizedBox(height: 28),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (extended)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: Text(
+                    l10n.homeWorkspaceHeading,
+                    style: TextStyle(
+                      color: palette.navMutedText,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
+              for (final item in AppSection.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _NavItem(
+                    section: item,
+                    selected: item == section,
+                    extended: extended,
+                    onTap: () => onChanged(item),
+                  ),
+                ),
+            ],
+          ),
+          const Spacer(),
+          const SizedBox(height: 8),
+          Divider(color: palette.navMutedText.withValues(alpha: 0.25)),
+          const SizedBox(height: 8),
+          if (extended)
+            // Account details and the account actions sit on separate
+            // rows: four buttons beside the name would overflow the
+            // column's width.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: palette.brand,
+                      foregroundColor: onAccent(palette.brand),
+                      child: Text(
+                        initialOf(name),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.navText,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.navMutedText,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    // Scales down, rather than overflowing, when every
+                    // optional button shows; sign out stays at the edge.
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            privacyButton,
+                            if (canLock) lockButton,
+                            if (canChangeLanguage) languageButton,
+                            settingsButton,
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    signOutButton,
+                  ],
+                ),
+              ],
+            )
+          else
+            Column(
+              children: [
+                Tooltip(
+                  message: name,
+                  child: CircleAvatar(
+                    radius: 17,
+                    backgroundColor: palette.brand,
+                    foregroundColor: onAccent(palette.brand),
+                    child: Text(
+                      initialOf(name),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                privacyButton,
+                if (canLock) lockButton,
+                if (canChangeLanguage) languageButton,
+                settingsButton,
+                signOutButton,
+              ],
+            ),
+        ],
+      ),
+    );
+
     return Container(
       width: extended ? 246 : 78,
       decoration: BoxDecoration(
@@ -2368,191 +2605,15 @@ class _NavigationColumn extends StatelessWidget {
       ),
       child: SafeArea(
         right: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            extended ? 16 : 12,
-            20,
-            extended ? 16 : 12,
-            14,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (extended)
-                const _BrandMark(light: true)
-              else
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: palette.brandSolid,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.storefront_outlined,
-                      color: Colors.white,
-                      size: 21,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 18),
-              if (extended)
-                _StoreSwitcher(
-                  stores: stores,
-                  activeStoreId: activeStoreId,
-                  onChanged: onStoreChanged,
-                  onRequestStore: onRequestStore,
-                  pendingRequest: pendingRequest,
-                  light: true,
-                )
-              else
-                // The rail is too narrow for a label, so the icon alone opens
-                // the same menu.
-                Center(
-                  child: _StoreSwitcher(
-                    stores: stores,
-                    activeStoreId: activeStoreId,
-                    onChanged: onStoreChanged,
-                    onRequestStore: onRequestStore,
-                    pendingRequest: pendingRequest,
-                    light: true,
-                    compact: true,
-                  ),
-                ),
-              const SizedBox(height: 28),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (extended)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                          child: Text(
-                            l10n.homeWorkspaceHeading,
-                            style: TextStyle(
-                              color: palette.navMutedText,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                        ),
-                      for (final item in AppSection.values)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: _NavItem(
-                            section: item,
-                            selected: item == section,
-                            extended: extended,
-                            onTap: () => onChanged(item),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Divider(color: palette.navMutedText.withValues(alpha: 0.25)),
-              const SizedBox(height: 8),
-              if (extended)
-                // Account details and the account actions sit on separate
-                // rows: four buttons beside the name would overflow the
-                // column's width.
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: palette.brand,
-                          foregroundColor: onAccent(palette.brand),
-                          child: Text(
-                            initialOf(name),
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: palette.navText,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              Text(
-                                email,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: palette.navMutedText,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        // Scales down, rather than overflowing, when every
-                        // optional button shows; sign out stays at the edge.
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                privacyButton,
-                                if (canLock) lockButton,
-                                if (canChangeLanguage) languageButton,
-                                settingsButton,
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        signOutButton,
-                      ],
-                    ),
-                  ],
-                )
-              else
-                Column(
-                  children: [
-                    Tooltip(
-                      message: name,
-                      child: CircleAvatar(
-                        radius: 17,
-                        backgroundColor: palette.brand,
-                        foregroundColor: onAccent(palette.brand),
-                        child: Text(
-                          initialOf(name),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    privacyButton,
-                    if (canLock) lockButton,
-                    if (canChangeLanguage) languageButton,
-                    settingsButton,
-                    signOutButton,
-                  ],
-                ),
-            ],
+        // The account actions stay pinned to the bottom while there is room,
+        // and the whole column scrolls when there is not — a phone turned
+        // sideways is wide enough for the rail but only ~360dp tall.
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(child: column),
+            ),
           ),
         ),
       ),
@@ -2697,6 +2758,55 @@ class _Page extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// A list page's body: its controls (banners, search, filters) followed by
+/// the rows, all in one scroll view.
+///
+/// Pinning the controls above an `Expanded` list leaves the list no height at
+/// all on a small phone once the keyboard opens for the search box, or with
+/// large text — the controls overflow and the results being searched for are
+/// hidden. Scrolling them together keeps every part reachable, and looks the
+/// same as before whenever there is room.
+class _ListPageBody extends StatelessWidget {
+  const _ListPageBody({
+    required this.controls,
+    this.rows,
+    this.empty,
+  }) : assert((rows == null) != (empty == null));
+
+  final List<Widget> controls;
+
+  /// The rows, as a sliver. Exactly one of [rows] and [empty] is given.
+  final Widget? rows;
+
+  /// Shown in the remaining space when there are no rows to list.
+  final Widget? empty;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      // Dragging the list puts the keyboard away, so a search result can be
+      // read on a phone where the keyboard covers half the screen.
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: controls,
+          ),
+        ),
+        if (empty != null)
+          SliverFillRemaining(hasScrollBody: false, child: empty)
+        else
+          SliverPadding(
+            // Room for the floating action button over the last row.
+            padding: const EdgeInsets.only(bottom: 90),
+            sliver: rows,
+          ),
+      ],
     );
   }
 }
@@ -3299,6 +3409,10 @@ class _QuickButton extends StatelessWidget {
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
+/// Equal-width digits for money in lists, so amounts line up row to row and
+/// a live figure does not jitter as it changes.
+const List<FontFeature> _tabularFigures = [FontFeature.tabularFigures()];
+
 /// Store-wise performance for the combined dashboard, highest due first.
 ///
 /// The combined totals above answer "how is the business doing"; this answers
@@ -3573,11 +3687,19 @@ class _TopDues extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: Text(
-                    formatMoney(balances.dueOf(customer.id)),
-                    style: TextStyle(
-                      color: palette.sell,
-                      fontWeight: FontWeight.w800,
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        formatMoney(balances.dueOf(customer.id)),
+                        style: TextStyle(
+                          color: palette.sell,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: _tabularFigures,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -3606,6 +3728,7 @@ class _InlineEmpty extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               message,
+              textAlign: TextAlign.center,
               style: context.texts.bodySmall?.copyWith(color: palette.subtle),
             ),
           ],
@@ -3634,20 +3757,24 @@ class _CustomerAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Color(_hues[name.hashCode.abs() % _hues.length]);
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(size / 3),
-      ),
-      child: Text(
-        initialOf(name),
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w800,
-          fontSize: size * 0.4,
+    // Decorative: the shop's name is read out beside it, so a screen reader
+    // need not announce its first letter first.
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(size / 3),
+        ),
+        child: Text(
+          initialOf(name),
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w800,
+            fontSize: size * 0.4,
+          ),
         ),
       ),
     );
@@ -3886,6 +4013,7 @@ class _TransactionRow extends StatelessWidget {
                   color: color,
                   fontWeight: FontWeight.w800,
                   fontSize: dense ? 13 : 14,
+                  fontFeatures: _tabularFigures,
                 ),
               ),
             ),
@@ -3985,6 +4113,12 @@ class _CustomersPageState extends State<CustomersPage> {
     if (oldWidget.scopeId != widget.scopeId) {
       _query = normalizeSearchQuery(widget.searchController.text);
     }
+    // Once the last inactive customer is reactivated the Inactive chip goes
+    // away; a filter nobody can see or untick must not keep the list empty.
+    if (_status == CustomerStatusFilter.inactive &&
+        widget.customers.every((customer) => customer.isActive)) {
+      _status = CustomerStatusFilter.all;
+    }
   }
 
   List<Customer> get _visible {
@@ -4033,13 +4167,13 @@ class _CustomersPageState extends State<CustomersPage> {
           label: Text(l10n.homeAddCustomer),
         ),
       ],
-      child: Column(
-        children: [
+      child: _ListPageBody(
+        controls: [
           if (widget.readOnlyReason != null) ...[
             _ReadOnlyBanner(reason: widget.readOnlyReason!),
             const SizedBox(height: 12),
           ],
-          if (hasCustomers)
+          if (hasCustomers) ...[
             Row(
               children: [
                 Expanded(
@@ -4071,8 +4205,7 @@ class _CustomersPageState extends State<CustomersPage> {
                   ),
               ],
             ),
-          if (hasCustomers) const SizedBox(height: 14),
-          if (hasCustomers) ...[
+            const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -4114,60 +4247,65 @@ class _CustomersPageState extends State<CustomersPage> {
             ),
             const SizedBox(height: 12),
           ],
-          Expanded(
-            child: !hasCustomers
+        ],
+        empty: !hasCustomers
+            ? EmptyState(
+                icon: Icons.storefront_outlined,
+                title: l10n.homeNoCustomersYet,
+                message: l10n.homeNoCustomersMessage,
+                action: FilledButton.icon(
+                  onPressed: widget.onAdd,
+                  icon: const Icon(Icons.person_add_outlined, size: 18),
+                  label: Text(l10n.homeAddFirstCustomer),
+                ),
+              )
+            : items.isEmpty
                 ? EmptyState(
-                    icon: Icons.storefront_outlined,
-                    title: l10n.homeNoCustomersYet,
-                    message: l10n.homeNoCustomersMessage,
-                    action: FilledButton.icon(
-                      onPressed: widget.onAdd,
-                      icon: const Icon(Icons.person_add_outlined, size: 18),
-                      label: Text(l10n.homeAddFirstCustomer),
+                    icon: Icons.person_search_outlined,
+                    title: _query.isNotEmpty
+                        ? l10n.homeNoMatchingCustomers
+                        : _status == CustomerStatusFilter.inactive
+                            ? l10n.homeNoInactiveCustomers
+                            : l10n.homeNoCustomersInView,
+                    message: _query.isNotEmpty
+                        ? l10n.homeTryDifferentCustomerSearch
+                        : l10n.homeChooseAllHint,
+                    action: TextButton.icon(
+                      onPressed: () {
+                        widget.searchController.clear();
+                        setState(() {
+                          _query = '';
+                          _status = CustomerStatusFilter.all;
+                        });
+                      },
+                      icon: const Icon(Icons.filter_alt_off_outlined),
+                      label: Text(l10n.homeClearFilters),
                     ),
                   )
-                : items.isEmpty
-                    ? EmptyState(
-                        icon: Icons.person_search_outlined,
-                        title: _query.isNotEmpty
-                            ? l10n.homeNoMatchingCustomers
-                            : _status == CustomerStatusFilter.inactive
-                                ? l10n.homeNoInactiveCustomers
-                                : l10n.homeNoCustomersInView,
-                        message: _query.isNotEmpty
-                            ? l10n.homeTryDifferentCustomerSearch
-                            : l10n.homeChooseAllHint,
-                        action: TextButton.icon(
-                          onPressed: () {
-                            widget.searchController.clear();
-                            setState(() {
-                              _query = '';
-                              _status = CustomerStatusFilter.all;
-                            });
-                          },
-                          icon: const Icon(Icons.filter_alt_off_outlined),
-                          label: Text(l10n.homeClearFilters),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.only(bottom: 90),
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) => _CustomerCard(
-                          customer: items[index],
-                          due: widget.balances.dueOf(items[index].id),
-                          advance: widget.balances.advanceOf(items[index].id),
-                          storeNames:
-                              widget.storeNamesByCustomer[items[index].id] ??
-                                  const <String>[],
-                          onOpen: () => widget.onOpenLedger(items[index]),
-                          onEdit: () => widget.onEdit(items[index]),
-                          onSetActive: (active) =>
-                              widget.onSetActive(items[index], active),
-                        ),
-                      ),
-          ),
-        ],
+                : null,
+        rows: items.isEmpty
+            ? null
+            : SliverList.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final customer = items[index];
+                  return _CustomerCard(
+                    // Keyed by customer, so a re-sorted or re-filtered list
+                    // never shows one shop's open menu on another's row.
+                    key: ValueKey(customer.id),
+                    customer: customer,
+                    due: widget.balances.dueOf(customer.id),
+                    advance: widget.balances.advanceOf(customer.id),
+                    storeNames: widget.storeNamesByCustomer[customer.id] ??
+                        const <String>[],
+                    onOpen: () => widget.onOpenLedger(customer),
+                    onEdit: () => widget.onEdit(customer),
+                    onSetActive: (active) =>
+                        widget.onSetActive(customer, active),
+                  );
+                },
+              ),
       ),
     );
   }
@@ -4231,6 +4369,7 @@ class _CustomerCard extends StatelessWidget {
     required this.onEdit,
     required this.onSetActive,
     this.storeNames = const [],
+    super.key,
   });
 
   final Customer customer;
@@ -4330,6 +4469,23 @@ class _CustomerCard extends StatelessWidget {
                 ],
               );
 
+              final extraAdvanceText = ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    l10n.homePlusAdvance(formatMoney(extraAdvance)),
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.payment,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: _tabularFigures,
+                    ),
+                  ),
+                ),
+              );
+
               final balanceView = Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -4352,26 +4508,12 @@ class _CustomerCard extends StatelessWidget {
                           color: color,
                           fontWeight: FontWeight.w800,
                           fontSize: 15,
+                          fontFeatures: _tabularFigures,
                         ),
                       ),
                     ),
                   ),
-                  if (extraAdvance > 0)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 120),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          l10n.homePlusAdvance(formatMoney(extraAdvance)),
-                          style: context.texts.bodySmall?.copyWith(
-                            color: palette.payment,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (extraAdvance > 0) extraAdvanceText,
                 ],
               );
 
@@ -4457,20 +4599,31 @@ class _CustomerCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 140),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                amount,
-                                style: TextStyle(
-                                  color: color,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 15,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 140),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    amount,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                      fontFeatures: _tabularFigures,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                              // The wide layout shows an advance held at
+                              // another store beside the due; a phone must
+                              // not quietly drop it.
+                              if (extraAdvance > 0) extraAdvanceText,
+                            ],
                           ),
                         ],
                       ),
@@ -4605,15 +4758,18 @@ class _TransactionsPageState extends State<TransactionsPage> {
       if (range != null && !range.contains(item.date)) return false;
       if (_query.isEmpty) return true;
       final shop = customers[item.customerId]?.shopName ?? '';
+      // The query has ASCII digits; text typed in Bangla digits ("৫০ পিস")
+      // is compared the same way, so either keyboard finds it.
+      bool has(String value) => normalizeSearchQuery(value).contains(_query);
       // A method is found by its stored name or by the label on screen, so
-      // "নগদ" finds cash payments in Bangla.
-      return shop.toLowerCase().contains(_query) ||
-          item.description.toLowerCase().contains(_query) ||
-          item.paymentMethod.toLowerCase().contains(_query) ||
+      // "নগদ" finds cash payments in Bangla. An amount is found as typed,
+      // without separators: "5000" or "1250.5".
+      return has(shop) ||
+          has(item.description) ||
+          has(item.paymentMethod) ||
           (item.paymentMethod.isNotEmpty &&
-              paymentMethodLabel(l10n, item.paymentMethod)
-                  .toLowerCase()
-                  .contains(_query));
+              has(paymentMethodLabel(l10n, item.paymentMethod))) ||
+          _amountText(item.amount).contains(_query);
     }).toList();
 
     final sales = sumMoneyAmounts(
@@ -4642,15 +4798,14 @@ class _TransactionsPageState extends State<TransactionsPage> {
           label: Text(l10n.homeNewEntry),
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: _ListPageBody(
+        controls: [
           if (widget.transactions.isNotEmpty) ...[
             AppSearchField(
               controller: _search,
               hintText: context.isCompact
                   ? l10n.homeSearchEntries
-                  : l10n.homeSearchEntriesHint,
+                  : l10n.audithomeSearchEntriesHint,
               onChanged: (value) =>
                   setState(() => _query = normalizeSearchQuery(value)),
             ),
@@ -4742,39 +4897,62 @@ class _TransactionsPageState extends State<TransactionsPage> {
             _ReadOnlyBanner(reason: widget.readOnlyReason!),
             const SizedBox(height: 12),
           ],
-          Expanded(
-            child: widget.transactions.isEmpty
-                ? EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: l10n.homeNoTransactionsTitle,
-                    message: l10n.homeNoTransactionsMessage,
-                    action: widget.readOnlyReason == null
-                        ? FilledButton.icon(
-                            onPressed: () => widget.onAdd(TransactionType.sell),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: Text(l10n.homeRecordFirstSale),
-                          )
-                        : null,
-                  )
-                : items.isEmpty
-                    ? EmptyState(
-                        icon: Icons.search_off,
-                        title: l10n.homeNoMatchingEntries,
-                        message: l10n.homeTryAnotherSearch,
-                      )
-                    : _GroupedTransactionList(
-                        items: items,
-                        customers: customers,
-                        storeNames: widget.storeNames,
-                        onEdit: widget.readOnlyReason == null
-                            ? widget.onEdit
-                            : null,
-                      ),
-          ),
         ],
+        empty: widget.transactions.isEmpty
+            ? EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: l10n.homeNoTransactionsTitle,
+                message: l10n.homeNoTransactionsMessage,
+                action: widget.readOnlyReason == null
+                    ? FilledButton.icon(
+                        onPressed: () => widget.onAdd(TransactionType.sell),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(l10n.homeRecordFirstSale),
+                      )
+                    : null,
+              )
+            : items.isEmpty
+                ? EmptyState(
+                    icon: Icons.search_off,
+                    title: l10n.homeNoMatchingEntries,
+                    message: l10n.homeTryAnotherSearch,
+                    action: TextButton.icon(
+                      onPressed: _clearFilters,
+                      icon: const Icon(Icons.filter_alt_off_outlined),
+                      label: Text(l10n.homeClearFilters),
+                    ),
+                  )
+                : null,
+        rows: items.isEmpty
+            ? null
+            : _GroupedTransactionList(
+                items: items,
+                customers: customers,
+                storeNames: widget.storeNames,
+                onEdit: widget.readOnlyReason == null ? widget.onEdit : null,
+              ),
       ),
     );
   }
+
+  /// Puts every filter back, from the "no matching entries" state.
+  void _clearFilters() {
+    _search.clear();
+    setState(() {
+      _query = '';
+      _filter = null;
+      _period = null;
+    });
+  }
+}
+
+/// An amount as a search can match it: ASCII digits, no grouping, and no
+/// trailing ".0", so 5000.0 is found by "5000" and 1250.5 by "1250.5".
+String _amountText(double amount) {
+  final rounded = (amount * 100).round() / 100;
+  return rounded == rounded.roundToDouble()
+      ? rounded.toStringAsFixed(0)
+      : rounded.toString();
 }
 
 class _FilterChip extends StatelessWidget {
@@ -4891,19 +5069,30 @@ class _TotalItem extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          style: context.texts.bodySmall
-              ?.copyWith(color: context.palette.subtle, fontSize: 12),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.texts.bodySmall
+                ?.copyWith(color: context.palette.subtle, fontSize: 12),
+          ),
         ),
         if (value.isNotEmpty) ...[
           const SizedBox(width: 6),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
+          // Shrinks rather than overflowing the strip with very large text.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  fontFeatures: _tabularFigures,
+                ),
+              ),
             ),
           ),
         ],
@@ -4956,11 +5145,16 @@ class _GroupedTransactionList extends StatelessWidget {
   List<_LedgerRowItem> _buildRows() {
     // One pass for the per-day nets, one to flatten. `items` is already
     // ordered newest first, so each day appears as a contiguous run.
-    final netByDay = <DateTime, double>{};
+    final amountsByDay = <DateTime, List<double>>{};
     for (final item in items) {
       final day = DateTime(item.date.year, item.date.month, item.date.day);
-      netByDay[day] = (netByDay[day] ?? 0) + item.signedAmount;
+      amountsByDay.putIfAbsent(day, () => <double>[]).add(item.signedAmount);
     }
+    // Summed as money, like every other total, rather than as raw doubles.
+    final netByDay = {
+      for (final entry in amountsByDay.entries)
+        entry.key: sumMoneyAmounts(entry.value),
+    };
 
     final rows = <_LedgerRowItem>[];
     DateTime? currentDay;
@@ -4986,8 +5180,8 @@ class _GroupedTransactionList extends StatelessWidget {
     final palette = context.palette;
     final rows = _buildRows();
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 90),
+    // A sliver, so the page's search and filters scroll away with the rows.
+    return SliverList.builder(
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final row = rows[index];
@@ -4995,32 +5189,65 @@ class _GroupedTransactionList extends StatelessWidget {
           case _DayHeadingRow(:final day, :final net, :final first):
             return Padding(
               padding: EdgeInsets.only(top: first ? 0 : 18, bottom: 6),
-              child: Row(
-                children: [
-                  Text(
-                    formatDayLabel(day),
-                    style: context.texts.bodySmall?.copyWith(
-                      color: palette.subtle,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Divider(color: palette.hairline)),
-                  const SizedBox(width: 10),
-                  Text(
-                    '${net >= 0 ? '+' : '−'}${formatMoney(net.abs())}',
-                    style: context.texts.bodySmall?.copyWith(
-                      color: net >= 0 ? palette.sell : palette.payment,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+              // Each label is capped below half the width: a long date and a
+              // large net side by side would otherwise overflow a small phone
+              // with big text.
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cap = BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.44,
+                  );
+                  return Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: cap,
+                        child: Text(
+                          formatDayLabel(day),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.bodySmall?.copyWith(
+                            color: palette.subtle,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Divider(color: palette.hairline)),
+                      const SizedBox(width: 10),
+                      ConstrainedBox(
+                        constraints: cap,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            // A day that nets to nothing is neither a sale
+                            // nor a collection: no sign, no tint.
+                            net == 0
+                                ? formatMoney(0)
+                                : '${net > 0 ? '+' : '−'}'
+                                    '${formatMoney(net.abs())}',
+                            style: context.texts.bodySmall?.copyWith(
+                              color: net > 0
+                                  ? palette.sell
+                                  : net < 0
+                                      ? palette.payment
+                                      : palette.subtle,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: _tabularFigures,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             );
           case _TransactionEntryRow(:final item):
             final customer = customers[item.customerId];
             return Card(
+              key: ValueKey(item.id),
               margin: const EdgeInsets.only(bottom: 8),
               child: _TransactionRow(
                 item: item,
@@ -5164,6 +5391,18 @@ class _DuesPageState extends State<DuesPage> {
     final shownDue = sumMoneyAmounts(
       items.map((customer) => balances.dueOf(customer.id)),
     );
+    // The summary speaks of accounts, as the dashboard does: a shop owing two
+    // stores is two accounts to collect from, not one.
+    final accountCount = withDue.fold<int>(
+      0,
+      (count, customer) =>
+          count +
+          balances
+              .storeIdsOf(customer.id)
+              .where(
+                  (storeId) => balances.dueOfAccount(storeId, customer.id) > 0)
+              .length,
+    );
 
     final l10n = context.l10n;
 
@@ -5171,8 +5410,8 @@ class _DuesPageState extends State<DuesPage> {
       title: l10n.homeDueManagement,
       subtitle:
           _includeInactive ? l10n.homeDuesSubtitleAll : l10n.homeDuesSubtitle,
-      child: Column(
-        children: [
+      child: _ListPageBody(
+        controls: [
           if (inactiveWithDue > 0) ...[
             Align(
               alignment: Alignment.centerRight,
@@ -5196,7 +5435,7 @@ class _DuesPageState extends State<DuesPage> {
           ],
           _DueSummaryBanner(
             totalDue: totalDue,
-            accountCount: withDue.length,
+            accountCount: accountCount,
             shownDue: shownDue,
             filtered: items.length != withDue.length,
           ),
@@ -5228,51 +5467,59 @@ class _DuesPageState extends State<DuesPage> {
             ),
             const SizedBox(height: 12),
           ],
-          Expanded(
-            child: withDue.isEmpty
-                ? EmptyState(
-                    icon: Icons.task_alt,
-                    title: _includeInactive
-                        ? l10n.homeNoOutstandingDues
-                        : l10n.homeNoActiveOutstandingDues,
-                    message: widget.customers.isEmpty
-                        ? l10n.homeDuesEmptyNoCustomers
-                        : !_includeInactive && inactiveWithDue > 0
-                            ? l10n.homeDuesEmptyInactiveHint
-                            : l10n.homeDuesEmptyAllSettled,
-                  )
-                : items.isEmpty
-                    ? EmptyState(
-                        icon: Icons.search_off,
-                        title: l10n.homeNoMatchingCustomers,
-                        message: l10n.homeTryDifferentShopOrOwner,
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.only(bottom: 90),
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final customer = items[index];
-                          final due = balances.dueOf(customer.id);
-                          return _DueCard(
-                            customer: customer,
-                            due: due,
-                            share: totalDue == 0 ? 0 : due / totalDue,
-                            accent: palette.sell,
-                            age: widget.ages[customer.id],
-                            storeNames:
-                                widget.storeNamesByCustomer[customer.id] ??
-                                    const <String>[],
-                            canCollect: widget.readOnlyReason == null,
-                            onOpen: () => widget.onOpenLedger(customer),
-                            onReminder: () => widget.onReminder(customer, due),
-                            onCall: () => widget.onCall(customer),
-                            onCollect: () => widget.onCollect(customer),
-                          );
-                        },
-                      ),
-          ),
         ],
+        empty: withDue.isEmpty
+            ? EmptyState(
+                icon: Icons.task_alt,
+                title: _includeInactive
+                    ? l10n.homeNoOutstandingDues
+                    : l10n.homeNoActiveOutstandingDues,
+                message: widget.customers.isEmpty
+                    ? l10n.homeDuesEmptyNoCustomers
+                    : !_includeInactive && inactiveWithDue > 0
+                        ? l10n.homeDuesEmptyInactiveHint
+                        : l10n.homeDuesEmptyAllSettled,
+              )
+            : items.isEmpty
+                ? EmptyState(
+                    icon: Icons.search_off,
+                    title: l10n.homeNoMatchingCustomers,
+                    message: l10n.homeTryDifferentShopOrOwner,
+                    action: TextButton.icon(
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: const Icon(Icons.filter_alt_off_outlined),
+                      label: Text(l10n.homeClearFilters),
+                    ),
+                  )
+                : null,
+        rows: items.isEmpty
+            ? null
+            : SliverList.separated(
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final customer = items[index];
+                  final due = balances.dueOf(customer.id);
+                  return _DueCard(
+                    key: ValueKey(customer.id),
+                    customer: customer,
+                    due: due,
+                    share: totalDue == 0 ? 0 : due / totalDue,
+                    accent: palette.sell,
+                    age: widget.ages[customer.id],
+                    storeNames: widget.storeNamesByCustomer[customer.id] ??
+                        const <String>[],
+                    canCollect: widget.readOnlyReason == null,
+                    onOpen: () => widget.onOpenLedger(customer),
+                    onReminder: () => widget.onReminder(customer, due),
+                    onCall: () => widget.onCall(customer),
+                    onCollect: () => widget.onCollect(customer),
+                  );
+                },
+              ),
       ),
     );
   }
@@ -5373,6 +5620,7 @@ class _DueCard extends StatelessWidget {
     this.storeNames = const [],
     this.canCollect = true,
     this.age,
+    super.key,
   });
 
   /// Stores this customer owes money to, shown only in a multi-store view.
@@ -5507,6 +5755,7 @@ class _DueCard extends StatelessWidget {
                           color: accent,
                           fontWeight: FontWeight.w900,
                           fontSize: 17,
+                          fontFeatures: _tabularFigures,
                         ),
                       ),
                     ),

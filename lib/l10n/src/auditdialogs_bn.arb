@@ -1,0 +1,12 @@
+{
+  "@@locale": "bn",
+  "dialogDiscardChangesTitle": "পরিবর্তন বাদ দেবেন?",
+  "dialogDiscardChangesMessage": "এই ফর্মে যা লিখেছেন তা মুছে যাবে।",
+  "dialogDiscardChanges": "বাদ দিন",
+  "dialogKeepEditing": "লিখতে থাকুন",
+  "dialogMobileNumberHint": "০১৭১২৩৪৫৬৭৮-এর মতো একটি মোবাইল নম্বর দিন।",
+  "dialogBangladeshMobileLength": "বাংলাদেশি মোবাইল নম্বরে ১১টি অঙ্ক থাকে, যেমন ০১৭১২৩৪৫৬৭৮।",
+  "dialogPhoneTooManyDigits": "অঙ্ক বেশি হয়ে গেছে। নম্বরটি আবার দেখে নিন।",
+  "calcCopyResult": "ফলাফল কপি করুন",
+  "calcResultCopied": "{amount} কপি হয়েছে। পরিমাণের ঘরে পেস্ট করুন।"
+}

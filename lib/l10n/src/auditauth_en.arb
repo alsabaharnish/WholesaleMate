@@ -1,0 +1,17 @@
+{
+  "auditAuthStillConnecting": "Still connecting… Check your internet connection. Your account opens as soon as it loads, or you can sign out and try later.",
+  "auditAuthSendingReset": "Sending reset email…",
+  "auditAuthChangeQueued": "No reply from the server yet. The change is saved on this phone and finishes when the connection returns. Check the list before trying again.",
+  "auditAuthLateRefused": "The server refused a change made earlier. Check the list and try again.",
+  "auditAuthActionFailed": "That did not work. Check your connection and try again.",
+  "auditAuthAlreadyChanged": "{name} was already changed, perhaps on another phone. The list shows its current status.",
+  "@auditAuthAlreadyChanged": {"placeholders": {"name": {"type": "String"}}},
+  "auditAuthClearFilters": "Clear search and filters",
+  "auditAuthSuspendStoreNamed": "Suspend {store}",
+  "@auditAuthSuspendStoreNamed": {"placeholders": {"store": {"type": "String"}}},
+  "auditAuthReactivateStoreNamed": "Reactivate {store}",
+  "@auditAuthReactivateStoreNamed": {"placeholders": {"store": {"type": "String"}}},
+  "auditAuthSending": "Sending…",
+  "auditAuthSaving": "Saving…",
+  "auditAuthRequestsUnavailable": "Store requests could not be loaded, so some may be waiting."
+}

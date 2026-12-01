@@ -24,6 +24,62 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceTitle => 'Appearance';
 
   @override
+  String get auditAuthActionFailed =>
+      'That did not work. Check your connection and try again.';
+
+  @override
+  String auditAuthAlreadyChanged(String name) {
+    return '$name was already changed, perhaps on another phone. The list shows its current status.';
+  }
+
+  @override
+  String get auditAuthChangeQueued =>
+      'No reply from the server yet. The change is saved on this phone and finishes when the connection returns. Check the list before trying again.';
+
+  @override
+  String get auditAuthClearFilters => 'Clear search and filters';
+
+  @override
+  String get auditAuthLateRefused =>
+      'The server refused a change made earlier. Check the list and try again.';
+
+  @override
+  String auditAuthReactivateStoreNamed(String store) {
+    return 'Reactivate $store';
+  }
+
+  @override
+  String get auditAuthRequestsUnavailable =>
+      'Store requests could not be loaded, so some may be waiting.';
+
+  @override
+  String get auditAuthSaving => 'Saving…';
+
+  @override
+  String get auditAuthSending => 'Sending…';
+
+  @override
+  String get auditAuthSendingReset => 'Sending reset email…';
+
+  @override
+  String get auditAuthStillConnecting =>
+      'Still connecting… Check your internet connection. Your account opens as soon as it loads, or you can sign out and try later.';
+
+  @override
+  String auditAuthSuspendStoreNamed(String store) {
+    return 'Suspend $store';
+  }
+
+  @override
+  String get audithomeSearchEntriesHint =>
+      'Search shop, description, method or amount';
+
+  @override
+  String audithomeStoreSwitcherTooltip(String store) {
+    return 'Switch store (showing $store)';
+  }
+
+  @override
   String get authAccountCreatedVerify =>
       'Account created. Verify the email we sent, then return to finish the invitation.';
 
@@ -362,6 +418,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get calcClearCalculation => 'Clear calculation';
 
   @override
+  String get calcCopyResult => 'Copy result';
+
+  @override
   String get calcCurrentAmount => 'Current amount';
 
   @override
@@ -402,6 +461,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calcPercent => 'Percent';
+
+  @override
+  String calcResultCopied(String amount) {
+    return 'Copied $amount. Paste it into an amount box.';
+  }
 
   @override
   String get calcSubtitle => 'Quick totals without leaving your ledger';
@@ -977,6 +1041,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogAmountTooLarge => 'That amount looks too large.';
 
   @override
+  String get dialogBangladeshMobileLength =>
+      'A Bangladeshi mobile number has 11 digits, like 01712345678.';
+
+  @override
   String get dialogBkashNumber => 'bKash number';
 
   @override
@@ -1034,6 +1102,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogDifferentWhatsappNumber => 'Different WhatsApp number';
+
+  @override
+  String get dialogDiscardChanges => 'Discard';
+
+  @override
+  String get dialogDiscardChangesMessage =>
+      'What you typed in this form will be lost.';
+
+  @override
+  String get dialogDiscardChangesTitle => 'Discard changes?';
 
   @override
   String dialogDueAmount(String amount) {
@@ -1114,6 +1192,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogInvalidMobileNumber => 'Enter a valid mobile number.';
 
   @override
+  String get dialogKeepEditing => 'Keep editing';
+
+  @override
   String get dialogLedgerReadOnly =>
       'New entries are not available for this ledger right now.';
 
@@ -1126,6 +1207,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogMobileNumber => 'Mobile number';
+
+  @override
+  String get dialogMobileNumberHint =>
+      'Enter a mobile number like 01712345678.';
 
   @override
   String get dialogNidOptional => 'NID or other ID (optional)';
@@ -1209,6 +1294,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogPersonInCharge => 'Person in charge';
+
+  @override
+  String get dialogPhoneTooManyDigits =>
+      'Too many digits. Check the number and try again.';
 
   @override
   String dialogPickStoreMessage(int count) {
@@ -2439,6 +2528,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lockUnlock => 'Unlock';
 
   @override
+  String get lockUnlockFailedHint =>
+      'Not unlocked. Tap Unlock to try again — your phone\'s PIN, pattern or password works too. Still stuck? Sign out, then sign in with your WholesaleMate password.';
+
+  @override
   String get lockWaiting => 'Waiting for unlock…';
 
   @override
@@ -2742,6 +2835,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportPeriodThisYear => 'This year';
 
   @override
+  String reportRangeDays(int count, String countText) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countText days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String reportSaleCount(int count, String countText) {
     final intl.NumberFormat countNumberFormat =
         intl.NumberFormat.decimalPattern(localeName);
@@ -2866,6 +2974,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statementPeriodHelp => 'Statement period';
+
+  @override
+  String get statementPreparingPdf => 'Preparing PDF…';
 
   @override
   String get statementSendWhatsApp => 'Send on WhatsApp';

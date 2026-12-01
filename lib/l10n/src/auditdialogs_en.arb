@@ -1,0 +1,19 @@
+{
+  "@@locale": "en",
+  "dialogDiscardChangesTitle": "Discard changes?",
+  "dialogDiscardChangesMessage": "What you typed in this form will be lost.",
+  "dialogDiscardChanges": "Discard",
+  "dialogKeepEditing": "Keep editing",
+  "dialogMobileNumberHint": "Enter a mobile number like 01712345678.",
+  "dialogBangladeshMobileLength": "A Bangladeshi mobile number has 11 digits, like 01712345678.",
+  "dialogPhoneTooManyDigits": "Too many digits. Check the number and try again.",
+  "calcCopyResult": "Copy result",
+  "calcResultCopied": "Copied {amount}. Paste it into an amount box.",
+  "@calcResultCopied": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
+}

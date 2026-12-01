@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import 'formatting.dart';
@@ -53,6 +54,7 @@ class AccountingCalculator {
   static final NumberFormat _groupedWhole = NumberFormat('#,##0', 'en');
   static final NumberFormat _groupedDecimal =
       NumberFormat('#,##0.##########', 'en');
+  static final NumberFormat _plainDecimal = NumberFormat('0.##########', 'en');
 
   final int historyLimit;
   final List<CalculatorHistoryEntry> _history = [];
@@ -86,6 +88,22 @@ class AccountingCalculator {
       };
   UnmodifiableListView<CalculatorHistoryEntry> get history =>
       UnmodifiableListView(_history);
+
+  /// The current amount as plain ASCII digits with no grouping, ready to
+  /// paste into an amount field (which drops commas but not `e+15`). Null
+  /// while an error is showing, when there is nothing to copy.
+  String? get copyText {
+    if (_error != null) return null;
+    final current = value;
+    if (current == 0) return '0';
+    if (_entry.toLowerCase().contains('e')) {
+      return _plainDecimal.format(current);
+    }
+    // "12." is still being typed; the point on its own means nothing.
+    return _entry.endsWith('.')
+        ? _entry.substring(0, _entry.length - 1)
+        : _entry;
+  }
 
   String get displayText {
     final error = errorMessage;
@@ -608,99 +626,119 @@ class _CalculatorPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label:
-                      '${calculator.expressionText}. ${calculator.displayText}',
-                  child: ExcludeSemantics(
-                    child: AnimatedContainer(
-                      duration: AppTheme.motionFast,
-                      constraints: BoxConstraints(
-                        minHeight: compact ? 102 : 116,
-                      ),
-                      padding: EdgeInsets.fromLTRB(
-                        compact ? 14 : 18,
-                        compact ? 14 : 16,
-                        compact ? 14 : 18,
-                        compact ? 13 : 15,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [displayStart, displayEnd],
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          AppTheme.radiusControl,
-                        ),
-                        border: Border.all(
-                          color: calculator.hasError
-                              ? palette.sell.withValues(alpha: 0.58)
-                              : palette.brand.withValues(
-                                  alpha: dark ? 0.18 : 0.13,
-                                ),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: dark ? 0.12 : 0.035,
+                AnimatedContainer(
+                  duration: AppTheme.motionFast,
+                  constraints: BoxConstraints(
+                    minHeight: compact ? 102 : 116,
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 14 : 18,
+                    compact ? 14 : 16,
+                    compact ? 14 : 18,
+                    compact ? 13 : 15,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [displayStart, displayEnd],
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      AppTheme.radiusControl,
+                    ),
+                    border: Border.all(
+                      color: calculator.hasError
+                          ? palette.sell.withValues(alpha: 0.58)
+                          : palette.brand.withValues(
+                              alpha: dark ? 0.18 : 0.13,
                             ),
-                            blurRadius: 16,
-                            offset: const Offset(0, 7),
-                          ),
-                        ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: dark ? 0.12 : 0.035,
+                        ),
+                        blurRadius: 16,
+                        offset: const Offset(0, 7),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                calculator.hasError
-                                    ? Icons.error_outline
-                                    : Icons.account_balance_wallet_outlined,
-                                size: 15,
-                                color: calculator.hasError
-                                    ? palette.sell
-                                    : palette.brand,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  calculator.expressionText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.end,
-                                  style: context.texts.bodySmall?.copyWith(
-                                    color: calculator.hasError
-                                        ? palette.sell
-                                        : palette.subtle,
-                                    fontWeight: FontWeight.w600,
+                    ],
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (!calculator.hasError)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 4),
+                          child: IconButton(
+                            onPressed: () => _copyResult(context),
+                            tooltip: l10n.calcCopyResult,
+                            color: palette.subtle,
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                          ),
+                        ),
+                      Expanded(
+                        child: Semantics(
+                          container: true,
+                          liveRegion: true,
+                          label: '${calculator.expressionText}. '
+                              '${calculator.displayText}',
+                          child: ExcludeSemantics(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      calculator.hasError
+                                          ? Icons.error_outline
+                                          : Icons
+                                              .account_balance_wallet_outlined,
+                                      size: 15,
+                                      color: calculator.hasError
+                                          ? palette.sell
+                                          : palette.brand,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        calculator.expressionText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.end,
+                                        style:
+                                            context.texts.bodySmall?.copyWith(
+                                          color: calculator.hasError
+                                              ? palette.sell
+                                              : palette.subtle,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    calculator.displayText,
+                                    key: const ValueKey('calculator-display'),
+                                    style: context.texts.displaySmall?.copyWith(
+                                      color: calculator.hasError
+                                          ? palette.sell
+                                          : null,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -1,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              calculator.displayText,
-                              key: const ValueKey('calculator-display'),
-                              style: context.texts.displaySmall?.copyWith(
-                                color:
-                                    calculator.hasError ? palette.sell : null,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -1,
-                              ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -776,6 +814,16 @@ class _CalculatorPanel extends StatelessWidget {
         },
       ),
     );
+  }
+
+  /// Copies the amount on screen so it can be pasted into a sale or payment.
+  Future<void> _copyResult(BuildContext context) async {
+    final text = calculator.copyText;
+    if (text == null) return;
+    final message = context.l10n.calcResultCopied(calculator.displayText);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    showAppMessage(context, message, tone: MessageTone.success);
   }
 
   _CalculatorKey _digit(String digit) => _CalculatorKey.text(

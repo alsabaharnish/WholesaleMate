@@ -16,18 +16,33 @@ import 'widgets.dart';
 /// beside it, and copy/share cover anything else the wholesaler uses.
 enum MessageChannel { whatsApp, sms, copy, share }
 
+/// [raw] in international form without the plus, e.g. `8801712345678`.
+///
+/// Numbers saved before the phone fields converted Bangla digits, or pasted
+/// with the `00` international prefix (`00880…`), would otherwise lose every
+/// digit or gain a second country code, and the message would go nowhere.
+String _internationalNumber(String raw) {
+  var digits = asciiDigits(raw).replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.startsWith('00')) digits = digits.substring(2);
+  return normalizeBangladeshPhone(digits);
+}
+
 /// The number WhatsApp messages go to: the saved WhatsApp number, or the
 /// mobile number when none is saved. Empty when the customer has neither.
-String whatsAppNumberOf(Customer customer) => normalizeBangladeshPhone(
-      customer.whatsappNumber.trim().isEmpty
-          ? customer.phone
-          : customer.whatsappNumber,
+String whatsAppNumberOf(Customer customer) => _internationalNumber(
+      _hasDigits(customer.whatsappNumber)
+          ? customer.whatsappNumber
+          : customer.phone,
     );
 
 /// The number text messages go to, in international form. Empty when the
 /// customer has no mobile number.
-String smsNumberOf(Customer customer) =>
-    normalizeBangladeshPhone(customer.phone);
+String smsNumberOf(Customer customer) => _internationalNumber(customer.phone);
+
+/// A WhatsApp field holding only spaces or punctuation is treated as empty,
+/// so the mobile number is used instead of sending to nobody.
+bool _hasDigits(String value) =>
+    asciiDigits(value).contains(RegExp(r'[0-9]'));
 
 /// The link that opens [channel] with [message] ready to send to [customer],
 /// or null when the channel has no link or the customer has no number for it.

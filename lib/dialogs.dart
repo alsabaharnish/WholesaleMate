@@ -36,6 +36,7 @@ class _DialogShell extends StatelessWidget {
     required this.child,
     required this.primaryAction,
     this.secondaryAction,
+    this.hasUnsavedChanges,
   });
 
   final String title;
@@ -47,12 +48,22 @@ class _DialogShell extends StatelessWidget {
   final Widget primaryAction;
   final Widget? secondaryAction;
 
+  /// Asked when the dialog is dismissed by Android's back gesture or a tap
+  /// outside it, which are easy to do by accident on a phone. When it returns
+  /// true the wholesaler confirms before what they typed is thrown away.
+  /// Cancel and the close button are deliberate and close at once.
+  final bool Function()? hasUnsavedChanges;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final media = MediaQuery.of(context);
     final narrow = media.size.width < 480;
     final forceBoundedBody = narrow && media.textScaler.scale(14) >= 21;
+    // With the keyboard up on a small phone the form can be left with a sliver
+    // of space between the header and the stacked buttons. Slimmer chrome
+    // keeps the field being typed in visible above the Save button.
+    final tight = narrow && media.size.height - media.viewInsets.bottom < 520;
     final edgeInset = narrow ? 8.0 : 20.0;
     final contentInset = narrow ? 16.0 : 24.0;
     final bodyContent = Padding(
@@ -77,12 +88,21 @@ class _DialogShell extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             contentInset,
-            narrow ? 12 : 14,
+            tight ? 8 : (narrow ? 12 : 14),
             contentInset,
-            narrow ? 12 : 16,
+            tight ? 8 : (narrow ? 12 : 16),
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
+              if (tight && secondaryAction != null) {
+                return Row(
+                  children: [
+                    secondaryAction!,
+                    const SizedBox(width: 8),
+                    Expanded(child: primaryAction),
+                  ],
+                );
+              }
               if (narrow && secondaryAction != null) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,7 +132,7 @@ class _DialogShell extends StatelessWidget {
       );
     }
 
-    return SafeArea(
+    final dialog = SafeArea(
       minimum: EdgeInsets.all(edgeInset),
       child: Dialog(
         insetPadding: EdgeInsets.zero,
@@ -140,16 +160,18 @@ class _DialogShell extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                     contentInset,
-                    narrow ? 16 : 20,
+                    tight ? 6 : (narrow ? 16 : 20),
                     narrow ? 8 : 12,
-                    narrow ? 16 : 18,
+                    tight ? 6 : (narrow ? 16 : 18),
                   ),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: tight
+                        ? CrossAxisAlignment.center
+                        : CrossAxisAlignment.start,
                     children: [
                       Container(
-                        width: 44,
-                        height: 44,
+                        width: tight ? 36 : 44,
+                        height: tight ? 36 : 44,
                         decoration: BoxDecoration(
                           color: accent.withValues(alpha: 0.14),
                           borderRadius:
@@ -169,8 +191,15 @@ class _DialogShell extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(title, style: context.texts.titleLarge),
-                              if (subtitle != null) ...[
+                              Text(
+                                title,
+                                style: tight
+                                    ? context.texts.titleMedium
+                                    : context.texts.titleLarge,
+                                maxLines: tight ? 1 : null,
+                                overflow: tight ? TextOverflow.ellipsis : null,
+                              ),
+                              if (subtitle != null && !tight) ...[
                                 const SizedBox(height: 4),
                                 Text(
                                   subtitle!,
@@ -215,8 +244,62 @@ class _DialogShell extends StatelessWidget {
         ),
       ),
     );
+
+    final unsaved = hasUnsavedChanges;
+    if (unsaved == null) return dialog;
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (unsaved() && !await _confirmDiscard(context)) return;
+        if (context.mounted) navigator.pop();
+      },
+      child: dialog,
+    );
   }
 }
+
+Future<bool> _confirmDiscard(BuildContext context) {
+  final l10n = context.l10n;
+  return confirmAction(
+    context,
+    title: l10n.dialogDiscardChangesTitle,
+    message: l10n.dialogDiscardChangesMessage,
+    confirmLabel: l10n.dialogDiscardChanges,
+    cancelLabel: l10n.dialogKeepEditing,
+    destructive: true,
+  );
+}
+
+/// A phone number's problem in words the wholesaler can act on, or null.
+///
+/// Numbers are stored as typed (digits, spaces, `+` and `-`), so only the
+/// digits are counted. A Bangladeshi mobile number is checked for its exact
+/// length — one digit short or extra is the usual typo, and it silently
+/// breaks the WhatsApp reminder and the call button. Anything else (a
+/// landline, a number abroad) only has to be a plausible length; 15 digits
+/// is the international maximum.
+String? phoneNumberError(
+  AppLocalizations l10n,
+  String? value, {
+  int minDigits = 10,
+}) {
+  final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+  if (digits.startsWith(RegExp(r'01[3-9]')) && digits.length != 11) {
+    return l10n.dialogBangladeshMobileLength;
+  }
+  if (digits.startsWith(RegExp(r'8801[3-9]')) && digits.length != 13) {
+    return l10n.dialogBangladeshMobileLength;
+  }
+  if (digits.length < minDigits) return l10n.dialogMobileNumberHint;
+  if (digits.length > 15) return l10n.dialogPhoneTooManyDigits;
+  return null;
+}
+
+/// Shared snapshot comparison for "has anything changed" checks: the values
+/// a form opened with, joined so a list compares by content.
+String _snapshotOf(Iterable<Object?> values) => values.join('\u0000');
 
 class _FormSection extends StatelessWidget {
   const _FormSection({
@@ -324,6 +407,9 @@ InputCounterWidgetBuilder _ruleCounter(TextEditingController controller) => (
       );
     };
 
+/// Converts Bangla digits to 0–9 and keeps every other character.
+final _digitsAsAscii = DigitInputFormatter(RegExp(r'[\s\S]'));
+
 /// At most two decimal places. ".5" and "5." are accepted, as the amount
 /// parser accepts them; only a third decimal digit is refused.
 final _twoDecimals = RegExp(r'^\d*(\.\d{0,2})?$');
@@ -382,6 +468,7 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
   late final TextEditingController _location;
   late final TextEditingController _phone;
   late final TextEditingController _notes;
+  late final String _initial;
   bool _saving = false;
 
   @override
@@ -392,7 +479,14 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
     _location = TextEditingController();
     _phone = TextEditingController();
     _notes = TextEditingController();
+    _initial = _snapshot();
   }
+
+  String _snapshot() => _snapshotOf(
+        [_name, _owner, _location, _phone, _notes].map((c) => c.text),
+      );
+
+  bool _hasUnsavedChanges() => !_saving && _snapshot() != _initial;
 
   @override
   void dispose() {
@@ -423,11 +517,11 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
     Navigator.of(context).pop(
       StoreRequest(
         id: '',
-        storeName: _name.text,
-        ownerName: _owner.text,
-        location: _location.text,
-        phone: _phone.text,
-        notes: _notes.text,
+        storeName: _name.text.trim(),
+        ownerName: _owner.text.trim(),
+        location: _location.text.trim(),
+        phone: _phone.text.trim(),
+        notes: _notes.text.trim(),
         status: StoreRequestStatus.pending,
       ),
     );
@@ -443,6 +537,7 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
       icon: Icons.add_business_outlined,
       accent: palette.brand,
       maxWidth: 640,
+      hasUnsavedChanges: _hasUnsavedChanges,
       secondaryAction: TextButton(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.commonCancel),
@@ -536,12 +631,12 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                         prefixIcon: const Icon(Icons.call_outlined, size: 19),
                       ),
                       validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.replaceAll(RegExp(r'\D'), '').length < 7) {
-                          return l10n.dialogInvalidMobileNumber;
+                        if ((value?.trim().length ?? 0) > 32) {
+                          return l10n.dialogNumberTooLong;
                         }
-                        if (text.length > 32) return l10n.dialogNumberTooLong;
-                        return null;
+                        // A store may give a landline, so fewer digits than a
+                        // mobile number are accepted.
+                        return phoneNumberError(l10n, value, minDigits: 7);
                       },
                     ),
                   ],
@@ -635,6 +730,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   final Set<String> _selectedStoreIds = <String>{};
   late bool _primaryIsBkash;
   late bool _primaryIsWhatsapp;
+  late final String _initial;
   bool _saving = false;
   bool _storeMissing = false;
 
@@ -692,7 +788,30 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
         : customer.phone.isNotEmpty &&
             customer.whatsappNumber == customer.phone;
     _phone.addListener(_syncPrimaryNumbers);
+    _initial = _snapshot();
   }
+
+  String _snapshot() => _snapshotOf([
+        for (final controller in [
+          _shop,
+          _owner,
+          _location,
+          _phone,
+          _nid,
+          _bkash,
+          _whatsapp,
+          _notes,
+        ])
+          controller.text,
+        _primaryIsBkash,
+        _primaryIsWhatsapp,
+        for (final store in widget.stores) ...[
+          _selectedStoreIds.contains(store.id),
+          _openingByStore[store.id]?.text,
+        ],
+      ]);
+
+  bool _hasUnsavedChanges() => !_saving && _snapshot() != _initial;
 
   void _syncPrimaryNumbers() {
     if (_primaryIsBkash) _bkash.text = _phone.text;
@@ -755,17 +874,20 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
           for (final storeId in _selectedStoreIds)
             storeId: _openingFor(storeId),
         },
+        // Trimmed here as well as when saved, so the confirmation message
+        // names the shop the way it will be stored.
         customer: Customer(
           id: widget.customer?.id ?? '',
           ownerId: widget.customer?.ownerId ?? '',
-          shopName: _shop.text,
-          ownerName: _owner.text,
-          location: _location.text,
-          phone: _phone.text,
-          nid: _nid.text,
-          bkashNumber: _primaryIsBkash ? _phone.text : _bkash.text,
-          whatsappNumber: _primaryIsWhatsapp ? _phone.text : _whatsapp.text,
-          notes: _notes.text,
+          shopName: _shop.text.trim(),
+          ownerName: _owner.text.trim(),
+          location: _location.text.trim(),
+          phone: _phone.text.trim(),
+          nid: _nid.text.trim(),
+          bkashNumber: (_primaryIsBkash ? _phone.text : _bkash.text).trim(),
+          whatsappNumber:
+              (_primaryIsWhatsapp ? _phone.text : _whatsapp.text).trim(),
+          notes: _notes.text.trim(),
           active: widget.customer?.active ?? true,
           createdAt: widget.customer?.createdAt,
           updatedAt: widget.customer?.updatedAt,
@@ -910,12 +1032,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
           : Icons.person_add_alt_1_outlined,
       accent: palette.brand,
       maxWidth: 720,
+      hasUnsavedChanges: _hasUnsavedChanges,
       secondaryAction: TextButton(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.commonCancel),
       ),
       primaryAction: FilledButton.icon(
-        onPressed: _submit,
+        onPressed: _saving ? null : _submit,
         icon: Icon(
           _editing ? Icons.save_outlined : Icons.person_add_outlined,
           size: 18,
@@ -924,175 +1047,169 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
           _editing ? l10n.dialogSaveChanges : l10n.dialogAddCustomer,
         ),
       ),
-      child: AutofillGroup(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _FormSection(
-                title: l10n.dialogCustomerDetailsSection,
-                icon: Icons.storefront_outlined,
-                subtitle: l10n.dialogCustomerDetailsSubtitle,
-                children: [
-                  _FieldGrid(
-                    children: [
-                      TextFormField(
-                        maxLength: 160,
-                        buildCounter: _hiddenCounter,
-                        controller: _shop,
-                        autofocus: !_editing,
-                        textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: '${l10n.dialogShopName} *',
-                          prefixIcon:
-                              const Icon(Icons.storefront_outlined, size: 19),
-                        ),
-                        validator: (value) =>
-                            _required(value, l10n.dialogShopName),
+      // No autofill: every field describes a customer, and the phone's
+      // autofill would offer the wholesaler's own name, address and number —
+      // then offer to save the customer's as theirs.
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _FormSection(
+              title: l10n.dialogCustomerDetailsSection,
+              icon: Icons.storefront_outlined,
+              subtitle: l10n.dialogCustomerDetailsSubtitle,
+              children: [
+                _FieldGrid(
+                  children: [
+                    TextFormField(
+                      maxLength: 160,
+                      buildCounter: _hiddenCounter,
+                      controller: _shop,
+                      autofocus: !_editing,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogShopName} *',
+                        prefixIcon:
+                            const Icon(Icons.storefront_outlined, size: 19),
                       ),
-                      TextFormField(
-                        maxLength: 120,
-                        buildCounter: _hiddenCounter,
-                        controller: _owner,
-                        textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.name],
-                        decoration: InputDecoration(
-                          labelText: '${l10n.dialogOwnerName} *',
-                          prefixIcon:
-                              const Icon(Icons.person_outline, size: 19),
-                        ),
-                        validator: (value) =>
-                            _required(value, l10n.dialogOwnerName, max: 120),
-                      ),
-                      TextFormField(
-                        maxLength: 300,
-                        buildCounter: _hiddenCounter,
-                        controller: _location,
-                        textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.fullStreetAddress],
-                        decoration: InputDecoration(
-                          labelText: '${l10n.dialogBusinessLocation} *',
-                          prefixIcon:
-                              const Icon(Icons.place_outlined, size: 19),
-                        ),
-                        validator: (value) => _required(
-                          value,
-                          l10n.dialogBusinessLocation,
-                          max: 300,
-                        ),
-                      ),
-                      TextFormField(
-                        maxLength: 32,
-                        buildCounter: _hiddenCounter,
-                        controller: _phone,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.telephoneNumber],
-                        inputFormatters: [
-                          DigitInputFormatter.phone,
-                        ],
-                        decoration: InputDecoration(
-                          labelText: '${l10n.dialogMobileNumber} *',
-                          prefixIcon: const Icon(Icons.call_outlined, size: 19),
-                          hintText: '01XXXXXXXXX',
-                        ),
-                        validator: (value) {
-                          final missing =
-                              _required(value, l10n.dialogMobileNumber);
-                          if (missing != null) return missing;
-                          if (value!.replaceAll(RegExp(r'\D'), '').length <
-                              10) {
-                            return l10n.dialogInvalidMobileNumber;
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              _FormSection(
-                title: l10n.dialogPaymentContacts,
-                icon: Icons.account_balance_wallet_outlined,
-                subtitle: l10n.dialogPaymentContactsSubtitle,
-                children: [
-                  _NumberShortcut(
-                    title: l10n.dialogBkashNumber,
-                    icon: Icons.account_balance_wallet_outlined,
-                    checkboxLabel: l10n.dialogSameAsPrimaryNumber,
-                    checked: _primaryIsBkash,
-                    controller: _bkash,
-                    hint: l10n.dialogDifferentBkashNumber,
-                    onChanged: (value) {
-                      setState(() => _primaryIsBkash = value ?? false);
-                      if (_primaryIsBkash) _bkash.text = _phone.text;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _NumberShortcut(
-                    title: l10n.dialogWhatsappNumber,
-                    icon: Icons.chat_outlined,
-                    checkboxLabel: l10n.dialogSameAsPrimaryNumber,
-                    checked: _primaryIsWhatsapp,
-                    controller: _whatsapp,
-                    hint: l10n.dialogDifferentWhatsappNumber,
-                    onChanged: (value) {
-                      setState(() => _primaryIsWhatsapp = value ?? false);
-                      if (_primaryIsWhatsapp) _whatsapp.text = _phone.text;
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              _FormSection(
-                title: l10n.dialogOtherInformation,
-                icon: Icons.receipt_long_outlined,
-                subtitle: l10n.dialogOtherInformationSubtitle,
-                children: [
-                  _FieldGrid(
-                    children: [
-                      if (!_multiStore) _openingField(widget.stores.first),
-                      TextFormField(
-                        maxLength: 80,
-                        buildCounter: _hiddenCounter,
-                        controller: _nid,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: l10n.dialogNidOptional,
-                          prefixIcon:
-                              const Icon(Icons.badge_outlined, size: 19),
-                        ),
-                        validator: (value) => _ruleTooLong(context, value, 80),
-                      ),
-                    ],
-                  ),
-                  if (_multiStore) ...[
-                    const SizedBox(height: 14),
-                    _storeSection(),
-                  ],
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    maxLength: 2000,
-                    buildCounter: _ruleCounter(_notes),
-                    controller: _notes,
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      labelText: l10n.dialogNotesOptional,
-                      alignLabelWithHint: true,
+                      validator: (value) =>
+                          _required(value, l10n.dialogShopName),
                     ),
-                    validator: (value) => _ruleTooLong(context, value, 2000),
-                  ),
+                    TextFormField(
+                      maxLength: 120,
+                      buildCounter: _hiddenCounter,
+                      controller: _owner,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogOwnerName} *',
+                        prefixIcon: const Icon(Icons.person_outline, size: 19),
+                      ),
+                      validator: (value) =>
+                          _required(value, l10n.dialogOwnerName, max: 120),
+                    ),
+                    TextFormField(
+                      maxLength: 300,
+                      buildCounter: _hiddenCounter,
+                      controller: _location,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogBusinessLocation} *',
+                        prefixIcon: const Icon(Icons.place_outlined, size: 19),
+                      ),
+                      validator: (value) => _required(
+                        value,
+                        l10n.dialogBusinessLocation,
+                        max: 300,
+                      ),
+                    ),
+                    TextFormField(
+                      maxLength: 32,
+                      buildCounter: _hiddenCounter,
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      inputFormatters: [
+                        DigitInputFormatter.phone,
+                      ],
+                      decoration: InputDecoration(
+                        labelText: '${l10n.dialogMobileNumber} *',
+                        prefixIcon: const Icon(Icons.call_outlined, size: 19),
+                        hintText: '01XXXXXXXXX',
+                      ),
+                      validator: (value) =>
+                          _required(value, l10n.dialogMobileNumber) ??
+                          phoneNumberError(l10n, value),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            _FormSection(
+              title: l10n.dialogPaymentContacts,
+              icon: Icons.account_balance_wallet_outlined,
+              subtitle: l10n.dialogPaymentContactsSubtitle,
+              children: [
+                _NumberShortcut(
+                  title: l10n.dialogBkashNumber,
+                  icon: Icons.account_balance_wallet_outlined,
+                  checkboxLabel: l10n.dialogSameAsPrimaryNumber,
+                  checked: _primaryIsBkash,
+                  controller: _bkash,
+                  hint: l10n.dialogDifferentBkashNumber,
+                  onChanged: (value) {
+                    setState(() => _primaryIsBkash = value ?? false);
+                    if (_primaryIsBkash) _bkash.text = _phone.text;
+                  },
+                ),
+                const SizedBox(height: 12),
+                _NumberShortcut(
+                  title: l10n.dialogWhatsappNumber,
+                  icon: Icons.chat_outlined,
+                  checkboxLabel: l10n.dialogSameAsPrimaryNumber,
+                  checked: _primaryIsWhatsapp,
+                  controller: _whatsapp,
+                  hint: l10n.dialogDifferentWhatsappNumber,
+                  onChanged: (value) {
+                    setState(() => _primaryIsWhatsapp = value ?? false);
+                    if (_primaryIsWhatsapp) _whatsapp.text = _phone.text;
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            _FormSection(
+              title: l10n.dialogOtherInformation,
+              icon: Icons.receipt_long_outlined,
+              subtitle: l10n.dialogOtherInformationSubtitle,
+              children: [
+                _FieldGrid(
+                  children: [
+                    if (!_multiStore) _openingField(widget.stores.first),
+                    TextFormField(
+                      maxLength: 80,
+                      buildCounter: _hiddenCounter,
+                      controller: _nid,
+                      // A Bangladeshi NID is all digits. The number pad is
+                      // what is wanted; Bangla digits are stored as 0–9 so a
+                      // search finds the NID either way. Nothing is dropped,
+                      // in case an older record holds other characters.
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [_digitsAsAscii],
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: l10n.dialogNidOptional,
+                        prefixIcon: const Icon(Icons.badge_outlined, size: 19),
+                      ),
+                      validator: (value) => _ruleTooLong(context, value, 80),
+                    ),
+                  ],
+                ),
+                if (_multiStore) ...[
+                  const SizedBox(height: 14),
+                  _storeSection(),
                 ],
-              ),
-            ],
-          ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  maxLength: 2000,
+                  buildCounter: _ruleCounter(_notes),
+                  controller: _notes,
+                  maxLines: 3,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: l10n.dialogNotesOptional,
+                    alignLabelWithHint: true,
+                  ),
+                  validator: (value) => _ruleTooLong(context, value, 2000),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -1178,7 +1295,6 @@ class _NumberShortcut extends StatelessWidget {
                         controller: controller,
                         keyboardType: TextInputType.phone,
                         textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.telephoneNumber],
                         // Matches the 32-character cap the Firestore rules put
                         // on bkashNumber and whatsappNumber.
                         maxLength: 32,
@@ -1186,7 +1302,15 @@ class _NumberShortcut extends StatelessWidget {
                         inputFormatters: [
                           DigitInputFormatter.phone,
                         ],
-                        decoration: InputDecoration(hintText: hint),
+                        decoration: InputDecoration(
+                          hintText: hint,
+                          prefixIcon: Icon(icon, size: 19),
+                        ),
+                        // Optional, but a number that is typed is used for
+                        // bKash and WhatsApp reminders, so it must be whole.
+                        validator: (value) => (value ?? '').trim().isEmpty
+                            ? null
+                            : phoneNumberError(context.l10n, value),
                       ),
               ),
             ],
@@ -1233,6 +1357,10 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   final _description = TextEditingController();
   final _amount = TextEditingController();
 
+  /// "Next" on the amount keyboard goes straight to the description. Left to
+  /// the default, it would land on the quick-add chips and close the keyboard.
+  final _descriptionFocus = FocusNode();
+
   /// The customer picker's text. Typing into it filters the list without
   /// changing [_customerId], so the two are compared before saving.
   final _customerText = TextEditingController();
@@ -1241,6 +1369,11 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   late DateTime _date;
   String _paymentMethod = 'Cash';
   bool _customerMissing = false;
+  bool _submitted = false;
+
+  /// What the form opened with, to tell whether closing it loses anything.
+  /// Taken once the localized default description is in place.
+  String? _initial;
 
   bool get _editing => widget.transaction != null;
 
@@ -1298,14 +1431,38 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     if (widget.transaction == null && _type == TransactionType.payment) {
       _description.text = context.l10n.dialogPaymentReceived;
     }
+    _initial = _snapshot();
   }
+
+  // The customer picker's text is left out: the picker fills it in itself.
+  String _snapshot() => _snapshotOf([
+        _type,
+        _customerId,
+        _amount.text.trim(),
+        _description.text.trim(),
+        _date,
+        _paymentMethod,
+      ]);
+
+  bool _hasUnsavedChanges() => !_submitted && _snapshot() != _initial;
 
   @override
   void dispose() {
     _description.dispose();
+    _descriptionFocus.dispose();
     _amount.dispose();
     _customerText.dispose();
     super.dispose();
+  }
+
+  /// Replaces the amount, leaving the cursor after it so typing carries on
+  /// from the end rather than wherever the old text left it.
+  void _setAmount(num value) {
+    final text = formatAmountForInput(value);
+    _amount.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   double get _selectedDue =>
@@ -1337,7 +1494,26 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       lastDate: entryDate.isAfter(today) ? entryDate : today,
       helpText: context.l10n.dialogEntryDate,
     );
-    if (picked != null && mounted) setState(() => _date = picked);
+    if (picked == null || !mounted) return;
+    // The picker returns midnight. Keeping the entry's time of day means a
+    // sale recorded now and dated today still sorts after today's earlier
+    // entries, and an edit that only changes the day does not reorder it.
+    var date = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      _date.hour,
+      _date.minute,
+      _date.second,
+      _date.millisecond,
+    );
+    // A time later than now on today's date would be a future entry, which
+    // the rules refuse.
+    final now = DateTime.now();
+    if (date.isAfter(now) && !picked.isAfter(DateUtils.dateOnly(now))) {
+      date = now;
+    }
+    setState(() => _date = date);
   }
 
   /// Whether the picker still shows the selected customer. A name typed over
@@ -1368,6 +1544,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   }
 
   void _submit() {
+    if (_submitted) return;
     final validForm = _formKey.currentState!.validate();
     final hasCustomer = _pickerShowsSelection;
     if (!hasCustomer) {
@@ -1378,6 +1555,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     }
     if (!validForm || !hasCustomer) return;
 
+    _submitted = true;
     Navigator.pop(
       context,
       LedgerTransaction(
@@ -1422,6 +1600,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
               : Icons.savings_outlined,
       accent: accent,
       maxWidth: 560,
+      hasUnsavedChanges: _hasUnsavedChanges,
       secondaryAction: TextButton(
         onPressed: () => Navigator.pop(context),
         child: Text(l10n.commonCancel),
@@ -1523,8 +1702,10 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                           ],
                         );
                         final payFull = TextButton(
+                          // Rounded to whole poisha, which is all the amount
+                          // field accepts; an older balance can hold more.
                           onPressed: () => setState(
-                            () => _amount.text = formatAmountForInput(due),
+                            () => _setAmount((due * 100).round() / 100),
                           ),
                           style: TextButton.styleFrom(
                             minimumSize: const Size(48, 48),
@@ -1555,6 +1736,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textInputAction: TextInputAction.next,
+                  onEditingComplete: _descriptionFocus.requestFocus,
                   inputFormatters: [
                     DigitInputFormatter.amount,
                   ],
@@ -1578,7 +1760,12 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                     ),
                   ),
                   validator: (value) {
-                    final amount = double.tryParse(value?.trim() ?? '');
+                    final text = value?.trim() ?? '';
+                    final amount = double.tryParse(text);
+                    // "1.2.3" is a typing slip, not a zero amount.
+                    if (amount == null && text.isNotEmpty) {
+                      return l10n.dialogInvalidAmount;
+                    }
                     if (amount == null || amount <= 0) {
                       return l10n.dialogAmountAboveZero;
                     }
@@ -1615,7 +1802,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                             _formKey.currentState!.validate();
                             return;
                           }
-                          _amount.text = formatAmountForInput(
+                          _setAmount(
                             ((current * 100).round() + step * 100) / 100,
                           );
                         },
@@ -1632,10 +1819,13 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
               children: [
                 TextFormField(
                   controller: _description,
+                  focusNode: _descriptionFocus,
                   maxLength: 200,
                   buildCounter: _ruleCounter(_description),
                   textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.next,
+                  // The fields after this are a menu and a date button, not
+                  // text, so the keyboard's job is done here.
+                  textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     labelText: isSell
                         ? l10n.dialogProductDescription

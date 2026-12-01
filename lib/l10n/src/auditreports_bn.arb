@@ -1,0 +1,6 @@
+{
+  "@@locale": "bn",
+  "reportRangeDays": "{count, plural, other{{countText} দিন}}",
+  "lockUnlockFailedHint": "আনলক হয়নি। আবার চেষ্টা করতে \"আনলক করুন\" চাপুন — ফোনের পিন, প্যাটার্ন বা পাসওয়ার্ড দিয়েও খোলা যাবে। তবুও না খুললে সাইন আউট করে আপনার WholesaleMate পাসওয়ার্ড দিয়ে আবার সাইন ইন করুন।",
+  "statementPreparingPdf": "PDF তৈরি হচ্ছে…"
+}

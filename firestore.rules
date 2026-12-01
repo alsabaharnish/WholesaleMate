@@ -132,8 +132,10 @@ service cloud.firestore {
 
     // Mirrors the app: an inactive customer keeps their history but cannot
     // receive new entries until reactivated. Reuses the cached customer read.
+    // Customers saved before statuses existed have no `active` field; the app
+    // treats them as active (Customer.fromMap), so the rules must as well.
     function customerIsActive(customerId) {
-      return get(/databases/$(database)/documents/customers/$(customerId)).data.active == true;
+      return get(/databases/$(database)/documents/customers/$(customerId)).data.get('active', true) == true;
     }
 
     // `getAfter` sees the final state of an atomic batch. That lets a new
@@ -377,10 +379,14 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // `active` may be absent only on a legacy customer, which counts as
+    // active. The profile edit deliberately leaves the flag alone, so it must
+    // not be required for such a customer to stay editable. New customers
+    // always carry it (see the create rule).
     function isValidCustomer(data) {
       return data.keys().hasAll([
           'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
-          'bkashNumber', 'whatsappNumber', 'notes', 'active',
+          'bkashNumber', 'whatsappNumber', 'notes',
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
@@ -411,7 +417,7 @@ service cloud.firestore {
         && data.whatsappNumber.size() <= 32
         && data.notes is string
         && data.notes.size() <= 2000
-        && data.active is bool
+        && data.get('active', true) is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -697,10 +703,13 @@ service cloud.firestore {
       allow create: if ownsBusiness(request.resource.data.ownerId)
         && uidUnchanged(request.resource.data.ownerId)
         && isValidCustomer(request.resource.data)
+        && request.resource.data.active is bool
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if ownsBusiness(resource.data.ownerId)
         && isValidCustomer(request.resource.data)
+        // A stored status may change but never be removed again.
+        && (!('active' in resource.data) || 'active' in request.resource.data)
         && uidNotModified(
           resource.data.ownerId,
           request.resource.data.ownerId

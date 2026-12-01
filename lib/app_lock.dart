@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -104,31 +105,51 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _available = false;
   bool _enabled = false;
+
+  /// The choice saved on this phone. It only takes effect while the phone
+  /// has a screen lock, so [enabled] follows the phone's state as well.
+  bool _saved = false;
   bool _locked = false;
   bool _sessionActive = false;
   bool _authenticating = false;
+  bool _unlockFailed = false;
   DateTime? _backgroundedAt;
 
   bool get available => _available;
   bool get enabled => _enabled;
   bool get authenticating => _authenticating;
 
+  /// True after an unlock attempt on the current lock was cancelled or
+  /// failed, so the lock screen can say what to do next.
+  bool get unlockFailed => _unlockFailed;
+
   /// True when the lock screen should cover the app.
   bool get showLock => _enabled && _locked && _sessionActive;
 
   Future<void> load() async {
     _available = await _authenticator.isAvailable();
-    _enabled = _available && await _store.readEnabled();
+    _saved = await _store.readEnabled();
+    _enabled = _available && _saved;
     _locked = _enabled;
     notifyListeners();
   }
 
   /// Re-checks whether the phone has a screen lock, which the owner may have
   /// added or removed since the app started.
+  ///
+  /// The same rule as at launch applies: with no screen lock left the device
+  /// can never confirm the owner, so the lock is released rather than trap
+  /// them behind a prompt that cannot succeed. The saved choice comes back
+  /// once a screen lock is set up again.
   Future<void> refreshAvailability() async {
     final available = await _authenticator.isAvailable();
     if (available == _available) return;
     _available = available;
+    _enabled = available && _saved;
+    if (!_enabled) {
+      _locked = false;
+      _unlockFailed = false;
+    }
     notifyListeners();
   }
 
@@ -138,12 +159,14 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
   void startSession({required bool fresh}) {
     _sessionActive = true;
     _locked = _enabled && !fresh;
+    _unlockFailed = false;
     _notifySoon();
   }
 
   void endSession() {
     _sessionActive = false;
     _locked = false;
+    _unlockFailed = false;
     _notifySoon();
   }
 
@@ -156,7 +179,14 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     final ok = await _authenticate(L10n.current.lockReasonUnlock);
     if (ok) {
       _locked = false;
+      _unlockFailed = false;
       _backgroundedAt = null;
+    } else {
+      _unlockFailed = true;
+      // The screen lock may have been removed while the app was away. That
+      // prompt fails every time, so without this check the only way past it
+      // would be signing out, again and again until the app restarted.
+      await refreshAvailability();
     }
     notifyListeners();
     return ok;
@@ -172,6 +202,7 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
     if (ok) {
       try {
         await _store.writeEnabled(enabled);
+        _saved = enabled;
         _enabled = enabled;
         _locked = false;
         _backgroundedAt = null;
@@ -218,6 +249,7 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
             _sessionActive &&
             _clock().difference(since) >= relockAfter) {
           _locked = true;
+          _unlockFailed = false;
           notifyListeners();
         }
       case AppLifecycleState.inactive:
@@ -225,6 +257,15 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
         break;
     }
   }
+
+  /// Android's back button and back gesture must not reach the screens
+  /// hidden under the lock: they would silently close an open form or
+  /// dialog, losing whatever was typed into it.
+  @override
+  Future<bool> didPopRoute() async => showLock;
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) => showLock;
 }
 
 /// Makes the controller reachable from menus anywhere in the app.
@@ -266,7 +307,19 @@ class _AppLockOverlayState extends State<AppLockOverlay> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(widget.controller);
+    final binding = WidgetsBinding.instance;
+    binding.addObserver(widget.controller);
+    // Back presses go to observers in the order they registered, and the
+    // app registered first: it would pop a screen hidden under the lock
+    // before the controller could refuse. Re-registering the app puts it
+    // behind the controller. Nothing else about the app's handling changes.
+    final app = context.findAncestorStateOfType<State<WidgetsApp>>();
+    if (app is WidgetsBindingObserver) {
+      final observer = app as WidgetsBindingObserver;
+      binding
+        ..removeObserver(observer)
+        ..addObserver(observer);
+    }
     widget.controller.addListener(_changed);
   }
 
@@ -313,6 +366,7 @@ class _AppLockOverlayState extends State<AppLockOverlay> {
           if (locked)
             _LockScreen(
               busy: widget.controller.authenticating,
+              failed: widget.controller.unlockFailed,
               onUnlock: widget.controller.unlock,
               onSignOut: widget.onSignOut,
             ),
@@ -325,11 +379,15 @@ class _AppLockOverlayState extends State<AppLockOverlay> {
 class _LockScreen extends StatefulWidget {
   const _LockScreen({
     required this.busy,
+    required this.failed,
     required this.onUnlock,
     required this.onSignOut,
   });
 
   final bool busy;
+
+  /// The last unlock attempt was cancelled or failed.
+  final bool failed;
   final Future<bool> Function() onUnlock;
   final Future<void> Function() onSignOut;
 
@@ -401,6 +459,34 @@ class _LockScreenState extends State<_LockScreen> {
                     ),
                   ),
                   const SizedBox(height: 26),
+                  if (widget.failed && !busy && _error == null) ...[
+                    Semantics(
+                      liveRegion: true,
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: palette.warningContainer,
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusSmall),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline,
+                                size: 20, color: palette.warning),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                l10n.lockUnlockFailedHint,
+                                style: context.texts.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_error != null) ...[
                     Text(
                       _error!,
@@ -466,12 +552,15 @@ Future<void> showAppLockSettings(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // Scrolls rather than overflows on a short phone, in landscape or with
+    // large text, where the explanation runs to many lines.
+    isScrollControlled: true,
     builder: (sheetContext) => ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final l10n = context.l10n;
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,

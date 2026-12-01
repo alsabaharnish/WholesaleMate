@@ -20,6 +20,9 @@ import 'widgets.dart';
             collections: const Color(0xFF13835F)
           );
 
+/// Equal-width digits, so amounts stacked in a column line up by place value.
+const _figures = [FontFeature.tabularFigures()];
+
 /// Sales, collections and follow-ups for the stores in view over a period.
 class ReportsView extends StatefulWidget {
   const ReportsView({
@@ -29,6 +32,7 @@ class ReportsView extends StatefulWidget {
     required this.balances,
     required this.onOpenLedger,
     this.now,
+    this.initialRange,
     super.key,
   });
 
@@ -41,13 +45,18 @@ class ReportsView extends StatefulWidget {
   /// Fixed clock for tests; defaults to the current time.
   final DateTime Function()? now;
 
+  /// Opens on this custom period instead of this month.
+  final DayRange? initialRange;
+
   @override
   State<ReportsView> createState() => _ReportsViewState();
 }
 
 class _ReportsViewState extends State<ReportsView> {
-  ReportPeriod _period = ReportPeriod.thisMonth;
-  DayRange? _custom;
+  late ReportPeriod _period = widget.initialRange == null
+      ? ReportPeriod.thisMonth
+      : ReportPeriod.custom;
+  late DayRange? _custom = widget.initialRange;
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -56,13 +65,13 @@ class _ReportsViewState extends State<ReportsView> {
       : (_period.rangeAt(_now) ?? ReportPeriod.thisMonth.rangeAt(_now)!);
 
   Future<void> _pickCustom() async {
-    final now = _now;
-    final current = _range;
+    final days = pickableDays(widget.transactions, _now, current: _range);
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year, now.month, now.day),
-      initialDateRange: DateTimeRange(start: current.start, end: current.end),
+      firstDate: days.first,
+      lastDate: days.last,
+      initialDateRange:
+          DateTimeRange(start: days.initial.start, end: days.initial.end),
       helpText: context.l10n.reportPeriodHelp,
     );
     if (picked == null || !mounted) return;
@@ -217,7 +226,10 @@ class _PeriodPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = formatDateRange(range.start, range.end);
+    // The span is spelled out so "Last 7 days" or a custom pick can be read
+    // without counting the dates.
+    final label = '${formatDateRange(range.start, range.end)} · '
+        '${context.l10n.reportRangeDays(range.dayCount, formatCount(range.dayCount))}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -298,7 +310,11 @@ class _SummaryGrid extends StatelessWidget {
               : change < 0
                   ? l10n.reportOweLess
                   : l10n.reportNoChange,
-          icon: change > 0 ? Icons.trending_up : Icons.trending_down,
+          icon: change > 0
+              ? Icons.trending_up
+              : change < 0
+                  ? Icons.trending_down
+                  : Icons.trending_flat,
           color: change > 0 ? palette.warning : palette.payment,
         ),
         StatCard(
@@ -423,9 +439,12 @@ class _TrendChartState extends State<_TrendChart> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final slot = constraints.maxWidth / buckets.length;
-                // Two bars and a 2px gap per slot, with breathing room
-                // between slots; never wider than a comfortable 12px.
-                final bar = ((slot - 2) * 0.36).clamp(1.5, 12.0);
+                // Two bars and a gap per slot, with breathing room between
+                // slots; never wider than a comfortable 12px. A two-month
+                // custom period on a small phone leaves under 5px a slot,
+                // so the gap and bars shrink with it instead of overflowing.
+                final gap = math.min(2.0, slot * 0.2);
+                final bar = ((slot - gap) * 0.36).clamp(0.5, 12.0);
                 return DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border(
@@ -459,7 +478,7 @@ class _TrendChartState extends State<_TrendChart> {
                                   width: bar,
                                   color: colors.sales,
                                 ),
-                                const SizedBox(width: 2),
+                                SizedBox(width: gap),
                                 _Bar(
                                   value: bucket.collections,
                                   peak: peak,
@@ -613,6 +632,7 @@ class _TrendList extends StatelessWidget {
                   child: Text(
                     formatMoney(bucket.sales),
                     textAlign: TextAlign.end,
+                    style: const TextStyle(fontFeatures: _figures),
                   ),
                 ),
                 Expanded(
@@ -620,6 +640,7 @@ class _TrendList extends StatelessWidget {
                   child: Text(
                     formatMoney(bucket.collections),
                     textAlign: TextAlign.end,
+                    style: const TextStyle(fontFeatures: _figures),
                   ),
                 ),
               ],
@@ -647,7 +668,11 @@ class _StoreTable extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               formatMoney(value),
-              style: TextStyle(color: color, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontFeatures: _figures,
+              ),
             ),
           ),
         );
@@ -757,8 +782,10 @@ class _MethodBreakdown extends StatelessWidget {
                               ),
                             TextSpan(
                               text: formatMoney(entry.value),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: _figures,
+                              ),
                             ),
                           ]),
                         ),
@@ -858,6 +885,7 @@ class _CustomerRow extends StatelessWidget {
                   style: TextStyle(
                     color: amountColor,
                     fontWeight: FontWeight.w800,
+                    fontFeatures: _figures,
                   ),
                 ),
               ),

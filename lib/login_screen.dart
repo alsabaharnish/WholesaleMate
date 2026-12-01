@@ -29,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
   bool _busy = false;
+  bool _sendingReset = false;
   bool _obscure = true;
   String? _error;
 
@@ -41,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _sendingReset) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     setState(() {
@@ -63,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _forgotPassword() async {
+    if (_busy || _sendingReset) return;
     // Usernames map to addresses nobody reads, so only a real email address
     // is offered as the starting value.
     final typed = _username.text.trim();
@@ -72,7 +74,10 @@ class _LoginScreenState extends State<LoginScreen> {
         initialEmail: typed.contains('@') ? typed : '',
       ),
     );
-    if (email == null || email.isEmpty || !mounted) return;
+    if (email == null || email.isEmpty || !mounted || _sendingReset) return;
+    // A second request while the first is on its way would send two emails,
+    // and Firebase throttles the address after a few.
+    setState(() => _sendingReset = true);
     try {
       await widget.authService.sendPasswordReset(email);
       if (!mounted) return;
@@ -91,6 +96,8 @@ class _LoginScreenState extends State<LoginScreen> {
         context.l10n.authResetFailed,
         tone: MessageTone.danger,
       );
+    } finally {
+      if (mounted) setState(() => _sendingReset = false);
     }
   }
 
@@ -182,6 +189,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         AutofillHints.email,
                       ],
                       enabled: !_busy,
+                      // Keyboard corrections would quietly change a login
+                      // name or address into a different one.
+                      autocorrect: false,
+                      enableSuggestions: false,
                       decoration: InputDecoration(
                         labelText: l10n.authUsernameOrEmail,
                         prefixIcon: const Icon(Icons.person_outline, size: 19),
@@ -199,6 +210,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       obscureText: _obscure,
                       enabled: !_busy,
                       autofillHints: const [AutofillHints.password],
+                      // With "Show password" on, the keyboard would otherwise
+                      // autocorrect the password into a wrong one.
+                      autocorrect: false,
+                      enableSuggestions: false,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
@@ -226,8 +241,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: _busy ? null : _forgotPassword,
-                        child: Text(l10n.authForgotPassword),
+                        onPressed:
+                            _busy || _sendingReset ? null : _forgotPassword,
+                        child: Text(
+                          _sendingReset
+                              ? l10n.auditAuthSendingReset
+                              : l10n.authForgotPassword,
+                        ),
                       ),
                     ),
                     if (_error != null) ...[
@@ -236,7 +256,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                     const SizedBox(height: 18),
                     FilledButton(
-                      onPressed: _busy ? null : _submit,
+                      onPressed: _busy || _sendingReset ? null : _submit,
                       child: _busy
                           ? Semantics(
                               liveRegion: true,
@@ -890,6 +910,8 @@ class _PasswordResetDialogState extends State<_PasswordResetDialog> {
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                enableSuggestions: false,
                 autofocus: true,
                 decoration: InputDecoration(
                   labelText: l10n.authAccountEmail,

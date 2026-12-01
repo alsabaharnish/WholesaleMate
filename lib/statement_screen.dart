@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'customer_message.dart';
 import 'formatting.dart';
 import 'l10n/l10n.dart';
 import 'models.dart';
@@ -18,12 +19,19 @@ import 'statement.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// Whether an export's share sheet is being opened. A second tap meanwhile
+/// is ignored: Android refuses a share while the previous one is pending,
+/// which used to be reported as a failed export.
+bool _csvSharing = false;
+
 /// Shares a CSV export as a file through the system share sheet.
 Future<void> shareCsvFile(
   BuildContext context, {
   required String kind,
   required String csv,
 }) async {
+  if (_csvSharing) return;
+  _csvSharing = true;
   final name = exportFileName(kind, DateTime.now(), 'csv');
   final l10n = context.l10n;
   try {
@@ -47,6 +55,8 @@ Future<void> shareCsvFile(
         tone: MessageTone.danger,
       );
     }
+  } finally {
+    _csvSharing = false;
   }
 }
 
@@ -116,11 +126,16 @@ class _StatementScreenState extends State<StatementScreen> {
       setState(() => _period = period);
       return;
     }
-    final now = _now;
+    // Reopens on the period already chosen, and reaches back to this
+    // customer's oldest entry even when it predates 2020.
+    final days = pickableDays(widget.transactions, _now, current: _range);
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year, now.month, now.day),
+      firstDate: days.first,
+      lastDate: days.last,
+      initialDateRange: _range == null
+          ? null
+          : DateTimeRange(start: days.initial.start, end: days.initial.end),
       helpText: context.l10n.statementPeriodHelp,
     );
     if (picked == null || !mounted) return;
@@ -209,12 +224,7 @@ class _StatementScreenState extends State<StatementScreen> {
       );
 
   Future<void> _sendWhatsApp(CustomerStatement statement) async {
-    final customer = statement.customer;
-    final phone = normalizeBangladeshPhone(
-      customer.whatsappNumber.trim().isEmpty
-          ? customer.phone
-          : customer.whatsappNumber,
-    );
+    final phone = whatsAppNumberOf(statement.customer);
     if (phone.isEmpty) {
       showAppMessage(
         context,
@@ -291,6 +301,7 @@ class _StatementScreenState extends State<StatementScreen> {
               ],
             ),
           ),
+          _StatementSummary(statement: statement),
           Expanded(
             child: ColoredBox(
               color: context.palette.canvas,
@@ -343,7 +354,11 @@ class _StatementScreenState extends State<StatementScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.picture_as_pdf_outlined),
-                    label: Text(l10n.statementSharePdf),
+                    // A long statement takes a few seconds to render; say
+                    // what is happening rather than only greying the button.
+                    label: Text(_busy
+                        ? l10n.statementPreparingPdf
+                        : l10n.statementSharePdf),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _shareText(statement),
@@ -360,6 +375,86 @@ class _StatementScreenState extends State<StatementScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The period and closing balance at a readable size. On a phone the page
+/// preview below is scaled to fit and its print-sized text is too small to
+/// check before sharing.
+class _StatementSummary extends StatelessWidget {
+  const _StatementSummary({required this.statement});
+
+  final CustomerStatement statement;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final closing = statement.closing;
+    final color = closing > 0
+        ? palette.sell
+        : closing < 0
+            ? palette.payment
+            : palette.subtle;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    statement.customer.shopName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    statement.periodLabel,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    l10n.statementClosingBalance,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      CustomerStatement.describeBalance(closing),
+                      style: context.texts.titleMedium?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -662,6 +757,7 @@ class _SummaryBox extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
@@ -701,7 +797,11 @@ class _TableRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: align,
-            style: TextStyle(fontWeight: weight, color: color),
+            style: TextStyle(
+              fontWeight: weight,
+              color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         );
     return Container(

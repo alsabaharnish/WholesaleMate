@@ -24,6 +24,62 @@ class AppLocalizationsBn extends AppLocalizations {
   String get appearanceTitle => 'থিম';
 
   @override
+  String get auditAuthActionFailed =>
+      'কাজটি হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।';
+
+  @override
+  String auditAuthAlreadyChanged(String name) {
+    return '$name আগেই পরিবর্তন করা হয়েছে, হয়তো অন্য কোনো ফোন থেকে। তালিকায় এর বর্তমান অবস্থা দেখানো আছে।';
+  }
+
+  @override
+  String get auditAuthChangeQueued =>
+      'সার্ভার থেকে এখনও সাড়া আসেনি। পরিবর্তনটি এই ফোনে রাখা আছে, সংযোগ ফিরলে শেষ হবে। আবার চেষ্টা করার আগে তালিকাটি দেখে নিন।';
+
+  @override
+  String get auditAuthClearFilters => 'খোঁজ ও ফিল্টার মুছুন';
+
+  @override
+  String get auditAuthLateRefused =>
+      'আগের একটি পরিবর্তন সার্ভার গ্রহণ করেনি। তালিকাটি দেখে আবার চেষ্টা করুন।';
+
+  @override
+  String auditAuthReactivateStoreNamed(String store) {
+    return '$store আবার চালু করুন';
+  }
+
+  @override
+  String get auditAuthRequestsUnavailable =>
+      'স্টোরের আবেদনগুলো লোড করা যায়নি, তাই কিছু আবেদন অপেক্ষায় থাকতে পারে।';
+
+  @override
+  String get auditAuthSaving => 'সংরক্ষণ হচ্ছে…';
+
+  @override
+  String get auditAuthSending => 'পাঠানো হচ্ছে…';
+
+  @override
+  String get auditAuthSendingReset => 'রিসেট ইমেইল পাঠানো হচ্ছে…';
+
+  @override
+  String get auditAuthStillConnecting =>
+      'এখনও সংযোগ হচ্ছে… ইন্টারনেট সংযোগ দেখে নিন। লোড হলেই আপনার অ্যাকাউন্ট খুলবে, অথবা সাইন আউট করে পরে চেষ্টা করতে পারেন।';
+
+  @override
+  String auditAuthSuspendStoreNamed(String store) {
+    return '$store স্থগিত করুন';
+  }
+
+  @override
+  String get audithomeSearchEntriesHint =>
+      'দোকান, বিবরণ, মাধ্যম বা টাকার অঙ্ক দিয়ে খুঁজুন';
+
+  @override
+  String audithomeStoreSwitcherTooltip(String store) {
+    return 'স্টোর বদলান (দেখানো হচ্ছে $store)';
+  }
+
+  @override
   String get authAccountCreatedVerify =>
       'অ্যাকাউন্ট তৈরি হয়েছে। আমাদের পাঠানো ইমেইলটি যাচাই করুন, তারপর আমন্ত্রণ শেষ করতে ফিরে আসুন।';
 
@@ -363,6 +419,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get calcClearCalculation => 'হিসাব মুছুন';
 
   @override
+  String get calcCopyResult => 'ফলাফল কপি করুন';
+
+  @override
   String get calcCurrentAmount => 'বর্তমান পরিমাণ';
 
   @override
@@ -403,6 +462,11 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get calcPercent => 'শতাংশ';
+
+  @override
+  String calcResultCopied(String amount) {
+    return '$amount কপি হয়েছে। পরিমাণের ঘরে পেস্ট করুন।';
+  }
 
   @override
   String get calcSubtitle => 'খাতা ছেড়ে না গিয়েই দ্রুত যোগফল';
@@ -959,6 +1023,10 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogAmountTooLarge => 'পরিমাণটি অনেক বেশি মনে হচ্ছে।';
 
   @override
+  String get dialogBangladeshMobileLength =>
+      'বাংলাদেশি মোবাইল নম্বরে ১১টি অঙ্ক থাকে, যেমন ০১৭১২৩৪৫৬৭৮।';
+
+  @override
   String get dialogBkashNumber => 'bKash নম্বর';
 
   @override
@@ -1016,6 +1084,15 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get dialogDifferentWhatsappNumber => 'অন্য WhatsApp নম্বর';
+
+  @override
+  String get dialogDiscardChanges => 'বাদ দিন';
+
+  @override
+  String get dialogDiscardChangesMessage => 'এই ফর্মে যা লিখেছেন তা মুছে যাবে।';
+
+  @override
+  String get dialogDiscardChangesTitle => 'পরিবর্তন বাদ দেবেন?';
 
   @override
   String dialogDueAmount(String amount) {
@@ -1096,6 +1173,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogInvalidMobileNumber => 'সঠিক মোবাইল নম্বর দিন।';
 
   @override
+  String get dialogKeepEditing => 'লিখতে থাকুন';
+
+  @override
   String get dialogLedgerReadOnly =>
       'এই খাতায় এখন নতুন লেনদেন যোগ করা যাবে না।';
 
@@ -1108,6 +1188,10 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get dialogMobileNumber => 'মোবাইল নম্বর';
+
+  @override
+  String get dialogMobileNumberHint =>
+      '০১৭১২৩৪৫৬৭৮-এর মতো একটি মোবাইল নম্বর দিন।';
 
   @override
   String get dialogNidOptional =>
@@ -1192,6 +1276,10 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get dialogPersonInCharge => 'দায়িত্বপ্রাপ্ত ব্যক্তি';
+
+  @override
+  String get dialogPhoneTooManyDigits =>
+      'অঙ্ক বেশি হয়ে গেছে। নম্বরটি আবার দেখে নিন।';
 
   @override
   String dialogPickStoreMessage(int count) {
@@ -2388,6 +2476,10 @@ class AppLocalizationsBn extends AppLocalizations {
   String get lockUnlock => 'আনলক করুন';
 
   @override
+  String get lockUnlockFailedHint =>
+      'আনলক হয়নি। আবার চেষ্টা করতে \"আনলক করুন\" চাপুন — ফোনের পিন, প্যাটার্ন বা পাসওয়ার্ড দিয়েও খোলা যাবে। তবুও না খুললে সাইন আউট করে আপনার WholesaleMate পাসওয়ার্ড দিয়ে আবার সাইন ইন করুন।';
+
+  @override
   String get lockWaiting => 'আনলকের অপেক্ষায়…';
 
   @override
@@ -2689,6 +2781,20 @@ class AppLocalizationsBn extends AppLocalizations {
   String get reportPeriodThisYear => 'এই বছর';
 
   @override
+  String reportRangeDays(int count, String countText) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countText দিন',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String reportSaleCount(int count, String countText) {
     final intl.NumberFormat countNumberFormat =
         intl.NumberFormat.decimalPattern(localeName);
@@ -2812,6 +2918,9 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get statementPeriodHelp => 'হিসাব বিবরণীর সময়কাল';
+
+  @override
+  String get statementPreparingPdf => 'PDF তৈরি হচ্ছে…';
 
   @override
   String get statementSendWhatsApp => 'WhatsApp-এ পাঠান';

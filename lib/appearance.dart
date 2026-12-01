@@ -62,6 +62,9 @@ Future<void> showAppearanceSettings(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // Scrolls rather than overflows on a short phone, in landscape or with
+    // large text.
+    isScrollControlled: true,
     builder: (sheetContext) => ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -72,7 +75,7 @@ Future<void> showAppearanceSettings(BuildContext context) {
           ThemeMode.dark: l10n.appearanceDark,
         };
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
             child: RadioGroup<ThemeMode>(
               groupValue: controller.mode,

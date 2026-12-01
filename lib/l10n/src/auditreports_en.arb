@@ -1,0 +1,7 @@
+{
+  "@@locale": "en",
+  "reportRangeDays": "{count, plural, =1{1 day} other{{countText} days}}",
+  "@reportRangeDays": {"placeholders": {"count": {"type": "int"}, "countText": {"type": "String", "description": "count with the app's digits"}}},
+  "lockUnlockFailedHint": "Not unlocked. Tap Unlock to try again — your phone's PIN, pattern or password works too. Still stuck? Sign out, then sign in with your WholesaleMate password.",
+  "statementPreparingPdf": "Preparing PDF…"
+}
