@@ -31,15 +31,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.navMutedText,
     required this.subtle,
     required this.hairline,
+    required this.outline,
     required this.canvas,
   });
 
-  /// Primary brand violet. In dark mode this is a light tint so it stays
-  /// readable as text and icons on dark surfaces.
+  /// Brand violet for text, icons, links and focus. In light mode it is a
+  /// step deeper than the logo's Ledger Violet so it keeps 4.5:1 on white,
+  /// the canvas and its own soft tints; in dark mode it is a light tint.
+  /// Fills use [brandSolid].
   final Color brand;
 
-  /// Saturated violet for the filled logo tile. [brand] is too light in dark
-  /// mode to carry a white glyph, so the logo uses this in both themes.
+  /// Ledger Violet for fills: the logo tile, primary buttons in light mode and
+  /// the floating action button. [brand] is too light in dark mode to carry a
+  /// white glyph, so the logo uses this in both themes.
   final Color brandSolid;
 
   /// Sales / receivable increases.
@@ -66,17 +70,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Hairline borders and dividers.
   final Color hairline;
 
+  /// Resting border of inputs. At least 3:1 against the surface and the
+  /// canvas, so a field's edge is visible without relying on its fill.
+  final Color outline;
+
   /// Page background behind cards.
   final Color canvas;
 
   static const AppPalette light = AppPalette(
-    brand: Color(0xFF6559E8),
+    brand: Color(0xFF5648D8),
     brandSolid: Color(0xFF6559E8),
-    sell: Color(0xFFD03B4C),
+    sell: Color(0xFFB5263A),
     sellContainer: Color(0xFFFFE9EC),
-    payment: Color(0xFF13835F),
+    payment: Color(0xFF006D4E),
     paymentContainer: Color(0xFFE1F6EE),
-    warning: Color(0xFF8A5B00),
+    warning: Color(0xFF845700),
     warningContainer: Color(0xFFFFF3D6),
     navSurface: Color(0xFF171B2D),
     navSelected: Color(0xFF6559E8),
@@ -84,6 +92,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     navMutedText: Color(0xFF9BA1BC),
     subtle: Color(0xFF5C6178),
     hairline: Color(0xFFE3E5EF),
+    outline: Color(0xFF868BA3),
     canvas: Color(0xFFF5F6FA),
   );
 
@@ -102,6 +111,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     navMutedText: Color(0xFF8A90AB),
     subtle: Color(0xFFA6ABC2),
     hairline: Color(0xFF2A2E3F),
+    outline: Color(0xFF6B7190),
     canvas: Color(0xFF0E1119),
   );
 
@@ -121,6 +131,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? navMutedText,
     Color? subtle,
     Color? hairline,
+    Color? outline,
     Color? canvas,
   }) {
     return AppPalette(
@@ -138,6 +149,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       navMutedText: navMutedText ?? this.navMutedText,
       subtle: subtle ?? this.subtle,
       hairline: hairline ?? this.hairline,
+      outline: outline ?? this.outline,
       canvas: canvas ?? this.canvas,
     );
   }
@@ -162,6 +174,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       navMutedText: Color.lerp(navMutedText, other.navMutedText, t)!,
       subtle: Color.lerp(subtle, other.subtle, t)!,
       hairline: Color.lerp(hairline, other.hairline, t)!,
+      outline: Color.lerp(outline, other.outline, t)!,
       canvas: Color.lerp(canvas, other.canvas, t)!,
     );
   }
@@ -223,7 +236,7 @@ class AppTheme {
         : seeded.copyWith(
             primary: palette.brand,
             onPrimary: const Color(0xFF14103A),
-            primaryContainer: const Color(0xFF352C86),
+            primaryContainer: const Color(0xFF30287C),
             onPrimaryContainer: const Color(0xFFE4E0FF),
             error: const Color(0xFFFFB4AB),
             errorContainer: const Color(0xFF5B1A18),
@@ -289,8 +302,8 @@ class AppTheme {
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        border: border(palette.hairline, 1),
-        enabledBorder: border(palette.hairline, 1),
+        border: border(palette.outline, 1),
+        enabledBorder: border(palette.outline, 1),
         focusedBorder: border(scheme.primary, 1.6),
         errorBorder: border(scheme.error, 1),
         focusedErrorBorder: border(scheme.error, 1.6),
@@ -302,6 +315,11 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          // Light mode fills with Ledger Violet itself, matching the logo;
+          // dark mode keeps the scheme's light tint with a dark label.
+          backgroundColor:
+              brightness == Brightness.light ? palette.brandSolid : null,
+          foregroundColor: brightness == Brightness.light ? Colors.white : null,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(

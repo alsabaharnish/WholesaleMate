@@ -18,6 +18,16 @@ All notable changes to WholesaleMate are recorded here. The format follows
 ### Changed
 - Documentation reorganised under `docs/`; obsolete setup and patch notes moved
   to `docs/archive/` (2026-12-01).
+- Colour contrast: every text colour now keeps at least 4.5:1 on each ground it
+  is used on, in both themes (2026-12-01). In the light theme, violet text and
+  icons (`AppPalette.brand`) move from #6559E8 to #5648D8, sales from #D03B4C
+  to #B5263A, payments from #13835F to #006D4E and pending from #8A5B00 to
+  #845700; the dark `primaryContainer` moves from #352C86 to #30287C. Ledger
+  Violet #6559E8 stays as `brandSolid` for the logo, primary buttons and the
+  floating action button.
+- Input fields rest with the new `AppPalette.outline` border (3:1 or more)
+  instead of the hairline.
+- `web/privacy.css` uses the app's ink, link and muted colours.
 
 ## [1.0.0] — build 1, in preparation (not yet on Google Play)
 
