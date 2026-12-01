@@ -29,6 +29,31 @@ All notable changes to WholesaleMate are recorded here. The format follows
   instead of the hairline.
 - `web/privacy.css` uses the app's ink, link and muted colours.
 
+### Fixed
+- Editing an entry without changing its day no longer moves it a day on a
+  device set to another time zone; an unchanged date is written back exactly
+  (2026-12-01).
+- At window widths of 720–800 dp (tablets in portrait, landscape phones) the
+  Customers and Entries pages showed neither the header buttons nor the
+  floating button, so customers could not be added there.
+- Switching sections no longer selects every section passed on the way, and a
+  section tapped mid-switch is the one shown.
+- The Entries date filter reaches history older than 2020 and opens with a
+  wrong clock, like the Reports and statement pickers.
+- After verifying their email, a wholesaler's workspace opens with a fresh
+  token instead of being refused by the rules; Resend on an already verified
+  address says so instead of claiming an email was sent.
+- Screens opened from the pending or verification screens (privacy, account
+  deletion) close on sign-out instead of staying up for the next user.
+- A phone number saved with Bangla digits passes the form check on edit.
+- Customer search finds names and places written with Bangla digits, and a
+  name with a number in it ("Road 5") no longer matches nearly every phone.
+- `+880 01…` numbers drop the extra trunk 0, so WhatsApp and SMS links work.
+- An unpaid opening balance stays on the follow-up list and keeps its due age
+  when a new sale is recorded.
+- Calculator history and expression line no longer show floating-point noise
+  for amounts of ৳10 lakh and more (1,234,568.1 read 1,234,568.1000000001).
+
 ## [1.0.0] — build 1, in preparation (not yet on Google Play)
 
 First Play Store release, published by Impact Sol as

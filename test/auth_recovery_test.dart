@@ -12,12 +12,22 @@ class _TestUser extends Fake implements User {
   bool deleted = false;
   bool failVerification = true;
   int messages = 0;
+  bool verified = false;
+
+  /// Auth calls in the order they were made.
+  final List<String> calls = [];
 
   @override
-  bool get emailVerified => false;
+  bool get emailVerified => verified;
 
   @override
-  Future<void> reload() async {}
+  Future<void> reload() async => calls.add('reload');
+
+  @override
+  Future<String> getIdToken([bool forceRefresh = false]) async {
+    calls.add(forceRefresh ? 'token(fresh)' : 'token');
+    return 'token';
+  }
 
   @override
   Future<void> sendEmailVerification([ActionCodeSettings? settings]) async {
@@ -92,8 +102,41 @@ void main() {
     expect(auth.currentUser, same(user));
 
     user.failVerification = false;
-    await registration.resendEmailVerification();
+    expect(await registration.resendEmailVerification(), isTrue);
     expect(user.messages, 2);
+  });
+
+  test('resend on an already verified address sends nothing and says so',
+      () async {
+    final user = _TestUser()
+      ..failVerification = false
+      ..verified = true;
+    final registration = InvitationRegistrationService(
+      auth: _TestAuth(user),
+      firestore: _TestFirestore(),
+    );
+
+    expect(await registration.resendEmailVerification(), isFalse);
+    expect(user.messages, 0);
+  });
+
+  test('a verified address gets a fresh token before reload opens the ledger',
+      () async {
+    // Reload makes `userChanges` emit the verified user, which opens the
+    // workspace at once; the rules read `email_verified` from the token, so
+    // the fresh token must already be in place by then.
+    final user = _TestUser()..verified = true;
+    final registration = InvitationRegistrationService(
+      auth: _TestAuth(user),
+      firestore: _TestFirestore(),
+    );
+
+    await registration.refreshEmailVerification();
+    expect(user.calls, ['token(fresh)', 'reload']);
+
+    user.calls.clear();
+    await registration.resendEmailVerification();
+    expect(user.calls, ['token(fresh)', 'reload']);
   });
 
   test('password reset does not disclose an unknown email account', () async {

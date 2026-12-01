@@ -254,5 +254,39 @@ void main() {
       expect(row.lastPayment, DateTime(2026, 8, 25));
       expect(row.daysSincePayment, 90);
     });
+
+    test('a new sale does not make an unpaid opening balance look recent', () {
+      final now = DateTime(2026, 11, 23);
+      final accounts = const [
+        StoreCustomer(
+            storeId: 'glass', customerId: 'opening', openingBalance: 50000),
+        StoreCustomer(storeId: 'glass', customerId: 'fresh'),
+      ];
+      final entries = [
+        // Owed 50,000 from the paper books, never paid, and bought more today.
+        _entry('1', 'opening', TransactionType.sell, 100, now),
+        // A first sale today with no older debt is not overdue yet.
+        _entry('2', 'fresh', TransactionType.sell, 100, now),
+      ];
+      final report = _report(
+        range: range,
+        now: now,
+        customers: [_customer('opening'), _customer('fresh')],
+        accounts: accounts,
+        entries: entries,
+      );
+      expect(report.followUps.map((r) => r.customer.id), ['opening']);
+
+      final ages = dueAges(
+        transactions: entries,
+        customers: [_customer('opening'), _customer('fresh')],
+        balances: LedgerBalances(accounts, entries),
+        now: now,
+      );
+      expect(ages['opening']!.days, isNull);
+      expect(ages['opening']!.needsFollowUp, isTrue);
+      expect(ages['fresh']!.days, 0);
+      expect(ages['fresh']!.needsFollowUp, isFalse);
+    });
   });
 }

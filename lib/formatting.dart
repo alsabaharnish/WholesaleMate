@@ -161,6 +161,10 @@ String normalizeBangladeshPhone(String value) {
   // `00` is the international dialling prefix, the same as a leading `+`.
   if (digits.startsWith('00')) digits = digits.substring(2);
   if (digits.isEmpty) return digits;
+  // "+880 01712-345678": the local trunk 0 typed after the country code.
+  // No Bangladeshi number continues 880 with a 0, and WhatsApp and SMS
+  // refuse it with one.
+  if (digits.startsWith('8800')) return '880${digits.substring(4)}';
   if (digits.startsWith('880')) return digits;
   if (digits.startsWith('0')) return '88$digits';
   if (digits.startsWith('1')) return '880$digits';

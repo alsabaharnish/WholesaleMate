@@ -85,6 +85,34 @@ void main() {
       expect(customer.matches(normalizeSearchQuery('০১৭১১৩৮১')), isTrue);
     });
 
+    test('search finds a name or place written with Bangla digits', () {
+      const customer = Customer(
+        id: 'c',
+        shopName: 'রহিম স্টোর ২',
+        ownerName: 'Rahim',
+        location: 'রোড ৫, মিরপুর',
+        phone: '01711381637',
+      );
+      expect(customer.matches(normalizeSearchQuery('স্টোর ২')), isTrue);
+      expect(customer.matches(normalizeSearchQuery('রোড ৫')), isTrue);
+    });
+
+    test('a name with a number in it does not match every phone', () {
+      const customer = Customer(
+        id: 'c',
+        shopName: 'Bondon Store',
+        ownerName: 'Owner',
+        location: 'Dhaka',
+        phone: '01722222222',
+      );
+      // "2" is in the phone, but the query is a name, not a number.
+      expect(customer.matches(normalizeSearchQuery('Road 2')), isFalse);
+      expect(customer.matches(normalizeSearchQuery('Bondon Store 2')), isFalse);
+      // A number with separators still matches the stored number.
+      expect(customer.matches(normalizeSearchQuery('0172-2222')), isTrue);
+      expect(customer.matches(normalizeSearchQuery('01722 222')), isTrue);
+    });
+
     test('message links work for numbers saved with Bangla digits', () {
       expect(normalizeBangladeshPhone('০১৭১১-৩৮১৬৩৭'), '8801711381637');
     });
@@ -93,6 +121,11 @@ void main() {
       expect(normalizeBangladeshPhone('00880 1711-381637'), '8801711381637');
       expect(normalizeBangladeshPhone('+880 1711-381637'), '8801711381637');
       expect(normalizeBangladeshPhone('01711381637'), '8801711381637');
+    });
+
+    test('a trunk 0 typed after the country code is dropped', () {
+      expect(normalizeBangladeshPhone('+880 01711-381637'), '8801711381637');
+      expect(normalizeBangladeshPhone('0088001711381637'), '8801711381637');
     });
   });
 

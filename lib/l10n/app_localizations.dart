@@ -236,6 +236,12 @@ abstract class AppLocalizations {
   /// **'First verify the invited email address. After that, the controller activates your account before business data opens.'**
   String get authActivationNote;
 
+  /// Shown after Resend when the address turned out to be verified already. {action} is the label of the button that continues.
+  ///
+  /// In en, this message translates to:
+  /// **'This email address is already verified, so no new email was sent. Tap “{action}” to continue.'**
+  String authAlreadyVerified(String action);
+
   /// No description provided for @authApprovalInProgress.
   ///
   /// In en, this message translates to:

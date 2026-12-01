@@ -269,19 +269,27 @@ class InvitationRegistrationService {
   }
 
   /// Sends another verification message for an unfinished invitation login.
-  Future<void> resendEmailVerification() async {
+  ///
+  /// Returns false, having sent nothing, when the address turns out to be
+  /// verified already, so the screen can say so rather than claim that an
+  /// email went out.
+  Future<bool> resendEmailVerification() async {
     final user = _auth.currentUser;
     if (user == null) {
       throw RegistrationFailure(L10n.current.svcSignInToVerify);
     }
     try {
+      // Fresh token before reload, for the reason given in
+      // [_requireVerifiedUser]: reload can open the workspace at once.
+      await user.getIdToken(true);
       await user.reload();
       final refreshed = _auth.currentUser;
       if (refreshed == null) {
         throw RegistrationFailure(L10n.current.svcSignInToVerify);
       }
-      if (refreshed.emailVerified) return;
+      if (refreshed.emailVerified) return false;
       await refreshed.sendEmailVerification();
+      return true;
     } on FirebaseAuthException catch (error) {
       if (error.code == 'too-many-requests') {
         throw RegistrationFailure(L10n.current.svcTooManyVerificationEmails);
@@ -370,6 +378,12 @@ class InvitationRegistrationService {
       throw RegistrationFailure(L10n.current.svcSignInToVerify);
     }
     try {
+      // Firestore rules read `email_verified` from the ID token, so a
+      // just-verified address needs a fresh one. It is fetched *before*
+      // reload: reload makes `userChanges` emit a verified user, which opens
+      // the workspace straight away, and listeners started with the old token
+      // would be refused and stay closed.
+      await user.getIdToken(true);
       await user.reload();
       final refreshed = _auth.currentUser;
       if (refreshed == null) {
@@ -378,9 +392,6 @@ class InvitationRegistrationService {
       if (!refreshed.emailVerified) {
         throw RegistrationFailure(L10n.current.svcEmailNotVerified);
       }
-      // Firestore rules read `email_verified` from the ID token. Force a fresh
-      // token after reload so a just-verified address is accepted immediately.
-      await refreshed.getIdToken(true);
       return refreshed;
     } on FirebaseAuthException catch (error) {
       throw RegistrationFailure(

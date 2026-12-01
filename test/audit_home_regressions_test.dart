@@ -338,4 +338,46 @@ void main() {
       }
     });
   });
+
+  testWidgets('a 768dp tablet keeps the add and record buttons beside the rail',
+      (tester) async {
+    // Wide enough for the rail, so there is no floating button, while the
+    // page beside the rail is narrower than the compact breakpoint.
+    _setViewport(tester, const Size(768, 1024));
+    await _pumpHome(tester);
+    expect(find.byType(NavigationBar), findsNothing, reason: 'rail layout');
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    // The rail shows icons with tooltips at this width.
+    await tester.tap(find.byTooltip('Customers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add customer'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Entries'));
+    await tester.pumpAndSettle();
+    expect(find.text('New entry'), findsOneWidget);
+  });
+
+  testWidgets('sections passed while switching are not selected on the way',
+      (tester) async {
+    _setViewport(tester, const Size(400, 900));
+    await _pumpHome(tester);
+    int selected() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    final reports = AppSection.compactNavigation.indexOf(AppSection.reports);
+    final customers =
+        AppSection.compactNavigation.indexOf(AppSection.customers);
+
+    await tester.tap(find.text('Reports').last);
+    await tester.pump();
+    // Most of the way from the dashboard, past Customers, Entries and Dues.
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(selected(), reports);
+
+    // A change of mind mid-animation lands where it was tapped.
+    await tester.tap(find.text('Customers').last);
+    await tester.pumpAndSettle();
+    expect(selected(), customers);
+    expect(find.text('Bondon Store'), findsWidgets);
+  });
 }

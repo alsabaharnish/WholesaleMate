@@ -94,6 +94,11 @@ class AppLocalizationsBn extends AppLocalizations {
       'প্রথমে আমন্ত্রিত ইমেইল ঠিকানা যাচাই করুন। এরপর ব্যবসার তথ্য খোলার আগে কন্ট্রোলার আপনার অ্যাকাউন্ট চালু করবেন।';
 
   @override
+  String authAlreadyVerified(String action) {
+    return 'এই ইমেইল ঠিকানা আগেই যাচাই করা হয়েছে, তাই নতুন ইমেইল পাঠানো হয়নি। চালিয়ে যেতে “$action” চাপুন।';
+  }
+
+  @override
   String get authApprovalInProgress => 'অনুমোদন চলছে';
 
   @override

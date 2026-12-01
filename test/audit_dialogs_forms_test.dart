@@ -109,6 +109,15 @@ void main() {
           l10n.dialogBangladeshMobileLength);
     });
 
+    test('a number saved with Bangla digits is still counted', () {
+      // The edit form fills its fields straight from the stored record, so a
+      // number saved before digits were converted on entry reaches the
+      // check as ০–৯.
+      expect(phoneNumberError(l10n, '০১৭১১৩৮১৬৩৭'), isNull);
+      expect(phoneNumberError(l10n, '০১৭১১-৩৮১৬৩'),
+          l10n.dialogBangladeshMobileLength);
+    });
+
     test('other numbers only need a plausible length', () {
       expect(phoneNumberError(l10n, '123'), l10n.dialogMobileNumberHint);
       expect(phoneNumberError(l10n, '1234567890123456'),
@@ -235,7 +244,7 @@ void main() {
   });
 
   group('entry form', () {
-    testWidgets('changing the date keeps the entry time of day',
+    testWidgets('changing the date saves the new day at local midnight',
         (tester) async {
       LedgerTransaction? result;
       final original = LedgerTransaction(
@@ -265,9 +274,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result, isNotNull);
-      // Previously midnight, which moved the sale ahead of that day's
-      // earlier entries.
-      expect(result!.date, DateTime(2026, 8, 5, 15, 30));
+      // Entries are stored at local midnight; entries on the same day are
+      // ordered by when they were written, not by a time of day.
+      expect(result!.date, DateTime(2026, 8, 5));
     });
 
     testWidgets('a mistyped amount says it is invalid, not zero',

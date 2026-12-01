@@ -56,6 +56,15 @@
   "authAccountEmail": "Account email",
   "authAccountNotice": "ACCOUNT NOTICE",
   "authActivationNote": "First verify the invited email address. After that, the controller activates your account before business data opens.",
+  "authAlreadyVerified": "This email address is already verified, so no new email was sent. Tap “{action}” to continue.",
+  "@authAlreadyVerified": {
+    "description": "Shown after Resend when the address turned out to be verified already. {action} is the label of the button that continues.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "authApprovalInProgress": "APPROVAL IN PROGRESS",
   "authApprovalRefreshes": "Approval status refreshes automatically. You can safely leave this screen open.",
   "authCheckingVerification": "Checking verification…",

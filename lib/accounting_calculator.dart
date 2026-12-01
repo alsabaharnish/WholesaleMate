@@ -52,8 +52,12 @@ class AccountingCalculator {
 
   static const int maxInputDigits = 15;
   static final NumberFormat _groupedWhole = NumberFormat('#,##0', 'en');
-  static final NumberFormat _groupedDecimal =
-      NumberFormat('#,##0.##########', 'en');
+
+  /// Grouped formats indexed by the most fraction digits they show (0–10).
+  static final List<NumberFormat> _groupedDecimal = List.unmodifiable([
+    for (var digits = 0; digits <= 10; digits++)
+      NumberFormat('#,##0', 'en')..maximumFractionDigits = digits,
+  ]);
   static final NumberFormat _plainDecimal = NumberFormat('0.##########', 'en');
 
   final int historyLimit;
@@ -448,7 +452,13 @@ class AccountingCalculator {
           );
       return _replaceMinus(formatted);
     }
-    return _replaceMinus(_groupedDecimal.format(value));
+    // A double holds about 15 significant digits. Fraction digits beyond what
+    // the whole part leaves of those print the binary error instead of the
+    // amount: 1,234,568.1 read as 1,234,568.1000000001 in the history.
+    final wholeDigits =
+        magnitude < 1 ? 0 : magnitude.truncate().toString().length;
+    final fractionDigits = (15 - wholeDigits).clamp(0, 10);
+    return _replaceMinus(_groupedDecimal[fractionDigits].format(value));
   }
 
   static String formatAccounting(double value) =>

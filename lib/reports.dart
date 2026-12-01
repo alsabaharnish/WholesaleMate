@@ -201,8 +201,9 @@ class DueAge {
   final DateTime? lastPayment;
 
   /// Days since [lastPayment], or since that store's first entry when the
-  /// customer never paid. Null when the debt is an opening balance with no
-  /// entries at all, which gives nothing to count from.
+  /// customer never paid. Null when they never paid and the debt includes an
+  /// opening balance from before WholesaleMate, which gives nothing to count
+  /// from.
   final int? days;
 
   /// The day [days] was counted to, so a label such as "Yesterday" is worded
@@ -242,6 +243,19 @@ class DueAge {
   return (lastPayment: lastPayment, firstEntry: firstEntry);
 }
 
+/// The day a store account's debt has waited since: its last payment, or its
+/// first entry when it was never paid. Null when it was never paid and was
+/// opened with a due carried in from the paper books: that debt is older than
+/// any entry, so a sale recorded today must not make it look new.
+DateTime? _dueSince(
+  DateTime? lastPayment,
+  DateTime? firstEntry, {
+  required bool openingDue,
+}) {
+  if (lastPayment != null) return lastPayment;
+  return openingDue ? null : firstEntry;
+}
+
 /// Whole days from [since] to [today]; never negative for a future date.
 int _daysSince(DateTime since, DateTime today) =>
     DayRange(since, today.isBefore(since) ? since : today).dayCount - 1;
@@ -265,7 +279,8 @@ Map<String, DueAge> dueAges({
       if (balances.dueOfAccount(storeId, customer.id) <= 0) continue;
       final account = StoreCustomer.idFor(storeId, customer.id);
       final paid = history.lastPayment[account];
-      final since = paid ?? history.firstEntry[account];
+      final since = _dueSince(paid, history.firstEntry[account],
+          openingDue: balances.hasOpeningDue(storeId, customer.id));
       final age = DueAge(
         lastPayment: paid,
         days: since == null ? null : _daysSince(since, today),
@@ -464,11 +479,12 @@ class LedgerReport {
         if (due <= 0) continue;
         final account = StoreCustomer.idFor(storeId, customer.id);
         final paid = lastPayment[account];
-        final since = paid ?? firstEntry[account];
+        final since = _dueSince(paid, firstEntry[account],
+            openingDue: balances.hasOpeningDue(storeId, customer.id));
         final days =
             since == null ? followUpAfterDays : _daysSince(since, today);
-        // A recent first sale is not overdue yet; an opening balance with no
-        // entries at all has never been followed up, so it always qualifies.
+        // A recent first sale is not overdue yet; an unpaid opening balance
+        // has never been followed up, so it always qualifies.
         if (days < followUpAfterDays) continue;
         overdue.add(due);
         if (days > stalestDays) {

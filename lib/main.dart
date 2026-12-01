@@ -341,8 +341,12 @@ class _RoleGateState extends State<_RoleGate> {
   void dispose() {
     _slowTimer?.cancel();
     // Scheduled before the lock is released, so the next frame shows neither
-    // the lock nor anything the session had open.
-    _showWorkspace(null);
+    // the lock nor anything the session had open. Unconditional: screens
+    // opened before any workspace was shown (the privacy and account
+    // deletion pages from the pending or verification screens) carry this
+    // account's email and must not stay up for the next person to sign in.
+    widget.workspaceRoutes?.closeAllSoon();
+    _workspace = null;
     _appLock?.endSession();
     _firestoreService?.dispose();
     super.dispose();
@@ -520,9 +524,14 @@ class _InvitationVerificationScreenState
       _notice = null;
     });
     try {
-      await widget.registrationService.resendEmailVerification();
+      final sent = await widget.registrationService.resendEmailVerification();
       if (mounted) {
-        setState(() => _notice = context.l10n.authVerificationResent);
+        final l10n = context.l10n;
+        setState(() => _notice = sent
+            ? l10n.authVerificationResent
+            : l10n.authAlreadyVerified(widget.completeInvitation
+                ? l10n.authVerifiedFinishRegistration
+                : l10n.authVerifiedMyEmail));
       }
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);

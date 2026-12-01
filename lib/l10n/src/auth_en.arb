@@ -14,6 +14,15 @@
   "authVerifyCheckFailed": "Could not check verification. Check your connection and try again.",
   "authVerificationResent": "A new verification email was sent.",
   "authVerificationResendFailed": "Could not resend the verification email. Please try again.",
+  "authAlreadyVerified": "This email address is already verified, so no new email was sent. Tap “{action}” to continue.",
+  "@authAlreadyVerified": {
+    "description": "Shown after Resend when the address turned out to be verified already. {action} is the label of the button that continues.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "authSignOutFailed": "Could not sign out. Please try again.",
   "authVerifyTitle": "Verify your invited email",
   "authVerifyBody": "Open the verification link Firebase sent to {email}. Then return here to securely finish the invitation.",

@@ -94,6 +94,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'First verify the invited email address. After that, the controller activates your account before business data opens.';
 
   @override
+  String authAlreadyVerified(String action) {
+    return 'This email address is already verified, so no new email was sent. Tap “$action” to continue.';
+  }
+
+  @override
   String get authApprovalInProgress => 'APPROVAL IN PROGRESS';
 
   @override

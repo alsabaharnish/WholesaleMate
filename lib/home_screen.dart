@@ -1351,6 +1351,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: _sectionController,
                     physics: const NeverScrollableScrollPhysics(),
                     onPageChanged: (index) {
+                      // `_goTo` selects the section before animating to it,
+                      // and the animation passes every section in between.
+                      // Those are not selections: taking them would flicker
+                      // the navigation and turn a tap on one of them, made
+                      // mid-animation, into a no-op.
+                      if (_sectionController.positions.any(
+                        (position) => position.isScrollingNotifier.value,
+                      )) {
+                        return;
+                      }
                       final next = AppSection.values[index];
                       if (_section != next) setState(() => _section = next);
                     },
@@ -2728,7 +2738,11 @@ class _Page extends StatelessWidget {
         final horizontal = constraints.maxWidth >= 900 ? 28.0 : 18.0;
         // On phones the floating action button already offers the primary
         // action, so repeating it in the header only costs vertical space.
-        final compact = constraints.maxWidth < Breakpoints.compact;
+        // Measured on the window, as the shell does when it decides whether
+        // to show that button: this page's own width is narrower by the
+        // navigation rail, and at 720–800 dp it would hide the header actions
+        // while the shell shows no floating button either.
+        final compact = context.isCompact;
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -4728,15 +4742,22 @@ class _TransactionsPageState extends State<TransactionsPage> {
   }
 
   Future<void> _chooseCustomRange() async {
-    final now = DateTime.now();
     final current = _range;
+    // The same bounds as the Reports and statement pickers: history older
+    // than 2020 stays reachable, and a wrong clock or a range chosen on an
+    // earlier day cannot put the initial range outside them.
+    final days = pickableDays(
+      widget.transactions,
+      DateTime.now(),
+      current: current,
+    );
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year, now.month, now.day),
+      firstDate: days.first,
+      lastDate: days.last,
       initialDateRange: current == null
           ? null
-          : DateTimeRange(start: current.start, end: current.end),
+          : DateTimeRange(start: days.initial.start, end: days.initial.end),
       helpText: context.l10n.homeShowEntriesDated,
     );
     if (picked == null || !mounted) return;

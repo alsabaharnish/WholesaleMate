@@ -285,7 +285,11 @@ String? phoneNumberError(
   String? value, {
   int minDigits = 10,
 }) {
-  final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+  // Bangla digits are converted first, or `\D` would strip them all: a
+  // number saved before digits were converted on entry still holds ০–৯, and
+  // the edit form fills its fields without passing them through the
+  // input formatter.
+  final digits = asciiDigits(value ?? '').replaceAll(RegExp(r'\D'), '');
   if (digits.startsWith(RegExp(r'01[3-9]')) && digits.length != 11) {
     return l10n.dialogBangladeshMobileLength;
   }
@@ -1495,9 +1499,10 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
       helpText: context.l10n.dialogEntryDate,
     );
     if (picked == null || !mounted) return;
-    // The picker returns midnight. Keeping the entry's time of day means a
-    // sale recorded now and dated today still sorts after today's earlier
-    // entries, and an edit that only changes the day does not reorder it.
+    // The picker returns midnight. The entry's time of day is kept while the
+    // form is open so the future-time check below has something to compare;
+    // the saved date is always local midnight (see `_dateToSave`), and
+    // entries on the same day are ordered by when they were written.
     var date = DateTime(
       picked.year,
       picked.month,
@@ -1543,6 +1548,19 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         : context.l10n.dialogPaymentReceived;
   }
 
+  /// The entry's date as saved. An edited entry whose day was not changed
+  /// keeps its stored date exactly: re-reading it as midnight on this device
+  /// would move it a day when the device is set to another time zone than
+  /// the one it was recorded in. A newly chosen day is saved at local
+  /// midnight, as entries always are.
+  DateTime get _dateToSave {
+    final original = widget.transaction?.date;
+    if (original != null && DateUtils.isSameDay(_date, original)) {
+      return original;
+    }
+    return DateUtils.dateOnly(_date);
+  }
+
   void _submit() {
     if (_submitted) return;
     final validForm = _formKey.currentState!.validate();
@@ -1566,7 +1584,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         type: _type,
         description: _descriptionToSave,
         amount: double.parse(_amount.text.trim()),
-        date: _date,
+        date: _dateToSave,
         paymentMethod: _type == TransactionType.payment ? _paymentMethod : '',
         createdAt: widget.transaction?.createdAt,
         updatedAt: widget.transaction?.updatedAt,

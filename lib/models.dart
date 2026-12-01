@@ -647,9 +647,15 @@ class Customer {
       bkashNumber,
       notes,
       nid,
-    ].any((value) => value.toLowerCase().contains(query));
+      // The query arrives with ASCII digits, so "রোড ৫" must be compared as
+      // "রোড 5" or it can never be found.
+    ].any((value) => asciiDigits(value).toLowerCase().contains(query));
     if (matchedText) return true;
 
+    // The separator-free number match is only for a query that is itself a
+    // number. "Road 5" or "Store 2" would otherwise fall back to the digit
+    // "5" or "2" and match almost every customer's phone.
+    if (!RegExp(r'^[\d\s+\-().]+$').hasMatch(query)) return false;
     final digits = query.replaceAll(RegExp(r'\D'), '');
     if (digits.isEmpty) return false;
     // Numbers saved before Bangla digits were converted on entry still hold
@@ -862,12 +868,18 @@ class LedgerTransaction {
   /// omitted so an edit cannot move an entry to another business or store, or
   /// rewrite its origin. Correcting which store an entry belongs to means
   /// reversing it and re-recording it, which is what an audit would expect.
+  ///
+  /// [date] is written exactly as given, not re-read as midnight on this
+  /// device. The entry form passes a date the wholesaler did not change back
+  /// as it was stored, so an edit made on a device in another time zone than
+  /// the one the entry was recorded in cannot move it to a different day.
+  /// A newly chosen day arrives already at local midnight.
   Map<String, dynamic> toUpdateMap() => {
         'customerId': customerId,
         'type': type.name,
         'description': description.trim(),
         'amount': amount,
-        'date': Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
+        'date': Timestamp.fromDate(date),
         'paymentMethod': paymentMethod.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
@@ -959,6 +971,7 @@ class LedgerBalances {
           .putIfAbsent(account.customerId, () => <String>[])
           .add(account.id);
       _storeIdByAccount[account.id] = account.storeId;
+      if (account.openingBalance > 0) _openingDueAccounts.add(account.id);
     }
     for (final item in transactions) {
       final key = StoreCustomer.idFor(item.storeId, item.customerId);
@@ -975,6 +988,12 @@ class LedgerBalances {
   final Map<String, _DecimalAmount> _balances = {};
   final Map<String, List<String>> _accountIdsByCustomer = {};
   final Map<String, String> _storeIdByAccount = {};
+  final Set<String> _openingDueAccounts = {};
+
+  /// Whether the customer's account at [storeId] was opened with a due
+  /// carried in from before WholesaleMate. That debt is older than any entry.
+  bool hasOpeningDue(String storeId, String customerId) =>
+      _openingDueAccounts.contains(StoreCustomer.idFor(storeId, customerId));
 
   /// Signed balance of one customer at one store.
   double balanceOfAccount(String storeId, String customerId) =>

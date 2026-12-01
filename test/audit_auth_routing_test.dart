@@ -43,6 +43,19 @@ class _FakeAuthService extends AuthService {
   Future<void> signOut() async => signOuts++;
 }
 
+/// An auth service whose signed-in user the test switches by hand.
+class _SwitchableAuthService extends AuthService {
+  _SwitchableAuthService() : super(auth: _FakeFirebaseAuth());
+
+  final users = StreamController<User?>.broadcast();
+
+  @override
+  Stream<User?> get authChanges => users.stream;
+
+  @override
+  String get currentEmail => '';
+}
+
 /// Hands out a new profile stream on every subscription request, so a test
 /// can tell a retry from the original listener.
 class _FakeProfileService extends ProfileService {
@@ -168,5 +181,56 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text(l10n.authPendingTitle), findsOneWidget);
+  });
+
+  testWidgets('screens opened before any workspace close on sign-out',
+      (tester) async {
+    final auth = _SwitchableAuthService();
+    addTearDown(auth.users.close);
+    final routes = WorkspaceRoutes();
+    final profiles = _FakeProfileService();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      locale: const Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: appLocalizationsDelegates,
+      navigatorObservers: [routes],
+      home: AuthGate(
+        authService: auth,
+        profileService: profiles,
+        registrationService: InvitationRegistrationService(
+          auth: _FakeFirebaseAuth(),
+          firestore: _FakeFirestore(),
+        ),
+        workspaceRoutes: routes,
+      ),
+    ));
+    auth.users.add(_FakeUser());
+    await tester.pump();
+    profiles.streams.single.add(_wholesaler(status: 'pending', active: false));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.authPendingTitle), findsOneWidget);
+
+    // A pending wholesaler opens a page that carries their account, such as
+    // account deletion with their email filled in.
+    unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Deletion request')),
+          ),
+        ));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Deletion request'), findsOneWidget);
+
+    auth.users.add(null);
+    // The sign-out reaches the gate, the close is scheduled after that
+    // frame, and the removal is drawn on the next one.
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text(l10n.authPendingTitle), findsNothing);
+    expect(find.text('Deletion request'), findsNothing,
+        reason: 'the next person to sign in must not see it');
   });
 }

@@ -226,6 +226,28 @@ void main() {
   });
 
   group('AccountingCalculator history', () {
+    test('large amounts with a fraction show no floating-point noise', () {
+      final calculator = AccountingCalculator();
+      _enter(calculator, '1234567.1');
+      calculator.chooseOperation(CalculatorOperation.add);
+      calculator.inputDigit('1');
+      calculator.calculate();
+
+      expect(calculator.history.first.expression, '1,234,567.1 + 1');
+      expect(
+        AccountingCalculator.formatAccounting(calculator.history.first.result),
+        '৳1,234,568.1',
+      );
+      expect(AccountingCalculator.formatNumber(12345678.3), '12,345,678.3');
+      expect(AccountingCalculator.formatNumber(123456789.12), '123,456,789.12');
+      expect(
+        AccountingCalculator.formatNumber(999999999999.99),
+        '999,999,999,999.99',
+      );
+      // Small results keep their ten fraction digits.
+      expect(AccountingCalculator.formatNumber(2 / 3), '0.6666666667');
+    });
+
     test('keeps a compact newest-first history and clears it independently',
         () {
       final calculator = AccountingCalculator(historyLimit: 3);
