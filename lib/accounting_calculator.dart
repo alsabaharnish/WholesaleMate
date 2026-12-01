@@ -503,20 +503,9 @@ class _AccountingCalculatorPageState extends State<AccountingCalculatorPage> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tintedCanvas = Color.alphaBlend(
-      palette.brand.withValues(alpha: dark ? 0.045 : 0.025),
-      palette.canvas,
-    );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tintedCanvas, palette.canvas],
-        ),
-      ),
+    return ColoredBox(
+      color: palette.canvas,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 620;
@@ -621,13 +610,10 @@ class _CalculatorPanel extends StatelessWidget {
           final compact = constraints.maxWidth < 380;
           final panelInset = compact ? 12.0 : 20.0;
           final keyGap = compact ? 8.0 : 10.0;
-          final displayStart = Color.alphaBlend(
-            palette.brand.withValues(alpha: dark ? 0.1 : 0.07),
+          // A flat, softly violet display; the brand uses no gradients.
+          final displayFill = Color.alphaBlend(
+            palette.brand.withValues(alpha: dark ? 0.08 : 0.05),
             scheme.surface,
-          );
-          final displayEnd = Color.alphaBlend(
-            palette.brand.withValues(alpha: dark ? 0.025 : 0.018),
-            palette.canvas,
           );
 
           return Padding(
@@ -637,7 +623,7 @@ class _CalculatorPanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AnimatedContainer(
-                  duration: AppTheme.motionFast,
+                  duration: context.motionFast,
                   constraints: BoxConstraints(
                     minHeight: compact ? 102 : 116,
                   ),
@@ -648,11 +634,7 @@ class _CalculatorPanel extends StatelessWidget {
                     compact ? 13 : 15,
                   ),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [displayStart, displayEnd],
-                    ),
+                    color: displayFill,
                     borderRadius: BorderRadius.circular(
                       AppTheme.radiusControl,
                     ),
@@ -663,15 +645,6 @@ class _CalculatorPanel extends StatelessWidget {
                               alpha: dark ? 0.18 : 0.13,
                             ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: dark ? 0.12 : 0.035,
-                        ),
-                        blurRadius: 16,
-                        offset: const Offset(0, 7),
-                      ),
-                    ],
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -683,7 +656,7 @@ class _CalculatorPanel extends StatelessWidget {
                             onPressed: () => _copyResult(context),
                             tooltip: l10n.calcCopyResult,
                             color: palette.subtle,
-                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            icon: const Icon(Icons.copy_outlined, size: 18),
                           ),
                         ),
                       Expanded(
@@ -925,7 +898,7 @@ class _CalculatorKey extends StatelessWidget {
       selected: selected,
       label: semanticLabel,
       child: Material(
-        animationDuration: AppTheme.motionFast,
+        animationDuration: context.motionFast,
         color: background,
         elevation: kind == _CalculatorKeyKind.equals || selected ? 1.5 : 0,
         shadowColor: palette.brandSolid.withValues(alpha: 0.22),
@@ -1002,7 +975,7 @@ class _HistoryPanel extends StatelessWidget {
                       ),
                     ),
                     child: Icon(
-                      Icons.history_rounded,
+                      Icons.history,
                       size: 22,
                       color: palette.brand,
                     ),
@@ -1095,7 +1068,7 @@ class _HistoryPanel extends StatelessWidget {
                             ),
                           ),
                           child: Icon(
-                            Icons.north_west_rounded,
+                            Icons.north_west,
                             size: 15,
                             color: palette.brand,
                           ),
@@ -1120,7 +1093,7 @@ class _HistoryPanel extends StatelessWidget {
               subtitle: entries.isEmpty
                   ? l10n.calcHistorySessionOnly
                   : l10n.calcHistorySavedCount(formatCount(entries.length)),
-              icon: Icons.history_rounded,
+              icon: Icons.history,
               trailing: entries.isEmpty
                   ? null
                   : TextButton(

@@ -227,7 +227,7 @@ abstract class AppLocalizations {
   /// No description provided for @authAccountNotice.
   ///
   /// In en, this message translates to:
-  /// **'ACCOUNT NOTICE'**
+  /// **'Account notice'**
   String get authAccountNotice;
 
   /// No description provided for @authActivationNote.
@@ -245,7 +245,7 @@ abstract class AppLocalizations {
   /// No description provided for @authApprovalInProgress.
   ///
   /// In en, this message translates to:
-  /// **'APPROVAL IN PROGRESS'**
+  /// **'Approval in progress'**
   String get authApprovalInProgress;
 
   /// No description provided for @authApprovalRefreshes.
@@ -293,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @authCreateLoginTitle.
   ///
   /// In en, this message translates to:
-  /// **'Create your wholesaler login'**
+  /// **'Create your wholesaler account'**
   String get authCreateLoginTitle;
 
   /// No description provided for @authCreatePassword.
@@ -413,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @authInvitationOnly.
   ///
   /// In en, this message translates to:
-  /// **'INVITATION-ONLY ACCESS'**
+  /// **'Invitation-only access'**
   String get authInvitationOnly;
 
   /// No description provided for @authInvitedByController.
@@ -443,7 +443,7 @@ abstract class AppLocalizations {
   /// No description provided for @authMarketingTag.
   ///
   /// In en, this message translates to:
-  /// **'WHOLESALE OPERATIONS, SIMPLIFIED'**
+  /// **'Wholesale operations, simplified'**
   String get authMarketingTag;
 
   /// No description provided for @authPassword.
@@ -557,7 +557,7 @@ abstract class AppLocalizations {
   /// No description provided for @authSecureWorkspace.
   ///
   /// In en, this message translates to:
-  /// **'SECURE WORKSPACE'**
+  /// **'Secure workspace'**
   String get authSecureWorkspace;
 
   /// No description provided for @authSecuredByFirebase.
@@ -1133,7 +1133,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerAwaitingApprovalPill.
   ///
   /// In en, this message translates to:
-  /// **'{count} AWAITING APPROVAL'**
+  /// **'{count} awaiting approval'**
   String controllerAwaitingApprovalPill(int count);
 
   /// No description provided for @controllerBusinessName.
@@ -1331,7 +1331,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerLoginEmail.
   ///
   /// In en, this message translates to:
-  /// **'Login email'**
+  /// **'Sign-in email'**
   String get controllerLoginEmail;
 
   /// No description provided for @controllerLoginEmailHelper.
@@ -1589,7 +1589,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerSignOutTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign out of the control center?'**
+  /// **'Sign out of the control centre?'**
   String get controllerSignOutTitle;
 
   /// No description provided for @controllerStatusActive.
@@ -1637,7 +1637,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerStoresHeading.
   ///
   /// In en, this message translates to:
-  /// **'STORES'**
+  /// **'Stores'**
   String get controllerStoresHeading;
 
   /// No description provided for @controllerSuspend.
@@ -1673,7 +1673,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerSuspendWholesalerMessage.
   ///
   /// In en, this message translates to:
-  /// **'{name} will be blocked from all business data until you reactivate the account. Nothing is deleted.'**
+  /// **'{name} loses access to all business data until you reactivate the account. Nothing is deleted.'**
   String controllerSuspendWholesalerMessage(String name);
 
   /// No description provided for @controllerSuspendWholesalerTitle.
@@ -1685,7 +1685,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Control Center'**
+  /// **'Control centre'**
   String get controllerTitle;
 
   /// No description provided for @controllerUnknownWholesaler.
@@ -1733,7 +1733,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllerWorkspacePill.
   ///
   /// In en, this message translates to:
-  /// **'CONTROLLER WORKSPACE'**
+  /// **'Controller workspace'**
   String get controllerWorkspacePill;
 
   /// No description provided for @dialogAddCustomer.
@@ -1937,7 +1937,7 @@ abstract class AppLocalizations {
   /// No description provided for @dialogEditCustomerSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Update the store profile. The ledger history stays intact.'**
+  /// **'Update the customer profile. The ledger history stays intact.'**
   String get dialogEditCustomerSubtitle;
 
   /// No description provided for @dialogEditEntry.
@@ -2087,7 +2087,7 @@ abstract class AppLocalizations {
   /// No description provided for @dialogNoTransactionsMessage.
   ///
   /// In en, this message translates to:
-  /// **'Sales and payments recorded for this shop appear here with a running balance.'**
+  /// **'Sales and payments recorded for this customer appear here with a running due.'**
   String get dialogNoTransactionsMessage;
 
   /// No description provided for @dialogNoTransactionsTitle.
@@ -2315,7 +2315,7 @@ abstract class AppLocalizations {
   /// No description provided for @dialogSelectShop.
   ///
   /// In en, this message translates to:
-  /// **'Select a shop'**
+  /// **'Select a customer'**
   String get dialogSelectShop;
 
   /// No description provided for @dialogSendReminder.
@@ -2706,7 +2706,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeBusinessReceivables.
   ///
   /// In en, this message translates to:
-  /// **'{business} receivables'**
+  /// **'{business} outstanding due'**
   String homeBusinessReceivables(String business);
 
   /// No description provided for @homeCallOwner.
@@ -2934,7 +2934,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeCustomersEmptySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Add the shops you supply on credit'**
+  /// **'Add the retailers you supply on credit'**
   String get homeCustomersEmptySubtitle;
 
   /// No description provided for @homeCustomersWithOpenBalance.
@@ -3210,7 +3210,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeLiveSnapshot.
   ///
   /// In en, this message translates to:
-  /// **'LIVE SNAPSHOT'**
+  /// **'Live snapshot'**
   String get homeLiveSnapshot;
 
   /// No description provided for @homeMarkInactive.
@@ -3294,7 +3294,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeNoCustomersMessage.
   ///
   /// In en, this message translates to:
-  /// **'Add the retail shops you supply. Their sales, payments and dues are tracked automatically.'**
+  /// **'Add the retailers you supply. Their sales, payments and dues are tracked automatically.'**
   String get homeNoCustomersMessage;
 
   /// No description provided for @homeNoCustomersYet.
@@ -3396,7 +3396,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeOutstandingReceivables.
   ///
   /// In en, this message translates to:
-  /// **'Outstanding receivables'**
+  /// **'Outstanding due'**
   String get homeOutstandingReceivables;
 
   /// No description provided for @homePasswordLinkSent.
@@ -3918,7 +3918,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeWorkspaceHeading.
   ///
   /// In en, this message translates to:
-  /// **'WORKSPACE'**
+  /// **'Workspace'**
   String get homeWorkspaceHeading;
 
   /// No description provided for @homeWorkspaceRefreshFailed.
@@ -4662,13 +4662,13 @@ abstract class AppLocalizations {
   /// No description provided for @statementFor.
   ///
   /// In en, this message translates to:
-  /// **'STATEMENT FOR'**
+  /// **'Statement for'**
   String get statementFor;
 
   /// Printed heading on the statement page, upper case in English.
   ///
   /// In en, this message translates to:
-  /// **'ACCOUNT STATEMENT'**
+  /// **'Account statement'**
   String get statementHeading;
 
   /// No description provided for @statementNoEntries.
@@ -4854,7 +4854,7 @@ abstract class AppLocalizations {
   /// No description provided for @svcAuthUserDisabled.
   ///
   /// In en, this message translates to:
-  /// **'This login account has been disabled.'**
+  /// **'This account has been disabled. Ask your controller for help.'**
   String get svcAuthUserDisabled;
 
   /// No description provided for @svcAuthWeakPassword.
@@ -4884,7 +4884,7 @@ abstract class AppLocalizations {
   /// No description provided for @svcControllerLoginRequired.
   ///
   /// In en, this message translates to:
-  /// **'Controller login is required.'**
+  /// **'Sign in as a controller to continue.'**
   String get svcControllerLoginRequired;
 
   /// No description provided for @svcCreateAccountFailed.

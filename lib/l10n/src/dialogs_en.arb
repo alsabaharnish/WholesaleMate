@@ -101,7 +101,7 @@
   "dialogStoreAlreadyCustomer": "Already a customer here",
   "dialogEditCustomer": "Edit customer",
   "dialogAddCustomer": "Add customer",
-  "dialogEditCustomerSubtitle": "Update the store profile. The ledger history stays intact.",
+  "dialogEditCustomerSubtitle": "Update the customer profile. The ledger history stays intact.",
   "dialogAddCustomerSubtitle": "Only the starred fields are required.",
   "dialogSaveChanges": "Save changes",
   "dialogCustomerDetailsSection": "Store details",
@@ -212,7 +212,7 @@
   },
   "dialogChangeEntryDate": "Change entry date",
   "dialogCustomerOrShop": "Customer / shop",
-  "dialogSelectShop": "Select a shop",
+  "dialogSelectShop": "Select a customer",
   "dialogSelectCustomer": "Select a customer.",
   "dialogInactiveCustomer": "{name} (Inactive)",
   "@dialogInactiveCustomer": {
@@ -256,7 +256,7 @@
   "dialogLedgerReadOnly": "New entries are not available for this ledger right now.",
   "dialogTransactionHistory": "Transaction history",
   "dialogNoTransactionsTitle": "No transactions yet",
-  "dialogNoTransactionsMessage": "Sales and payments recorded for this shop appear here with a running balance.",
+  "dialogNoTransactionsMessage": "Sales and payments recorded for this customer appear here with a running due.",
   "dialogAdvanceAmount": "Advance {amount}",
   "@dialogAdvanceAmount": {
     "description": "amount is already formatted money.",

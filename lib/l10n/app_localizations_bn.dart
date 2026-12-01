@@ -125,7 +125,7 @@ class AppLocalizationsBn extends AppLocalizations {
       'সিস্টেম কন্ট্রোলার যে ইমেইল ঠিকানায় আমন্ত্রণ পাঠিয়েছেন, হুবহু সেটিই ব্যবহার করুন। পাসওয়ার্ড আপনি নিজেই ঠিক করবেন — অন্য কেউ তা দেখতে পারবে না।';
 
   @override
-  String get authCreateLoginTitle => 'আপনার হোলসেলার লগইন তৈরি করুন';
+  String get authCreateLoginTitle => 'আপনার হোলসেলার অ্যাকাউন্ট তৈরি করুন';
 
   @override
   String get authCreatePassword => 'পাসওয়ার্ড তৈরি করুন';
@@ -312,7 +312,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get authSignInSubtitle =>
-      'আপনার কন্ট্রোলার বা হোলসেলার অ্যাকাউন্টের লগইন তথ্য দিন।';
+      'আপনার কন্ট্রোলার বা হোলসেলার অ্যাকাউন্টের সাইন-ইন তথ্য দিন।';
 
   @override
   String get authSignOutConnectionFailed =>
@@ -679,7 +679,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get controllerEmailLockedHelper =>
-      'ফ্রি প্ল্যানে লগইন ইমেইল বদলানো যায় না।';
+      'ফ্রি প্ল্যানে সাইন-ইন ইমেইল বদলানো যায় না।';
 
   @override
   String controllerFieldRequired(String field) {
@@ -764,7 +764,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get controllerKeepPending => 'অপেক্ষমাণ রাখুন';
 
   @override
-  String get controllerLoginEmail => 'লগইন ইমেইল';
+  String get controllerLoginEmail => 'সাইন-ইন ইমেইল';
 
   @override
   String get controllerLoginEmailHelper =>
@@ -917,7 +917,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get controllerSignOutMessage =>
-      'আবার সাইন ইন করতে আপনার কন্ট্রোলার লগইন তথ্য লাগবে।';
+      'আবার সাইন ইন করতে আপনার কন্ট্রোলার সাইন-ইন তথ্য লাগবে।';
 
   @override
   String get controllerSignOutTitle => 'কন্ট্রোল সেন্টার থেকে সাইন আউট করবেন?';
@@ -1124,7 +1124,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get dialogEditCustomerSubtitle =>
-      'দোকানের তথ্য হালনাগাদ করুন। খাতার ইতিহাস অপরিবর্তিত থাকবে।';
+      'গ্রাহকের তথ্য হালনাগাদ করুন। খাতার ইতিহাস অপরিবর্তিত থাকবে।';
 
   @override
   String get dialogEditEntry => 'লেনদেন সম্পাদনা';
@@ -1354,7 +1354,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogSelectCustomer => 'একজন গ্রাহক বেছে নিন।';
 
   @override
-  String get dialogSelectShop => 'দোকান বেছে নিন';
+  String get dialogSelectShop => 'গ্রাহক বেছে নিন';
 
   @override
   String get dialogSendReminder => 'তাগাদা পাঠান';
@@ -1621,7 +1621,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String homeBusinessReceivables(String business) {
-    return '$business-এর পাওনা';
+    return '$business-এর মোট বাকি';
   }
 
   @override
@@ -2118,7 +2118,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get homeOutstandingDue => 'মোট বাকি';
 
   @override
-  String get homeOutstandingReceivables => 'মোট পাওনা';
+  String get homeOutstandingReceivables => 'মোট বাকি';
 
   @override
   String homePasswordLinkSent(String email) {
@@ -3026,7 +3026,8 @@ class AppLocalizationsBn extends AppLocalizations {
       'অনেকবার চেষ্টা করা হয়েছে। কয়েক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।';
 
   @override
-  String get svcAuthUserDisabled => 'এই লগইন অ্যাকাউন্টটি বন্ধ করা হয়েছে।';
+  String get svcAuthUserDisabled =>
+      'এই অ্যাকাউন্টটি বন্ধ করা হয়েছে। সাহায্যের জন্য আপনার কন্ট্রোলারকে বলুন।';
 
   @override
   String get svcAuthWeakPassword => 'আরও শক্ত পাসওয়ার্ড দিন।';
@@ -3042,7 +3043,8 @@ class AppLocalizationsBn extends AppLocalizations {
   String get svcChooseActiveOrSuspended => 'সক্রিয় অথবা স্থগিত বাছুন।';
 
   @override
-  String get svcControllerLoginRequired => 'কন্ট্রোলার হিসেবে লগইন করতে হবে।';
+  String get svcControllerLoginRequired =>
+      'চালিয়ে যেতে কন্ট্রোলার হিসেবে সাইন ইন করুন।';
 
   @override
   String get svcCreateAccountFailed =>

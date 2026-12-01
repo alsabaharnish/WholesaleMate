@@ -302,7 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_sectionController.hasClients) {
       _sectionController.animateToPage(
         section.index,
-        duration: AppTheme.motion,
+        duration: context.motion,
         curve: Curves.easeOutCubic,
       );
     }
@@ -1450,7 +1450,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(
                         child: SafeArea(
                           child: AnimatedSwitcher(
-                            duration: AppTheme.motion,
+                            duration: context.motion,
                             switchInCurve: Curves.easeOutCubic,
                             switchOutCurve: Curves.easeInCubic,
                             transitionBuilder: (child, animation) {
@@ -2213,7 +2213,7 @@ class _MobileProfileMenu extends StatelessWidget {
             value: 'language',
             child: Row(
               children: [
-                const Icon(Icons.translate, size: 19),
+                const Icon(Icons.translate_outlined, size: 19),
                 const SizedBox(width: 12),
                 Text(l10n.languageTitle),
               ],
@@ -2264,7 +2264,7 @@ class _MobileProfileMenu extends StatelessWidget {
           value: 'signout',
           child: Row(
             children: [
-              const Icon(Icons.logout_rounded, size: 19),
+              const Icon(Icons.logout_outlined, size: 19),
               const SizedBox(width: 12),
               Text(l10n.commonSignOut),
             ],
@@ -2345,7 +2345,7 @@ class _NavigationColumn extends StatelessWidget {
       onPressed: () => showLanguageSettings(context),
       tooltip: l10n.languageTitle,
       icon: Icon(
-        Icons.translate,
+        Icons.translate_outlined,
         size: 18,
         color: palette.navMutedText,
       ),
@@ -2442,12 +2442,9 @@ class _NavigationColumn extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                   child: Text(
-                    l10n.homeWorkspaceHeading,
-                    style: TextStyle(
+                    capsLabel(l10n.homeWorkspaceHeading),
+                    style: context.capsLabelStyle.copyWith(
                       color: palette.navMutedText,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
                     ),
                   ),
                 ),
@@ -2570,17 +2567,7 @@ class _NavigationColumn extends StatelessWidget {
     return Container(
       width: extended ? 246 : 78,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            palette.navSurface,
-            Color.alphaBlend(
-              palette.brandSolid.withValues(alpha: 0.1),
-              palette.navSurface,
-            ),
-          ],
-        ),
+        color: palette.navSurface,
         border: Border(
           right: BorderSide(
             color: palette.navMutedText.withValues(alpha: 0.1),
@@ -2622,32 +2609,14 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final label = section.localizedLabel(context.l10n);
-    final foreground = selected ? Colors.white : palette.navMutedText;
+    final foreground = selected ? palette.navText : palette.navMutedText;
     final tile = AnimatedContainer(
-      duration: AppTheme.motionFast,
+      duration: context.motionFast,
       height: 48,
       padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0),
       decoration: BoxDecoration(
-        gradient: selected
-            ? LinearGradient(
-                colors: [palette.navSelected, palette.brandSolid],
-              )
-            : null,
-        border: Border.all(
-          color: selected
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.transparent,
-        ),
-        borderRadius: BorderRadius.circular(13),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: palette.brandSolid.withValues(alpha: 0.24),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ]
-            : null,
+        color: selected ? palette.navSelected : null,
+        borderRadius: BorderRadius.circular(AppTheme.radiusControl),
       ),
       child: Row(
         mainAxisAlignment:
@@ -2945,7 +2914,7 @@ class DashboardPage extends StatelessWidget {
                     ? l10n.homeAcrossStores(storePerformance.length)
                     : l10n.homeActiveCustomerBalances,
                 icon: Icons.account_balance_wallet_outlined,
-                color: palette.sell,
+                color: palette.brand,
                 onTap: () => onOpenSection(AppSection.dues),
               ),
               StatCard(
@@ -2953,7 +2922,7 @@ class DashboardPage extends StatelessWidget {
                 value: formatCompactMoney(totalSales),
                 helper: l10n.homeTodayAmount(formatMoney(todaySales)),
                 icon: Icons.trending_up,
-                color: palette.warning,
+                color: palette.sell,
                 onTap: () => onOpenSection(AppSection.transactions),
               ),
               StatCard(
@@ -3045,316 +3014,226 @@ class _QuickEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF15192E), Color(0xFF292453), Color(0xFF5548C8)],
-          stops: [0, 0.58, 1],
-        ),
-        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-        boxShadow: [
-          BoxShadow(
-            color: palette.brandSolid.withValues(alpha: 0.2),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            right: -48,
-            top: -70,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.055),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 100,
-            bottom: -95,
-            child: Container(
-              width: 170,
-              height: 170,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: palette.payment.withValues(alpha: 0.09),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.all(context.isCompact ? 20 : 26),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked = constraints.maxWidth < 720;
-                final largeText =
-                    MediaQuery.textScalerOf(context).scale(14) >= 21;
-                final overview = Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+    // The dashboard's headline card: a white card on the canvas, the due in
+    // `display` with tabular figures, sales in sell and payments in payment,
+    // each with its word.
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(context.isCompact ? AppSpace.s5 : AppSpace.s6),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked = constraints.maxWidth < 720;
+            final largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
+            final overview = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l10n.homeLiveSnapshot, style: context.eyebrowStyle),
+                const SizedBox(height: AppSpace.s3),
+                Text(
+                  businessName.isEmpty
+                      ? l10n.homeOutstandingReceivables
+                      : l10n.homeBusinessReceivables(businessName),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.texts.bodyMedium?.copyWith(
+                    color: palette.subtle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s1),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatMoney(totalDue),
+                    style: context.texts.displaySmall?.copyWith(
+                      fontSize: 36,
+                      color: context.colors.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s2),
+                Text(
+                  dueCount == 0
+                      ? l10n.homeAllBalancesSettled
+                      : l10n.homeAccountsNeedCollection(dueCount),
+                  style: context.texts.bodySmall?.copyWith(
+                    color: palette.subtle,
+                  ),
+                ),
+              ],
+            );
+
+            final activity = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.09),
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.bolt_rounded,
-                            size: 14,
-                            color: Color(0xFFB7AEFF),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            l10n.homeLiveSnapshot,
-                            textScaler: TextScaler.noScaling,
-                            style: const TextStyle(
-                              color: Color(0xFFD9D5FF),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ],
+                    Expanded(
+                      child: _HeroMetric(
+                        label: l10n.homeTodaySales,
+                        value: formatMoney(todaySales),
+                        icon: Icons.north_east,
+                        color: palette.sell,
+                        background: palette.sellContainer,
                       ),
                     ),
-                    const SizedBox(height: 17),
-                    Text(
-                      businessName.isEmpty
-                          ? l10n.homeOutstandingReceivables
-                          : l10n.homeBusinessReceivables(businessName),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFBEC2D8),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        formatMoney(totalDue),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 36,
-                          height: 1.12,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -1.2,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      dueCount == 0
-                          ? l10n.homeAllBalancesSettled
-                          : l10n.homeAccountsNeedCollection(dueCount),
-                      style: const TextStyle(
-                        color: Color(0xFFB8BCD0),
-                        fontSize: 12.5,
+                    const SizedBox(width: AppSpace.s3),
+                    Expanded(
+                      child: _HeroMetric(
+                        label: l10n.homeTodayReceived,
+                        value: formatMoney(todayPayments),
+                        icon: Icons.south_west,
+                        color: palette.payment,
+                        background: palette.paymentContainer,
                       ),
                     ),
                   ],
-                );
-
-                final activity = Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _HeroMetric(
-                            label: l10n.homeTodaySales,
-                            value: formatMoney(todaySales),
-                            icon: Icons.north_east_rounded,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _HeroMetric(
-                            label: l10n.homeTodayReceived,
-                            value: formatMoney(todayPayments),
-                            icon: Icons.south_west_rounded,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (largeText)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _QuickButton(
-                            label: l10n.homeRecordSale,
-                            icon: Icons.add_shopping_cart_outlined,
-                            color: palette.sell,
-                            onPressed: _record(TransactionType.sell),
-                          ),
-                          const SizedBox(height: 10),
-                          _QuickButton(
-                            label: l10n.homeRecordPayment,
-                            icon: Icons.payments_outlined,
-                            color: palette.payment,
-                            onPressed: _record(TransactionType.payment),
-                          ),
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            onPressed: onOpenCalculator,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.2),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.calculate_outlined,
-                              size: 20,
-                            ),
-                            label: Text(l10n.homeAccountingCalculator),
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _QuickButton(
-                              label: l10n.commonSale,
-                              icon: Icons.add_shopping_cart_outlined,
-                              color: palette.sell,
-                              onPressed: _record(TransactionType.sell),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _QuickButton(
-                              label: l10n.commonPayment,
-                              icon: Icons.payments_outlined,
-                              color: palette.payment,
-                              onPressed: _record(TransactionType.payment),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          IconButton.filledTonal(
-                            onPressed: onOpenCalculator,
-                            tooltip: l10n.homeAccountingCalculator,
-                            style: IconButton.styleFrom(
-                              minimumSize: const Size.square(48),
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.12),
-                              foregroundColor: Colors.white,
-                            ),
-                            icon: const Icon(
-                              Icons.calculate_outlined,
-                              size: 20,
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                );
-
-                if (stacked) {
-                  return Column(
+                ),
+                const SizedBox(height: AppSpace.s3),
+                if (largeText)
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      overview,
-                      const SizedBox(height: 22),
-                      activity,
+                      _QuickButton(
+                        label: l10n.homeRecordSale,
+                        icon: Icons.add_shopping_cart_outlined,
+                        color: palette.sell,
+                        onPressed: _record(TransactionType.sell),
+                      ),
+                      const SizedBox(height: AppSpace.s3),
+                      _QuickButton(
+                        label: l10n.homeRecordPayment,
+                        icon: Icons.payments_outlined,
+                        color: palette.payment,
+                        onPressed: _record(TransactionType.payment),
+                      ),
+                      const SizedBox(height: AppSpace.s3),
+                      OutlinedButton.icon(
+                        onPressed: onOpenCalculator,
+                        icon: const Icon(Icons.calculate_outlined, size: 20),
+                        label: Text(l10n.homeAccountingCalculator),
+                      ),
                     ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(flex: 5, child: overview),
-                    const SizedBox(width: 36),
-                    Expanded(flex: 4, child: activity),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _QuickButton(
+                          label: l10n.commonSale,
+                          icon: Icons.add_shopping_cart_outlined,
+                          color: palette.sell,
+                          onPressed: _record(TransactionType.sell),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.s3),
+                      Expanded(
+                        child: _QuickButton(
+                          label: l10n.commonPayment,
+                          icon: Icons.payments_outlined,
+                          color: palette.payment,
+                          onPressed: _record(TransactionType.payment),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.s3),
+                      IconButton.outlined(
+                        onPressed: onOpenCalculator,
+                        tooltip: l10n.homeAccountingCalculator,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(48),
+                          foregroundColor: palette.brand,
+                          side: BorderSide(color: palette.hairline),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusControl),
+                          ),
+                        ),
+                        icon: const Icon(Icons.calculate_outlined, size: 20),
+                      ),
+                    ],
+                  ),
+              ],
+            );
+
+            if (stacked) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  overview,
+                  const SizedBox(height: AppSpace.s6),
+                  activity,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(flex: 5, child: overview),
+                const SizedBox(width: AppSpace.s8),
+                Expanded(flex: 4, child: activity),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
 
+/// A today figure inside the dashboard card, on its own soft tint: sales in
+/// sell, payments in payment. The label names it, so colour never carries
+/// the meaning alone.
 class _HeroMetric extends StatelessWidget {
   const _HeroMetric({
     required this.label,
     required this.value,
     required this.icon,
+    required this.color,
+    required this.background,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final Color color;
+  final Color background;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpace.s3),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        color: background,
+        borderRadius: BorderRadius.circular(AppTheme.radiusControl),
       ),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, color: const Color(0xFFC7C1FF), size: 16),
-          ),
-          const SizedBox(width: 9),
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: AppSpace.s2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFADB2C8),
-                    fontSize: 10.5,
+                  style: context.texts.bodySmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 2),
                 Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13.5,
+                  style: context.texts.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
+                    color: context.colors.onSurface,
                   ),
                 ),
               ],
@@ -3587,7 +3466,7 @@ class _RecentTransactions extends StatelessWidget {
             SectionHeader(
               title: l10n.homeRecentTransactions,
               subtitle: l10n.homeLatestActivity,
-              icon: Icons.history_rounded,
+              icon: Icons.history,
               trailing: transactions.isEmpty
                   ? null
                   : TextButton(
@@ -3726,25 +3605,17 @@ class _InlineEmpty extends StatelessWidget {
   }
 }
 
-/// Deterministic avatar colour so each shop keeps the same tint.
+/// The customer's initial on a soft violet tile. Red and green mean sales
+/// and payments in this app, so avatars never borrow them: every avatar
+/// uses `brand-container` with a `brand` letter (5.1:1), in both themes.
 class _CustomerAvatar extends StatelessWidget {
   const _CustomerAvatar({required this.name, this.size = 42});
 
   final String name;
   final double size;
 
-  static const List<int> _hues = [
-    0xFF6559E8,
-    0xFF13835F,
-    0xFFD03B4C,
-    0xFF0F7B9C,
-    0xFF8A5B00,
-    0xFF7A3FA8,
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final color = Color(_hues[name.hashCode.abs() % _hues.length]);
     // Decorative: the shop's name is read out beside it, so a screen reader
     // need not announce its first letter first.
     return ExcludeSemantics(
@@ -3753,13 +3624,13 @@ class _CustomerAvatar extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(size / 3),
+          color: context.colors.primaryContainer,
+          borderRadius: BorderRadius.circular(size * AppTheme.radiusTileRatio),
         ),
         child: Text(
           initialOf(name),
           style: TextStyle(
-            color: color,
+            color: context.palette.brand,
             fontWeight: FontWeight.w800,
             fontSize: size * 0.4,
           ),
@@ -4008,7 +3879,7 @@ class _TransactionRow extends StatelessWidget {
           ),
           if (onEdit != null) ...[
             const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded, size: 18, color: palette.subtle),
+            Icon(Icons.chevron_right, size: 18, color: palette.subtle),
           ],
         ],
       ),
@@ -5535,15 +5406,14 @@ class _DueSummaryBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A flat Ledger Violet panel. Only white keeps 4.5:1 on it, so the
+    // hierarchy comes from size and weight, not from faded text.
+    const onBrand = Colors.white;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpace.s5),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF7165EC), Color(0xFF4B3FBE)],
-        ),
+        color: context.palette.brandSolid,
         borderRadius: BorderRadius.circular(AppTheme.radius),
       ),
       child: Row(
@@ -5554,23 +5424,24 @@ class _DueSummaryBanner extends StatelessWidget {
               children: [
                 Text(
                   context.l10n.homeTotalOutstandingDue,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  style: context.texts.bodyMedium?.copyWith(
+                    color: onBrand,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: AppSpace.s1),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     formatMoney(totalDue),
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: context.texts.headlineMedium?.copyWith(
+                      color: onBrand,
                       fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.8,
                     ),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.s1),
                 Text(
                   filtered
                       ? context.l10n.homeDueShownSummary(
@@ -5578,21 +5449,21 @@ class _DueSummaryBanner extends StatelessWidget {
                           accountCount,
                         )
                       : context.l10n.homeAccountsWithOpenBalance(accountCount),
-                  style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                  style: context.texts.bodySmall?.copyWith(color: onBrand),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpace.s3),
           Container(
-            padding: const EdgeInsets.all(13),
+            padding: const EdgeInsets.all(AppSpace.s3),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppTheme.radiusControl),
             ),
             child: const Icon(
               Icons.account_balance_wallet_outlined,
-              color: Colors.white,
+              color: onBrand,
               size: 24,
             ),
           ),
@@ -5699,8 +5570,8 @@ class _DueCard extends StatelessWidget {
                             children: [
                               Icon(
                                 stale
-                                    ? Icons.warning_amber_rounded
-                                    : Icons.schedule,
+                                    ? Icons.warning_amber_outlined
+                                    : Icons.schedule_outlined,
                                 size: 14,
                                 color: stale ? palette.warning : palette.subtle,
                               ),

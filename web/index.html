@@ -4,7 +4,7 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="WholesaleMate: wholesale customer ledger for credit sales, collections and outstanding dues.">
+  <meta name="description" content="WholesaleMate is a wholesale ledger from Impact Sol: customers, sales, payments and outstanding dues for each of your stores.">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#F5F6FA" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0E1119" media="(prefers-color-scheme: dark)">
@@ -17,19 +17,27 @@
   <title>WholesaleMate</title>
 
   <style>
+    /* Inter, the brand typeface, for the first-paint placeholder. */
+    @font-face {
+      font-family: "Inter var";
+      src: url("fonts/inter-variable.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
       background: #F5F6FA;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter var", Inter, "Noto Sans Bengali", Roboto, "Segoe UI", Helvetica, Arial, sans-serif;
     }
     @media (prefers-color-scheme: dark) {
       html, body { background: #0E1119; }
-      #boot-name { color: #ECEDF5; }
+      #boot-name { color: #E5E1E6; }
     }
     /* First-paint placeholder so the app does not show a blank page while
-       the Flutter bundle downloads. Removed on the first rendered frame. */
+       the Flutter bundle downloads: the splash screen's 56px logo tile and
+       the name. Removed on the first rendered frame. */
     #boot {
       position: fixed;
       inset: 0;
@@ -37,35 +45,39 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 18px;
-      transition: opacity .25s ease;
+      gap: 16px;
+      transition: opacity .22s cubic-bezier(0.33, 1, 0.68, 1);
     }
     #boot.hidden { opacity: 0; pointer-events: none; }
     #boot-tile {
-      width: 60px;
-      height: 60px;
-      border-radius: 18px;
-      background: #6559E8;
-      animation: boot-pulse 1.4s ease-in-out infinite;
+      display: block;
+      width: 56px;
+      height: 56px;
+      filter: drop-shadow(0 10px 12px rgba(101, 89, 232, 0.24));
+      animation: boot-wait 1.4s ease-in-out infinite;
     }
     #boot-name {
-      color: #17213A;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: -0.2px;
+      color: #1C1B1F;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
     }
-    @keyframes boot-pulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(0.92); opacity: .7; }
+    @keyframes boot-wait {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .72; }
     }
     @media (prefers-reduced-motion: reduce) {
       #boot-tile { animation: none; }
+      #boot { transition: none; }
     }
   </style>
 </head>
 <body>
   <div id="boot">
-    <div id="boot-tile"></div>
+    <svg id="boot-tile" viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="148.48" fill="#6559E8"/>
+      <path d="M35,30 L69,30 Q74,30 74,35 L74,73 Q74,78 69,78 L35,78 Q30,78 30,73 L30,35 Q30,30 35,30 Z M37,30 L41,30 L41,78 L37,78 Z M47,41 L66,41 L66,45 L47,45 Z M47,51 L66,51 L66,55 L47,55 Z M47,61 L60,61 L60,65 L47,65 Z" fill="#FFFFFF" fill-rule="evenodd" transform="translate(-76.8 -89.6) scale(6.4)"/>
+    </svg>
     <div id="boot-name">WholesaleMate</div>
   </div>
   <script>

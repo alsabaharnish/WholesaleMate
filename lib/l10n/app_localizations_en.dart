@@ -87,7 +87,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authAccountEmail => 'Account email';
 
   @override
-  String get authAccountNotice => 'ACCOUNT NOTICE';
+  String get authAccountNotice => 'Account notice';
 
   @override
   String get authActivationNote =>
@@ -99,7 +99,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get authApprovalInProgress => 'APPROVAL IN PROGRESS';
+  String get authApprovalInProgress => 'Approval in progress';
 
   @override
   String get authApprovalRefreshes =>
@@ -125,7 +125,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use the exact email address the system controller invited. You choose your own password — nobody else can see it.';
 
   @override
-  String get authCreateLoginTitle => 'Create your wholesaler login';
+  String get authCreateLoginTitle => 'Create your wholesaler account';
 
   @override
   String get authCreatePassword => 'Create password';
@@ -190,7 +190,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authIncompleteTitle => 'Business profile is incomplete';
 
   @override
-  String get authInvitationOnly => 'INVITATION-ONLY ACCESS';
+  String get authInvitationOnly => 'Invitation-only access';
 
   @override
   String get authInvitedByController => 'Invited by a controller?';
@@ -207,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your wholesale business,\nclearly managed.';
 
   @override
-  String get authMarketingTag => 'WHOLESALE OPERATIONS, SIMPLIFIED';
+  String get authMarketingTag => 'Wholesale operations, simplified';
 
   @override
   String get authPassword => 'Password';
@@ -275,7 +275,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authReturnToSignIn => 'Return to sign in';
 
   @override
-  String get authSecureWorkspace => 'SECURE WORKSPACE';
+  String get authSecureWorkspace => 'Secure workspace';
 
   @override
   String get authSecuredByFirebase => 'Secured by Firebase Authentication';
@@ -636,7 +636,7 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);
 
-    return '$countString AWAITING APPROVAL';
+    return '$countString awaiting approval';
   }
 
   @override
@@ -782,7 +782,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllerKeepPending => 'Keep pending';
 
   @override
-  String get controllerLoginEmail => 'Login email';
+  String get controllerLoginEmail => 'Sign-in email';
 
   @override
   String get controllerLoginEmailHelper =>
@@ -938,7 +938,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'You will need your controller credentials to sign back in.';
 
   @override
-  String get controllerSignOutTitle => 'Sign out of the control center?';
+  String get controllerSignOutTitle => 'Sign out of the control centre?';
 
   @override
   String get controllerStatusActive => 'Active';
@@ -967,7 +967,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllerStoreRequestsTitle => 'Store approval requests';
 
   @override
-  String get controllerStoresHeading => 'STORES';
+  String get controllerStoresHeading => 'Stores';
 
   @override
   String get controllerSuspend => 'Suspend';
@@ -988,14 +988,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String controllerSuspendWholesalerMessage(String name) {
-    return '$name will be blocked from all business data until you reactivate the account. Nothing is deleted.';
+    return '$name loses access to all business data until you reactivate the account. Nothing is deleted.';
   }
 
   @override
   String get controllerSuspendWholesalerTitle => 'Suspend wholesaler?';
 
   @override
-  String get controllerTitle => 'Control Center';
+  String get controllerTitle => 'Control centre';
 
   @override
   String get controllerUnknownWholesaler => 'Unknown wholesaler';
@@ -1028,7 +1028,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllerWholesalerAccounts => 'Wholesaler accounts';
 
   @override
-  String get controllerWorkspacePill => 'CONTROLLER WORKSPACE';
+  String get controllerWorkspacePill => 'Controller workspace';
 
   @override
   String get dialogAddCustomer => 'Add customer';
@@ -1143,7 +1143,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogEditCustomerSubtitle =>
-      'Update the store profile. The ledger history stays intact.';
+      'Update the customer profile. The ledger history stays intact.';
 
   @override
   String get dialogEditEntry => 'Edit entry';
@@ -1237,7 +1237,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogNoTransactionsMessage =>
-      'Sales and payments recorded for this shop appear here with a running balance.';
+      'Sales and payments recorded for this customer appear here with a running due.';
 
   @override
   String get dialogNoTransactionsTitle => 'No transactions yet';
@@ -1372,7 +1372,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogSelectCustomer => 'Select a customer.';
 
   @override
-  String get dialogSelectShop => 'Select a shop';
+  String get dialogSelectShop => 'Select a customer';
 
   @override
   String get dialogSendReminder => 'Send reminder';
@@ -1653,7 +1653,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String homeBusinessReceivables(String business) {
-    return '$business receivables';
+    return '$business outstanding due';
   }
 
   @override
@@ -1834,7 +1834,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeCustomersEmptySubtitle => 'Add the shops you supply on credit';
+  String get homeCustomersEmptySubtitle =>
+      'Add the retailers you supply on credit';
 
   @override
   String homeCustomersWithOpenBalance(int count) {
@@ -2058,7 +2059,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeLiveSnapshot => 'LIVE SNAPSHOT';
+  String get homeLiveSnapshot => 'Live snapshot';
 
   @override
   String get homeMarkInactive => 'Mark inactive';
@@ -2111,7 +2112,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeNoCustomersMessage =>
-      'Add the retail shops you supply. Their sales, payments and dues are tracked automatically.';
+      'Add the retailers you supply. Their sales, payments and dues are tracked automatically.';
 
   @override
   String get homeNoCustomersYet => 'No customers yet';
@@ -2170,7 +2171,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeOutstandingDue => 'Outstanding due';
 
   @override
-  String get homeOutstandingReceivables => 'Outstanding receivables';
+  String get homeOutstandingReceivables => 'Outstanding due';
 
   @override
   String homePasswordLinkSent(String email) {
@@ -2482,7 +2483,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your controller is reviewing this request. The workspace opens as soon as the store is approved.';
 
   @override
-  String get homeWorkspaceHeading => 'WORKSPACE';
+  String get homeWorkspaceHeading => 'Workspace';
 
   @override
   String get homeWorkspaceRefreshFailed =>
@@ -2963,10 +2964,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get statementFor => 'STATEMENT FOR';
+  String get statementFor => 'Statement for';
 
   @override
-  String get statementHeading => 'ACCOUNT STATEMENT';
+  String get statementHeading => 'Account statement';
 
   @override
   String get statementNoEntries => 'No entries in this period.';
@@ -3082,7 +3083,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Too many requests. Please wait a few minutes and try again.';
 
   @override
-  String get svcAuthUserDisabled => 'This login account has been disabled.';
+  String get svcAuthUserDisabled =>
+      'This account has been disabled. Ask your controller for help.';
 
   @override
   String get svcAuthWeakPassword => 'Use a stronger password.';
@@ -3098,7 +3100,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get svcChooseActiveOrSuspended => 'Choose active or suspended.';
 
   @override
-  String get svcControllerLoginRequired => 'Controller login is required.';
+  String get svcControllerLoginRequired =>
+      'Sign in as a controller to continue.';
 
   @override
   String get svcCreateAccountFailed =>

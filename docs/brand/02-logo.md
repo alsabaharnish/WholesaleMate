@@ -54,7 +54,7 @@ Use the endorsement in *Part of the Impact Sol family* and the `Endorsement` com
 
 - Retype the name in another font or weight, or change its tracking.
 - Stretch, squash, rotate, outline or add effects. The glow under the large tile on the sign-in screen (`shadow-logo`) is the only effect allowed.
-- Fill the tile with a gradient. The app's sign-in logo still uses a slight gradient; see *Bringing the product in line*.
+- Fill the tile with a gradient.
 - Use the Material storefront icon, a shopping cart or any other glyph as the logo.
 - Recolour the tile in sale red, payment green or Impact Sol's Forest.
 - Put the logo on a busy photo or a screenshot without a plain panel behind it.

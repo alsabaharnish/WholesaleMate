@@ -22,16 +22,23 @@ The app now shows the same logo as the launcher icon and the store listing (on `
 - **Flat tile.** The tile is filled with `brand-solid` alone, with 29% corners. The gradient is gone; the soft glow (`shadow-logo`) stays on the sign-in and splash tiles only.
 - **Endorsement in Impact Sol's colour.** `DeveloperCredit` sets "Impact Sol" at weight 700 in Forest (#194538) on light grounds and Paper (#f7f6ef) in the dark theme and on dark grounds.
 
-## Do in the next release
+## Done on 1 December 2026: type, flat surfaces and copy
 
-1. **Adopt Inter.** The app uses the platform's default font (Roboto on Android), the web pages use `system-ui`, and the feature graphic uses Arial. Bundle Inter (SIL Open Font License) in `pubspec.yaml`, set it as the theme's `fontFamily`, and keep `FontFeature.tabularFigures()` on headings and amounts. Bangla keeps falling back to the system's Noto Sans Bengali. Re-export the feature graphic with the name and text in Inter.
-2. **Sentence-case eyebrows.** "SECURE WORKSPACE" and "WHOLESALE OPERATIONS, SIMPLIFIED" on the sign-in screen, and "WHOLESALE BOOKKEEPING" on the feature graphic, are typed in capitals. Write them in sentence case ("Secure workspace") and set them in the `eyebrow` style. Keep capitals for table labels (`caps-label`).
-3. **Add Inter to the web pages.** `web/privacy.css` now uses the brand colours but still sets text in `system-ui`.
+The app, its web pages and the feature graphic now follow the rest of this book (on `release/play-store-1.0.0`).
+
+- **Inter everywhere.** Inter (SIL Open Font License) is bundled in `assets/fonts/` as static 400 to 900 weights and set as the theme's `fontFamily` in `lib/theme.dart`; its licence is registered at start-up. The web pages and the web app's first-paint screen load `web/fonts/inter-variable.woff2`. The feature graphic embeds Inter and was re-exported. Bangla and the ৳ sign still fall back to Noto Sans Bengali.
+- **Sentence-case eyebrows and tags.** "Secure workspace", "Wholesale operations, simplified", "Invitation-only access", "Live snapshot", "Approval in progress", "Controller workspace" and the feature graphic's "Wholesale bookkeeping" are typed in sentence case and set in the `eyebrow` style (`context.eyebrowStyle`) or as `StatusPill` tags. Small data labels ("Workspace", "Stores", the statement's labels) are typed in sentence case and shown in capitals with `capsLabel()` and `context.capsLabelStyle`.
+- **No gradients or glows.** The ambient orbs behind the sign-in, registration and splash screens, the gradient navigation column and selected item, the page-header rule, empty states, stat cards, the controller hero and the calculator display are all flat. The dashboard's dark gradient banner is now a white card with the due in `display`, today's sales on `sell-container` and payments on `payment-container`. The dues banner is flat Ledger Violet with white text only.
+- **Tokens in code.** `AppSpace` (the 4px scale), `AppTheme.radiusChip` and `radiusTileRatio`, a 3px `brand` focus ring 2px outside every button, disabled buttons on `hairline` with `subtle` text, secondary buttons with a `brand` border on hover, and `context.motion` / `context.motionFast`, which stop animation when the device asks for reduced motion.
+- **Colour meaning.** Stat badges follow `StatTile`: dues in brand, sales in sell, payments in payment. Report charts use the `sell` and `payment` tokens. Customer avatars no longer borrow red or green; all use `brand-container`. Sign-in and registration errors use the `error` notice colours. The printed statement uses the light tokens.
+- **Icons.** Every icon is the outlined style; the rounded variants are gone. Selected navigation items keep Material's filled icon.
+- **Words.** "Outstanding due" for "receivables", "Control centre", "Sign-in email", "loses access" for "blocked", "retailers" when explaining who customers are, and the matching Bangla (বাকি, সাইন ইন).
+- **Web pages.** The privacy and account-deletion pages show the lockup (white in the dark theme), keep lines near 70 characters, use the Info notice and primary button styles, and end with the endorsement line and connect@impact-sol.com.
 
 ## Later
 
-4. **Flatten the sign-in backdrop.** `_AmbientOrb` draws soft radial violet glows behind the sign-in and splash cards. They are faint, but Impact Sol's proposed rule (P3) is flat colour only. Decide together with Impact Sol's P3.
-5. **Fold spacing onto the 4px scale.** The code also uses 6, 10, 14 and 18px gaps. New work uses `space-1` to `space-10`; older screens move over as they are touched.
+1. **Fold spacing onto the 4px scale.** Shared widgets, the sign-in, registration, state and dashboard screens now take their gaps from `AppSpace`. Other screens still use some 6, 10, 14 and 18px gaps and move over as they are touched.
+2. **Check ৳ beside Inter on a phone.** Inter has no taka sign, so it comes from the system's Bangla font. Check on a mid-range Android phone that it sits at the same size as the figures beside it.
 
 # Decided
 

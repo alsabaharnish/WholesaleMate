@@ -22,7 +22,7 @@ Do not use production customer data in store screenshots.
 Suggested screenshot alt text:
 
 - Sign-in: WholesaleMate sign-in screen with account access and invitation options.
-- Invitation: Create a wholesaler login using a controller invitation and email verification.
+- Invitation: Create a wholesaler account using a controller invitation and email verification.
 
 See [the submission handoff](../docs/release/play-store-submission.md) for store listing
 copy, required Console declarations and remaining publication work.

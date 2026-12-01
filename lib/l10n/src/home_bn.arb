@@ -147,8 +147,8 @@
   "homeTotalReceived": "মোট জমা",
 
   "homeLiveSnapshot": "লাইভ সারসংক্ষেপ",
-  "homeOutstandingReceivables": "মোট পাওনা",
-  "homeBusinessReceivables": "{business}-এর পাওনা",
+  "homeOutstandingReceivables": "মোট বাকি",
+  "homeBusinessReceivables": "{business}-এর মোট বাকি",
   "homeAllBalancesSettled": "সব সক্রিয় গ্রাহকের হিসাব পরিশোধিত",
   "homeAccountsNeedCollection": "{count}টি সক্রিয় হিসাবে আদায় বাকি",
   "homeTodaySales": "আজকের বিক্রি",

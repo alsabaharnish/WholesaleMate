@@ -9,16 +9,14 @@ import 'reports.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Chart colours for sales and collections. They keep the app's red/green
-/// meaning but are stepped so the pair stays apart for colour-blind readers;
-/// the legend, fixed bar order and tooltips carry identity as well.
-({Color sales, Color collections}) _chartColors(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? (sales: const Color(0xFFF58593), collections: const Color(0xFF198763))
-        : (
-            sales: const Color(0xFFD03B4C),
-            collections: const Color(0xFF13835F)
-          );
+/// Chart colours for sales and collections: the brand's `sell` and
+/// `payment` tokens, so the chart says what the rest of the app says. The
+/// legend, fixed bar order and tooltips carry identity as well, so colour is
+/// never the only cue.
+({Color sales, Color collections}) _chartColors(BuildContext context) {
+  final palette = context.palette;
+  return (sales: palette.sell, collections: palette.payment);
+}
 
 /// Equal-width digits, so amounts stacked in a column line up by place value.
 const _figures = [FontFeature.tabularFigures()];
@@ -315,7 +313,8 @@ class _SummaryGrid extends StatelessWidget {
               : change < 0
                   ? Icons.trending_down
                   : Icons.trending_flat,
-          color: change > 0 ? palette.warning : palette.payment,
+          // Dues are brand violet; the sign, icon and helper say which way.
+          color: palette.brand,
         ),
         StatCard(
           label: l10n.reportCollectionRate,
@@ -423,7 +422,9 @@ class _TrendChartState extends State<_TrendChart> {
             legendItem(colors.collections, l10n.commonCollected),
             TextButton.icon(
               onPressed: () => setState(() => _asList = !_asList),
-              icon: Icon(_asList ? Icons.bar_chart : Icons.list, size: 18),
+              icon: Icon(
+                  _asList ? Icons.bar_chart_outlined : Icons.list_outlined,
+                  size: 18),
               label: Text(_asList ? l10n.reportShowChart : l10n.reportShowList),
             ),
           ],
@@ -563,7 +564,7 @@ class _Bar extends StatelessWidget {
             : math.max(2.0, constraints.maxHeight * value / peak);
         final radius = Radius.circular(math.min(4, width / 2));
         return AnimatedContainer(
-          duration: AppTheme.motion,
+          duration: context.motion,
           curve: Curves.easeOutCubic,
           width: width,
           height: height,

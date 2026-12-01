@@ -23,6 +23,12 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Inter is bundled under the SIL Open Font License; list it with the
+  // other open-source licences on the licences page.
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/OFL.txt');
+    yield LicenseEntryWithLineBreaks(const ['Inter'], text);
+  });
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -578,7 +584,7 @@ class _InvitationVerificationScreenState
               child: _WithLanguageButton(
                 child: Card(
                   child: Padding(
-                    padding: EdgeInsets.all(narrow ? 22 : 34),
+                    padding: EdgeInsets.all(narrow ? AppSpace.s6 : AppSpace.s8),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -731,56 +737,10 @@ class _StateBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            palette.canvas,
-            palette.brand.withValues(alpha: dark ? 0.055 : 0.035),
-            palette.canvas,
-          ],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            top: -170,
-            right: -120,
-            child: ExcludeSemantics(
-              child: Container(
-                width: 360,
-                height: 360,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.brand.withValues(alpha: dark ? 0.07 : 0.055),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -190,
-            left: -150,
-            child: ExcludeSemantics(
-              child: Container(
-                width: 400,
-                height: 400,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.payment.withValues(
-                    alpha: dark ? 0.045 : 0.035,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SafeArea(child: child),
-        ],
-      ),
+    // A flat canvas: the brand uses no gradients or decorative circles.
+    return ColoredBox(
+      color: context.palette.canvas,
+      child: SafeArea(child: child),
     );
   }
 }
@@ -1013,7 +973,7 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
               child: _WithLanguageButton(
                 child: Card(
                   child: Padding(
-                    padding: EdgeInsets.all(narrow ? 22 : 34),
+                    padding: EdgeInsets.all(narrow ? AppSpace.s6 : AppSpace.s8),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1022,20 +982,24 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const _BrandLogo(size: 36),
-                              const SizedBox(width: 11),
+                              const BrandTile(),
+                              const SizedBox(width: 10),
                               Flexible(
                                 child: Text(
                                   'WholesaleMate',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: context.texts.titleMedium,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        SizedBox(height: narrow ? 24 : 30),
+                        SizedBox(height: narrow ? AppSpace.s6 : AppSpace.s8),
                         Semantics(
                           container: true,
                           liveRegion: true,
@@ -1046,32 +1010,14 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
                           child: ExcludeSemantics(
                             child: Column(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: 0.10),
-                                    borderRadius: BorderRadius.circular(
-                                      AppTheme.radiusSmall,
-                                    ),
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.18),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    isWaiting
-                                        ? l10n.authApprovalInProgress
-                                        : l10n.authAccountNotice,
-                                    style: context.texts.labelSmall?.copyWith(
-                                      color: accent,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.7,
-                                    ),
-                                  ),
+                                StatusPill(
+                                  label: isWaiting
+                                      ? l10n.authApprovalInProgress
+                                      : l10n.authAccountNotice,
+                                  color: accent,
+                                  background: accentSurface,
                                 ),
-                                const SizedBox(height: 18),
+                                const SizedBox(height: AppSpace.s5),
                                 Container(
                                   width: 76,
                                   height: 76,
@@ -1120,7 +1066,8 @@ class _AccessStateBodyState extends State<_AccessStateBody> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(Icons.sync, size: 19, color: accent),
+                                Icon(Icons.sync_outlined,
+                                    size: 19, color: accent),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -1319,7 +1266,8 @@ class ConfigurationErrorApp extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 580),
                     child: Card(
                       child: Padding(
-                        padding: EdgeInsets.all(narrow ? 22 : 34),
+                        padding:
+                            EdgeInsets.all(narrow ? AppSpace.s6 : AppSpace.s8),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1341,7 +1289,8 @@ class ConfigurationErrorApp extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            SizedBox(height: narrow ? 24 : 30),
+                            SizedBox(
+                                height: narrow ? AppSpace.s6 : AppSpace.s8),
                             Semantics(
                               container: true,
                               liveRegion: true,

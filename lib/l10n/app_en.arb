@@ -54,7 +54,7 @@
   },
   "authAccountCreatedVerify": "Account created. Verify the email we sent, then return to finish the invitation.",
   "authAccountEmail": "Account email",
-  "authAccountNotice": "ACCOUNT NOTICE",
+  "authAccountNotice": "Account notice",
   "authActivationNote": "First verify the invited email address. After that, the controller activates your account before business data opens.",
   "authAlreadyVerified": "This email address is already verified, so no new email was sent. Tap “{action}” to continue.",
   "@authAlreadyVerified": {
@@ -65,7 +65,7 @@
       }
     }
   },
-  "authApprovalInProgress": "APPROVAL IN PROGRESS",
+  "authApprovalInProgress": "Approval in progress",
   "authApprovalRefreshes": "Approval status refreshes automatically. You can safely leave this screen open.",
   "authCheckingVerification": "Checking verification…",
   "authCompleteInvitation": "Complete wholesaler invitation",
@@ -73,7 +73,7 @@
   "authCopy": "Copy",
   "authCreateAccount": "Create account",
   "authCreateLoginBody": "Use the exact email address the system controller invited. You choose your own password — nobody else can see it.",
-  "authCreateLoginTitle": "Create your wholesaler login",
+  "authCreateLoginTitle": "Create your wholesaler account",
   "authCreatePassword": "Create password",
   "authCreatingAccount": "Creating account…",
   "authCreatingAccountSemantics": "Creating account. Please wait.",
@@ -111,12 +111,12 @@
   "authHidePassword": "Hide password",
   "authIncompleteMessage": "Your account is active, but its business workspace is not connected yet. Ask your controller to finish the setup.",
   "authIncompleteTitle": "Business profile is incomplete",
-  "authInvitationOnly": "INVITATION-ONLY ACCESS",
+  "authInvitationOnly": "Invitation-only access",
   "authInvitedByController": "Invited by a controller?",
   "authInvitedEmail": "Invited email",
   "authMarketingBody": "Track every retailer, credit sale, collection and outstanding due from any device.",
   "authMarketingHeadline": "Your wholesale business,\nclearly managed.",
-  "authMarketingTag": "WHOLESALE OPERATIONS, SIMPLIFIED",
+  "authMarketingTag": "Wholesale operations, simplified",
   "authPassword": "Password",
   "authPasswordStrength": "Password strength: {label}",
   "@authPasswordStrength": {
@@ -159,7 +159,7 @@
   },
   "authResetTitle": "Reset your password",
   "authReturnToSignIn": "Return to sign in",
-  "authSecureWorkspace": "SECURE WORKSPACE",
+  "authSecureWorkspace": "Secure workspace",
   "authSecuredByFirebase": "Secured by Firebase Authentication",
   "authSendResetEmail": "Send reset email",
   "authSendingVerification": "Sending verification…",
@@ -363,7 +363,7 @@
       }
     }
   },
-  "controllerAwaitingApprovalPill": "{count} AWAITING APPROVAL",
+  "controllerAwaitingApprovalPill": "{count} awaiting approval",
   "@controllerAwaitingApprovalPill": {
     "placeholders": {
       "count": {
@@ -470,7 +470,7 @@
   },
   "controllerKeepInvite": "Keep invitation",
   "controllerKeepPending": "Keep pending",
-  "controllerLoginEmail": "Login email",
+  "controllerLoginEmail": "Sign-in email",
   "controllerLoginEmailHelper": "The wholesaler must register with this exact address.",
   "controllerManageBusiness": "Manage {name}",
   "@controllerManageBusiness": {
@@ -583,7 +583,7 @@
   "controllerSendPasswordReset": "Send password reset",
   "controllerSignOutFailed": "Could not sign out. Check your connection and try again.",
   "controllerSignOutMessage": "You will need your controller credentials to sign back in.",
-  "controllerSignOutTitle": "Sign out of the control center?",
+  "controllerSignOutTitle": "Sign out of the control centre?",
   "controllerStatusActive": "Active",
   "controllerStatusPending": "Pending",
   "controllerStatusSuspended": "Suspended",
@@ -605,7 +605,7 @@
   },
   "controllerStoreRequestsSubtitle": "Wholesalers waiting to open another store.",
   "controllerStoreRequestsTitle": "Store approval requests",
-  "controllerStoresHeading": "STORES",
+  "controllerStoresHeading": "Stores",
   "controllerSuspend": "Suspend",
   "controllerSuspendAccount": "Suspend account",
   "controllerSuspendStore": "Suspend store",
@@ -618,7 +618,7 @@
     }
   },
   "controllerSuspendStoreTitle": "Suspend store?",
-  "controllerSuspendWholesalerMessage": "{name} will be blocked from all business data until you reactivate the account. Nothing is deleted.",
+  "controllerSuspendWholesalerMessage": "{name} loses access to all business data until you reactivate the account. Nothing is deleted.",
   "@controllerSuspendWholesalerMessage": {
     "placeholders": {
       "name": {
@@ -627,7 +627,7 @@
     }
   },
   "controllerSuspendWholesalerTitle": "Suspend wholesaler?",
-  "controllerTitle": "Control Center",
+  "controllerTitle": "Control centre",
   "controllerUnknownWholesaler": "Unknown wholesaler",
   "controllerWaitingActivation": "{name} is waiting for activation.",
   "@controllerWaitingActivation": {
@@ -650,7 +650,7 @@
   "controllerWaitingInvitationsSubtitle": "Registration links that have not been completed yet.",
   "controllerWaitingRegistration": "Waiting for registration",
   "controllerWholesalerAccounts": "Wholesaler accounts",
-  "controllerWorkspacePill": "CONTROLLER WORKSPACE",
+  "controllerWorkspacePill": "Controller workspace",
   "dialogAddCustomer": "Add customer",
   "dialogAddCustomerSubtitle": "Only the starred fields are required.",
   "dialogAddPayment": "Add payment",
@@ -711,7 +711,7 @@
     }
   },
   "dialogEditCustomer": "Edit customer",
-  "dialogEditCustomerSubtitle": "Update the store profile. The ledger history stays intact.",
+  "dialogEditCustomerSubtitle": "Update the customer profile. The ledger history stays intact.",
   "dialogEditEntry": "Edit entry",
   "dialogEditEntrySubtitle": "Correct this entry in {store}. Totals and balances update automatically.",
   "@dialogEditEntrySubtitle": {
@@ -780,7 +780,7 @@
   "dialogMobileNumber": "Mobile number",
   "dialogMobileNumberHint": "Enter a mobile number like 01712345678.",
   "dialogNidOptional": "NID or other ID (optional)",
-  "dialogNoTransactionsMessage": "Sales and payments recorded for this shop appear here with a running balance.",
+  "dialogNoTransactionsMessage": "Sales and payments recorded for this customer appear here with a running due.",
   "dialogNoTransactionsTitle": "No transactions yet",
   "dialogNotesOptional": "Additional notes (optional)",
   "dialogNumberTooLong": "This number is too long.",
@@ -886,7 +886,7 @@
   "dialogSameAsPrimaryNumber": "Same as the primary mobile number",
   "dialogSaveChanges": "Save changes",
   "dialogSelectCustomer": "Select a customer.",
-  "dialogSelectShop": "Select a shop",
+  "dialogSelectShop": "Select a customer",
   "dialogSendReminder": "Send reminder",
   "dialogSendRequest": "Send request",
   "dialogShareStatement": "Share statement",
@@ -1127,7 +1127,7 @@
     }
   },
   "homeBusinessOverview": "Business overview",
-  "homeBusinessReceivables": "{business} receivables",
+  "homeBusinessReceivables": "{business} outstanding due",
   "@homeBusinessReceivables": {
     "placeholders": {
       "business": {
@@ -1290,7 +1290,7 @@
       }
     }
   },
-  "homeCustomersEmptySubtitle": "Add the shops you supply on credit",
+  "homeCustomersEmptySubtitle": "Add the retailers you supply on credit",
   "homeCustomersWithOpenBalance": "{count} with an open balance",
   "@homeCustomersWithOpenBalance": {
     "placeholders": {
@@ -1522,7 +1522,7 @@
       }
     }
   },
-  "homeLiveSnapshot": "LIVE SNAPSHOT",
+  "homeLiveSnapshot": "Live snapshot",
   "homeMarkInactive": "Mark inactive",
   "homeMarkInactiveMessage": "They will be removed from dashboard totals and activity in every store. You can reactivate them anytime from Customers.",
   "homeMarkInactiveMessageWithBalance": "They will be removed from dashboard totals and activity in every store. Their {balances} and full history will be kept. You can reactivate them anytime from Customers.",
@@ -1565,7 +1565,7 @@
   "homeNoActiveOutstandingDues": "No active outstanding dues",
   "homeNoActiveStores": "No active stores yet.",
   "homeNoCustomersInView": "No customers in this view",
-  "homeNoCustomersMessage": "Add the retail shops you supply. Their sales, payments and dues are tracked automatically.",
+  "homeNoCustomersMessage": "Add the retailers you supply. Their sales, payments and dues are tracked automatically.",
   "homeNoCustomersYet": "No customers yet",
   "homeNoDueToCollectHere": "{shop} has no outstanding due to collect here.",
   "@homeNoDueToCollectHere": {
@@ -1596,7 +1596,7 @@
     }
   },
   "homeOutstandingDue": "Outstanding due",
-  "homeOutstandingReceivables": "Outstanding receivables",
+  "homeOutstandingReceivables": "Outstanding due",
   "homePasswordLinkSent": "Password link sent to {email}. Check the inbox and spam folder.",
   "@homePasswordLinkSent": {
     "placeholders": {
@@ -1823,7 +1823,7 @@
   "homeWaitingControllerApproval": "Waiting for controller approval",
   "homeWholesaler": "Wholesaler",
   "homeWorkspaceAwaitingMessage": "Your controller is reviewing this request. The workspace opens as soon as the store is approved.",
-  "homeWorkspaceHeading": "WORKSPACE",
+  "homeWorkspaceHeading": "Workspace",
   "homeWorkspaceRefreshFailed": "Your workspace could not be refreshed",
   "languageBangla": "বাংলা",
   "languageEnglish": "English",
@@ -2115,8 +2115,8 @@
       }
     }
   },
-  "statementFor": "STATEMENT FOR",
-  "statementHeading": "ACCOUNT STATEMENT",
+  "statementFor": "Statement for",
+  "statementHeading": "Account statement",
   "@statementHeading": {
     "description": "Printed heading on the statement page, upper case in English."
   },
@@ -2220,12 +2220,12 @@
   "svcAuthNetwork": "Please check your internet connection.",
   "svcAuthSessionExpired": "Your session has expired. Sign in again and try once more.",
   "svcAuthTooManyRequests": "Too many requests. Please wait a few minutes and try again.",
-  "svcAuthUserDisabled": "This login account has been disabled.",
+  "svcAuthUserDisabled": "This account has been disabled. Ask your controller for help.",
   "svcAuthWeakPassword": "Use a stronger password.",
   "svcBusinessNameLength": "Business name must be between 1 and 160 characters.",
   "svcCancelInviteFailed": "Could not cancel the invitation.",
   "svcChooseActiveOrSuspended": "Choose active or suspended.",
-  "svcControllerLoginRequired": "Controller login is required.",
+  "svcControllerLoginRequired": "Sign in as a controller to continue.",
   "svcCreateAccountFailed": "Could not create the account. Please try again.",
   "svcCreateInviteFailed": "Could not create the wholesaler invitation.",
   "svcEmailNotVerified": "Email is not verified yet. Open the link we sent, then try again.",

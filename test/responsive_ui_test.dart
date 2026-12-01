@@ -105,7 +105,7 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.textContaining('Good '), findsOneWidget);
-    expect(find.text('LIVE SNAPSHOT'), findsOneWidget);
+    expect(find.text('Live snapshot'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

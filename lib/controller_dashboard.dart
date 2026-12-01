@@ -582,7 +582,7 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
                   IconButton(
                     onPressed: () => showLanguageSettings(context),
                     tooltip: context.l10n.languageTitle,
-                    icon: const Icon(Icons.translate),
+                    icon: const Icon(Icons.translate_outlined),
                   ),
                   IconButton(
                     onPressed: _signingOut ? null : _signOut,
@@ -829,7 +829,7 @@ class _ControllerBody extends StatelessWidget {
                                         )
                                       : l10n.controllerCombinedDueTap,
                           icon: Icons.account_balance_wallet_outlined,
-                          color: palette.sell,
+                          color: palette.brand,
                           onTap: combinedLoading ||
                                   (combinedReady && combinedOwners.isEmpty)
                               ? null
@@ -1028,74 +1028,60 @@ class _ControllerHero extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 520;
 
     return Card(
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              palette.brand.withValues(alpha: 0.13),
-              context.colors.surface,
-              palette.payment.withValues(alpha: 0.035),
-            ],
-          ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(compact ? 20 : 26),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+      child: Padding(
+        padding: EdgeInsets.all(compact ? AppSpace.s5 : AppSpace.s6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _FitPill(
+                  child: StatusPill(
+                    label: l10n.controllerWorkspacePill,
+                    color: palette.brand,
+                    background: context.colors.primaryContainer,
+                    icon: Icons.admin_panel_settings_outlined,
+                  ),
+                ),
+                _FitPill(
+                  child: StatusPill(
+                    label: l10n.controllerAccountCountPill(accountCount),
+                    color: palette.subtle,
+                    background: palette.canvas,
+                  ),
+                ),
+                if (pendingCount > 0)
                   _FitPill(
                     child: StatusPill(
-                      label: l10n.controllerWorkspacePill,
-                      color: palette.brand,
-                      background: context.colors.primaryContainer,
-                      icon: Icons.admin_panel_settings_outlined,
+                      label: l10n.controllerAwaitingApprovalPill(pendingCount),
+                      color: palette.warning,
+                      background: palette.warningContainer,
+                      icon: Icons.schedule_outlined,
                     ),
                   ),
-                  _FitPill(
-                    child: StatusPill(
-                      label: l10n.controllerAccountCountPill(accountCount),
-                      color: palette.subtle,
-                      background: palette.canvas,
-                    ),
-                  ),
-                  if (pendingCount > 0)
-                    _FitPill(
-                      child: StatusPill(
-                        label:
-                            l10n.controllerAwaitingApprovalPill(pendingCount),
-                        color: palette.warning,
-                        background: palette.warningContainer,
-                        icon: Icons.schedule_outlined,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              PageHeader(
-                title: l10n.controllerHeroTitle,
-                subtitle: l10n.controllerHeroSubtitle,
-                actions: showPrimaryAction
-                    ? [
-                        FilledButton.icon(
-                          onPressed: onAdd,
-                          icon: const Icon(
-                            Icons.mark_email_unread_outlined,
-                            size: 18,
-                          ),
-                          label: Text(l10n.controllerInviteWholesaler),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s5),
+            PageHeader(
+              title: l10n.controllerHeroTitle,
+              subtitle: l10n.controllerHeroSubtitle,
+              actions: showPrimaryAction
+                  ? [
+                      FilledButton.icon(
+                        onPressed: onAdd,
+                        icon: const Icon(
+                          Icons.mark_email_unread_outlined,
+                          size: 18,
                         ),
-                      ]
-                    : const [],
-              ),
-            ],
-          ),
+                        label: Text(l10n.controllerInviteWholesaler),
+                      ),
+                    ]
+                  : const [],
+            ),
+          ],
         ),
       ),
     );
@@ -1367,7 +1353,7 @@ class _BusinessCard extends StatelessWidget {
       BusinessStatus.pending => (
           palette.warning,
           palette.warningContainer,
-          Icons.hourglass_top,
+          Icons.hourglass_top_outlined,
         ),
       BusinessStatus.suspended => (
           palette.sell,
@@ -1428,7 +1414,7 @@ class _BusinessCard extends StatelessWidget {
                               label: _businessStatusLabel(
                                 context.l10n,
                                 business.status,
-                              ).toUpperCase(),
+                              ),
                               color: statusColor,
                               background: statusSurface,
                               icon: statusIcon,
@@ -1543,13 +1529,8 @@ class _BusinessCard extends StatelessWidget {
               Divider(color: palette.hairline),
               const SizedBox(height: 6),
               Text(
-                context.l10n.controllerStoresHeading,
-                style: TextStyle(
-                  color: palette.subtle,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
+                capsLabel(context.l10n.controllerStoresHeading),
+                style: context.capsLabelStyle,
               ),
               const SizedBox(height: 8),
               _StoreList(

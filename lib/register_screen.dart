@@ -159,8 +159,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final strength = _strength(context);
 
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        side: BorderSide(color: palette.hairline),
+      ),
       child: Padding(
-        padding: EdgeInsets.all(roomy ? 36 : 24),
+        padding: EdgeInsets.all(roomy ? AppSpace.s8 : AppSpace.s6),
         child: AutofillGroup(
           child: Form(
             key: _formKey,
@@ -168,32 +172,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Center(child: _InvitationGlyph()),
-                const SizedBox(height: 18),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.brand.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: palette.brand.withValues(alpha: 0.15),
-                      ),
-                    ),
-                    child: Text(
-                      l10n.authInvitationOnly,
-                      textAlign: TextAlign.center,
-                      style: context.texts.labelSmall?.copyWith(
-                        color: palette.brand,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: AppSpace.s5),
+                Text(
+                  l10n.authInvitationOnly,
+                  textAlign: TextAlign.center,
+                  style: context.eyebrowStyle,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpace.s2),
                 Semantics(
                   header: true,
                   child: Text(
@@ -386,84 +371,10 @@ class _RegistrationBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tintedCanvas = Color.alphaBlend(
-      palette.brand.withValues(alpha: dark ? 0.075 : 0.04),
-      palette.canvas,
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tintedCanvas, palette.canvas],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -180,
-                    right: -120,
-                    child: _RegistrationOrb(
-                      size: 390,
-                      color: palette.brand,
-                      opacity: dark ? 0.13 : 0.085,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -220,
-                    left: -150,
-                    child: _RegistrationOrb(
-                      size: 430,
-                      color: palette.payment,
-                      opacity: dark ? 0.08 : 0.05,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(top: false, child: child),
-        ],
-      ),
-    );
-  }
-}
-
-class _RegistrationOrb extends StatelessWidget {
-  const _RegistrationOrb({
-    required this.size,
-    required this.color,
-    required this.opacity,
-  });
-
-  final double size;
-  final Color color;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: opacity),
-              color.withValues(alpha: 0),
-            ],
-          ),
-        ),
-      ),
+    // A flat canvas: the brand uses no gradients or ambient glows.
+    return ColoredBox(
+      color: context.palette.canvas,
+      child: SafeArea(top: false, child: child),
     );
   }
 }
@@ -478,13 +389,12 @@ class _InvitationGlyph extends StatelessWidget {
       width: 64,
       height: 64,
       decoration: BoxDecoration(
-        color: palette.brand.withValues(alpha: 0.11),
+        color: context.colors.primaryContainer,
         shape: BoxShape.circle,
-        border: Border.all(color: palette.brand.withValues(alpha: 0.16)),
       ),
       child: Icon(
         Icons.mark_email_read_outlined,
-        size: 29,
+        size: 28,
         color: palette.brand,
       ),
     );
@@ -498,29 +408,30 @@ class _RegistrationErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    // The error Notice: error-container ground, error icon and text.
+    final colors = context.colors;
     return Semantics(
       container: true,
       liveRegion: true,
       label: context.l10n.authRegistrationErrorSemantics(message),
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpace.s4),
           decoration: BoxDecoration(
-            color: palette.sellContainer,
+            color: colors.errorContainer,
             borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-            border: Border.all(color: palette.sell.withValues(alpha: 0.35)),
+            border: Border.all(color: colors.error.withValues(alpha: 0.35)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 19, color: palette.sell),
-              const SizedBox(width: 10),
+              Icon(Icons.error_outline, size: 20, color: colors.error),
+              const SizedBox(width: AppSpace.s3),
               Expanded(
                 child: Text(
                   message,
                   style: TextStyle(
-                    color: palette.sell,
+                    color: colors.error,
                     fontSize: 13,
                     height: 1.4,
                   ),

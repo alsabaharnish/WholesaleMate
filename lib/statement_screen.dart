@@ -362,7 +362,7 @@ class _StatementScreenState extends State<StatementScreen> {
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _shareText(statement),
-                    icon: const Icon(Icons.ios_share),
+                    icon: const Icon(Icons.ios_share_outlined),
                     label: Text(l10n.statementShareText),
                   ),
                   OutlinedButton.icon(
@@ -502,11 +502,15 @@ class StatementPage extends StatelessWidget {
   final int pageNumber;
   final int pageCount;
 
-  static const _ink = Color(0xFF17213A);
-  static const _muted = Color(0xFF5B6478);
-  static const _rule = Color(0xFFDCE0EA);
-  static const _sale = Color(0xFFB4283A);
-  static const _payment = Color(0xFF0E7352);
+  // The page always prints in the light theme's tokens: ink, subtle,
+  // hairline, sell, payment and brand.
+  static const _ink = Color(0xFF1C1B1F);
+  static const _muted = Color(0xFF5C6178);
+  static const _rule = Color(0xFFE3E5EF);
+  static const _sale = Color(0xFFB5263A);
+  static const _payment = Color(0xFF006D4E);
+  static const _brand = Color(0xFF5648D8);
+  static const _canvas = Color(0xFFF5F6FA);
 
   @override
   Widget build(BuildContext context) {
@@ -564,12 +568,12 @@ class StatementPage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            l10n.statementHeading,
+                            capsLabel(l10n.statementHeading),
                             style: const TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                              color: Color(0xFF493AC4),
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: _brand,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -583,16 +587,17 @@ class StatementPage extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF5F6FA),
+                      color: _canvas,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(l10n.statementFor,
+                        Text(capsLabel(l10n.statementFor),
                             style: const TextStyle(
                                 fontSize: 7.5,
                                 color: _muted,
+                                letterSpacing: 0.6,
                                 fontWeight: FontWeight.w700)),
                         const SizedBox(height: 3),
                         Text(customer.shopName,
@@ -738,7 +743,7 @@ class _SummaryBox extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           border: Border.all(
-            color: strong ? const Color(0xFF493AC4) : StatementPage._rule,
+            color: strong ? StatementPage._brand : StatementPage._rule,
           ),
           borderRadius: BorderRadius.circular(6),
         ),
@@ -808,7 +813,7 @@ class _TableRow extends StatelessWidget {
       height: 20,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
-        color: header ? const Color(0xFFF5F6FA) : null,
+        color: header ? StatementPage._canvas : null,
         border: const Border(
           bottom: BorderSide(color: StatementPage._rule, width: 0.6),
         ),

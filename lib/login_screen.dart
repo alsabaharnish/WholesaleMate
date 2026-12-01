@@ -135,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildForm(BuildContext context, bool wide) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final cardPadding = wide ? 36.0 : 24.0;
+    final cardPadding = wide ? AppSpace.s8 : AppSpace.s6;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -143,7 +143,12 @@ class _LoginScreenState extends State<LoginScreen> {
           alignment: AlignmentDirectional.centerEnd,
           child: LanguageButton(),
         ),
+        // The sign-in card: the standard card with `radius-lg` corners.
         Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: palette.hairline),
+          ),
           child: Padding(
             padding: EdgeInsets.all(cardPadding),
             child: AutofillGroup(
@@ -154,16 +159,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     if (!wide) ...[
                       const Center(child: BrandLockup()),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: AppSpace.s6),
                     ],
-                    Text(
-                      l10n.authSecureWorkspace,
-                      style: context.texts.labelSmall?.copyWith(
-                        color: palette.brand,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
+                    Text(l10n.authSecureWorkspace, style: context.eyebrowStyle),
                     const SizedBox(height: 8),
                     Semantics(
                       header: true,
@@ -179,7 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: palette.subtle,
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    const SizedBox(height: AppSpace.s6),
                     TextFormField(
                       controller: _username,
                       textInputAction: TextInputAction.next,
@@ -203,7 +201,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? l10n.authEnterUsername
                               : null,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: AppSpace.s4),
                     TextFormField(
                       controller: _password,
                       focusNode: _passwordFocus,
@@ -251,10 +249,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     if (_error != null) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: AppSpace.s2),
                       _ErrorBanner(message: _error!),
                     ],
-                    const SizedBox(height: 18),
+                    const SizedBox(height: AppSpace.s5),
                     FilledButton(
                       onPressed: _busy || _sendingReset ? null : _submit,
                       child: _busy
@@ -299,8 +297,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.mark_email_read_outlined, size: 18),
-                          const SizedBox(width: 10),
+                          const Icon(Icons.mark_email_read_outlined, size: 20),
+                          const SizedBox(width: AppSpace.s2),
                           Flexible(
                             child: Text(
                               l10n.authCompleteInvitation,
@@ -318,7 +316,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.s3),
         const DeveloperCredit(),
       ],
     );
@@ -333,94 +331,21 @@ class _AuthPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tintedCanvas = Color.alphaBlend(
-      palette.brand.withValues(alpha: dark ? 0.08 : 0.045),
-      palette.canvas,
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tintedCanvas, palette.canvas],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -150,
-                    right: -120,
-                    child: _AmbientOrb(
-                      size: wide ? 360 : 300,
-                      color: palette.brand,
-                      opacity: dark ? 0.13 : 0.09,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -190,
-                    left: -130,
-                    child: _AmbientOrb(
-                      size: 390,
-                      color: palette.payment,
-                      opacity: dark ? 0.09 : 0.055,
-                    ),
-                  ),
-                ],
-              ),
+    // A flat canvas: the brand uses no gradients or ambient glows.
+    return ColoredBox(
+      color: context.palette.canvas,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: wide ? AppSpace.s10 : AppSpace.s4,
+              vertical: wide ? AppSpace.s10 : AppSpace.s6,
             ),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wide ? 36 : 16,
-                  vertical: wide ? 36 : 24,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 450),
-                  child: child,
-                ),
-              ),
+            child: ConstrainedBox(
+              // `auth-card`: the sign-in card is at most 420px wide.
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: child,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AmbientOrb extends StatelessWidget {
-  const _AmbientOrb({
-    required this.size,
-    required this.color,
-    required this.opacity,
-  });
-
-  final double size;
-  final Color color;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: opacity),
-              color.withValues(alpha: 0),
-            ],
           ),
         ),
       ),
@@ -497,8 +422,8 @@ class DeveloperCredit extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
+                  horizontal: AppSpace.s3,
+                  vertical: AppSpace.s3,
                 ),
                 child: ExcludeSemantics(
                   child: Wrap(
@@ -523,7 +448,7 @@ class DeveloperCredit extends StatelessWidget {
                               letterSpacing: 0.2,
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: AppSpace.s1),
                           Icon(
                             Icons.mail_outline,
                             size: 14,
@@ -550,31 +475,32 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    // The error Notice: error-container ground, error icon and text.
+    final colors = context.colors;
     return Semantics(
       container: true,
       liveRegion: true,
       label: context.l10n.authSignInErrorSemantics(message),
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpace.s4),
           decoration: BoxDecoration(
-            color: palette.sellContainer,
+            color: colors.errorContainer,
             borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-            border: Border.all(color: palette.sell.withValues(alpha: 0.35)),
+            border: Border.all(color: colors.error.withValues(alpha: 0.35)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 19, color: palette.sell),
-              const SizedBox(width: 10),
+              Icon(Icons.error_outline, size: 20, color: colors.error),
+              const SizedBox(width: AppSpace.s3),
               Expanded(
                 child: Text(
                   message,
                   style: TextStyle(
-                    color: palette.sell,
-                    fontSize: 13,
-                    height: 1.4,
+                    color: colors.error,
+                    fontSize: 14,
+                    height: 1.45,
                   ),
                 ),
               ),
@@ -586,83 +512,48 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
+/// The dark brand column beside the sign-in card on wide screens: flat
+/// `nav-surface` with the white lockup, the nav text colours and the dark
+/// theme's violet and payment tints, which keep 4.5:1 on it.
 class _MarketingPanel extends StatelessWidget {
   const _MarketingPanel();
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF141827), Color(0xFF2C2554)],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const IgnorePointer(
-            child: ExcludeSemantics(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -170,
-                    right: -130,
-                    child: _AmbientOrb(
-                      size: 410,
-                      color: Color(0xFF8E82FF),
-                      opacity: 0.22,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -210,
-                    left: -180,
-                    child: _AmbientOrb(
-                      size: 460,
-                      color: Color(0xFF3DD3A5),
-                      opacity: 0.1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final textScale = MediaQuery.textScalerOf(context).scale(1);
-                final compact = constraints.maxHeight < 720 || textScale > 1.2;
-                final inset = compact ? 32.0 : 52.0;
-                final availableHeight = constraints.maxHeight - (inset * 2);
+    return ColoredBox(
+      color: context.palette.navSurface,
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            final compact = constraints.maxHeight < 720 || textScale > 1.2;
+            final inset = compact ? AppSpace.s8 : 48.0;
+            final availableHeight = constraints.maxHeight - (inset * 2);
 
-                return SingleChildScrollView(
-                  padding: EdgeInsets.all(inset),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: availableHeight > 0 ? availableHeight : 0,
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(inset),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: availableHeight > 0 ? availableHeight : 0,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const BrandLockup(light: true),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: compact ? AppSpace.s8 : 48,
+                      ),
+                      child: const _MarketingMessage(),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const BrandLockup(light: true),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: compact ? 34 : 52,
-                          ),
-                          child: const _MarketingMessage(),
-                        ),
-                        const _SecurityNote(),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+                    const _SecurityNote(),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -674,53 +565,34 @@ class _MarketingMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-          child: Text(
-            l10n.authMarketingTag,
-            style: const TextStyle(
-              color: Color(0xFFC8C2FF),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1,
-            ),
-          ),
+        Text(
+          l10n.authMarketingTag,
+          style: context.eyebrowStyle.copyWith(color: AppPalette.dark.brand),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: AppSpace.s3),
         Semantics(
           header: true,
           child: Text(
             l10n.authMarketingHeadline,
-            style: context.texts.displaySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.2,
-              height: 1.1,
-            ),
+            style: context.texts.displaySmall?.copyWith(color: palette.navText),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: AppSpace.s4),
         Text(
           l10n.authMarketingBody,
-          style: const TextStyle(
-            color: Color(0xFFB8BCD0),
-            fontSize: 15,
-            height: 1.6,
+          style: context.texts.bodyLarge?.copyWith(
+            color: palette.navMutedText,
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: AppSpace.s8),
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(AppSpace.s5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.055),
+            color: Colors.white.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(AppTheme.radius),
             border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
           ),
@@ -730,12 +602,12 @@ class _MarketingMessage extends StatelessWidget {
                 icon: Icons.people_outline,
                 text: l10n.authFeatureLedgers,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpace.s4),
               _FeatureLine(
                 icon: Icons.account_balance_wallet_outlined,
                 text: l10n.authFeatureDues,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpace.s4),
               _FeatureLine(
                 icon: Icons.insights_outlined,
                 text: l10n.authFeatureTotals,
@@ -753,8 +625,12 @@ class _SecurityNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s4,
+        vertical: AppSpace.s3,
+      ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppTheme.radiusControl),
@@ -764,19 +640,18 @@ class _SecurityNote extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.verified_user_outlined,
-              color: Color(0xFF77D9B3),
-              size: 18,
-            ),
+          Icon(
+            Icons.verified_user_outlined,
+            color: AppPalette.dark.payment,
+            size: 20,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpace.s3),
           Flexible(
             child: Text(
               context.l10n.authSecuredByFirebase,
-              style: const TextStyle(color: Color(0xFFAEB3C9), fontSize: 13),
+              style: context.texts.bodyMedium?.copyWith(
+                color: palette.navMutedText,
+              ),
             ),
           ),
         ],
@@ -796,19 +671,21 @@ class _FeatureLine extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 34,
-          height: 34,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           ),
-          child: Icon(icon, size: 17, color: const Color(0xFFB6AEFF)),
+          child: Icon(icon, size: 20, color: AppPalette.dark.brand),
         ),
-        const SizedBox(width: 13),
+        const SizedBox(width: AppSpace.s3),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(color: Color(0xFFD5D8E5), fontSize: 14),
+            style: context.texts.bodyMedium?.copyWith(
+              color: context.palette.navText,
+            ),
           ),
         ),
       ],
@@ -823,24 +700,26 @@ class BrandLockup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    // Tile 44px; name in Inter ExtraBold at 2.9x below the tile's height
+    // (cap height), tracking -0.02em, a gap of 26% of the tile.
     return Semantics(
       label: 'WholesaleMate',
       child: ExcludeSemantics(
         child: Wrap(
           alignment: light ? WrapAlignment.start : WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
+          spacing: 11.5,
+          runSpacing: AppSpace.s2,
           children: [
             const BrandTile(size: 44, glow: true),
             Text(
               'WholesaleMate',
               style: TextStyle(
-                color: light ? Colors.white : null,
+                color: light ? Colors.white : context.colors.onSurface,
                 fontSize: 21,
+                height: 1.2,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
+                letterSpacing: -0.42,
               ),
             ),
           ],

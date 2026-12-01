@@ -19,6 +19,14 @@ All notable changes to WholesaleMate are recorded here. The format follows
   (2026-12-01).
 
 ### Changed
+- Brand alignment (2026-12-01): Inter bundled and set as the app, web page and
+  feature-graphic typeface; eyebrows and status tags in sentence case; all
+  gradients and ambient glows removed for flat surfaces; the dashboard headline
+  is now a white card; stat badges, chart, avatar and error colours follow
+  their brand tokens; outlined icons throughout; a visible focus ring on every
+  button; reduced motion respected; spacing and radius tokens in `theme.dart`;
+  copy uses "outstanding due", "Control centre" and "Sign-in email". See
+  `docs/brand/05-alignment-and-decisions.md`.
 - Documentation reorganised under `docs/`; obsolete setup and patch notes moved
   to `docs/archive/` (2026-12-01).
 - Colour contrast: every text colour now keeps at least 4.5:1 on each ground it

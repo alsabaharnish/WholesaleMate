@@ -48,8 +48,8 @@
     "description": "Screen reader label for the loading screen."
   },
   "authPreparingWorkspace": "Preparing your workspace",
-  "authApprovalInProgress": "APPROVAL IN PROGRESS",
-  "authAccountNotice": "ACCOUNT NOTICE",
+  "authApprovalInProgress": "Approval in progress",
+  "authAccountNotice": "Account notice",
   "authApprovalRefreshes": "Approval status refreshes automatically. You can safely leave this screen open.",
   "authSignedInAs": "Signed in as {email}",
   "@authSignedInAs": {
@@ -93,7 +93,7 @@
     }
   },
   "authResetFailed": "Could not send the reset email. Please try again.",
-  "authSecureWorkspace": "SECURE WORKSPACE",
+  "authSecureWorkspace": "Secure workspace",
   "authSignIn": "Sign in",
   "authSignInSubtitle": "Use your controller or wholesaler credentials.",
   "authUsernameOrEmail": "Username or email",
@@ -139,7 +139,7 @@
       }
     }
   },
-  "authMarketingTag": "WHOLESALE OPERATIONS, SIMPLIFIED",
+  "authMarketingTag": "Wholesale operations, simplified",
   "authMarketingHeadline": "Your wholesale business,\nclearly managed.",
   "authMarketingBody": "Track every retailer, credit sale, collection and outstanding due from any device.",
   "authFeatureLedgers": "Customer ledgers with a running balance",
@@ -151,8 +151,8 @@
   "authStrengthWeak": "Weak",
   "authStrengthGood": "Good",
   "authStrengthStrong": "Strong",
-  "authInvitationOnly": "INVITATION-ONLY ACCESS",
-  "authCreateLoginTitle": "Create your wholesaler login",
+  "authInvitationOnly": "Invitation-only access",
+  "authCreateLoginTitle": "Create your wholesaler account",
   "authCreateLoginBody": "Use the exact email address the system controller invited. You choose your own password — nobody else can see it.",
   "authInvitedEmail": "Invited email",
   "authEnterInvitedEmail": "Enter your invited email.",

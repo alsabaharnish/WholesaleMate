@@ -197,6 +197,56 @@ extension AppThemeContext on BuildContext {
   ColorScheme get colors => Theme.of(this).colorScheme;
   TextTheme get texts => Theme.of(this).textTheme;
   bool get isCompact => MediaQuery.sizeOf(this).width < Breakpoints.compact;
+
+  /// True when the device asks for reduced motion. The brand stops motion
+  /// then, so animated widgets take [motion] and [motionFast] from here.
+  bool get reduceMotion => MediaQuery.maybeDisableAnimationsOf(this) ?? false;
+
+  /// `motion` (220ms), or no animation when the device asks for less motion.
+  Duration get motion => reduceMotion ? Duration.zero : AppTheme.motion;
+
+  /// `motion-fast` (120ms), or no animation when the device asks for less
+  /// motion.
+  Duration get motionFast => reduceMotion ? Duration.zero : AppTheme.motionFast;
+
+  /// The `eyebrow` style: a small sentence-case label above a title, in
+  /// brand violet.
+  TextStyle get eyebrowStyle => TextStyle(
+        fontSize: 12,
+        height: 1.33,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.6,
+        color: palette.brand,
+      );
+
+  /// The `caps-label` style for table headers and small data labels only.
+  /// Type the text in sentence case and pass it through [capsLabel].
+  TextStyle get capsLabelStyle => TextStyle(
+        fontSize: 11,
+        height: 1.45,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.6,
+        color: palette.subtle,
+      );
+}
+
+/// Sets a small data label in capitals for display. The strings stay in
+/// sentence case, so screen readers and translations are unaffected; Bangla
+/// has no case and passes through unchanged.
+String capsLabel(String text) => text.toUpperCase();
+
+/// The brand's 4px spacing scale (`space-1` to `space-10`).
+class AppSpace {
+  const AppSpace._();
+
+  static const double s1 = 4;
+  static const double s2 = 8;
+  static const double s3 = 12;
+  static const double s4 = 16;
+  static const double s5 = 20;
+  static const double s6 = 24;
+  static const double s8 = 32;
+  static const double s10 = 40;
 }
 
 class AppTheme {
@@ -208,6 +258,15 @@ class AppTheme {
   static const double radiusControl = 14;
   static const double radius = 18;
   static const double radiusLarge = 24;
+
+  /// Chips, pill filters and status tags (`radius-chip`).
+  static const double radiusChip = 20;
+
+  /// The logo tile's corner, as a share of its side (`radius-tile`).
+  static const double radiusTileRatio = 0.29;
+
+  /// The brand typeface, bundled from `assets/fonts`.
+  static const String fontFamily = 'Inter';
   static const double maxContentWidth = 1360;
   static const Duration motionFast = Duration(milliseconds: 120);
   static const Duration motion = Duration(milliseconds: 220);
@@ -246,8 +305,26 @@ class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
+      fontFamily: fontFamily,
     );
     final borderRadius = BorderRadius.circular(radiusControl);
+
+    // A visible keyboard focus ring on every button: 3px of brand violet,
+    // drawn 2px outside the control (strokeAlign past 1 pushes the stroke
+    // off the edge), so it reads clearly even around a violet fill.
+    final focusRing = BorderSide(
+      color: palette.brand,
+      width: 3,
+      strokeAlign: 7 / 3,
+    );
+    BorderSide? ringWhenFocused(Set<WidgetState> states) =>
+        states.contains(WidgetState.focused) ? focusRing : null;
+    const buttonLabel = TextStyle(
+      fontFamily: fontFamily,
+      fontWeight: FontWeight.w700,
+      fontSize: 14,
+      letterSpacing: 0.05,
+    );
 
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
           borderRadius: borderRadius,
@@ -320,33 +397,52 @@ class AppTheme {
           backgroundColor:
               brightness == Brightness.light ? palette.brandSolid : null,
           foregroundColor: brightness == Brightness.light ? Colors.white : null,
+          // Disabled: a hairline fill with subtle text.
+          disabledBackgroundColor: palette.hairline,
+          disabledForegroundColor: palette.subtle,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-        ),
+          textStyle: buttonLabel,
+        ).copyWith(side: WidgetStateProperty.resolveWith(ringWhenFocused)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundColor: palette.brand,
+          disabledForegroundColor: palette.subtle,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          side: BorderSide(color: palette.hairline),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          textStyle: buttonLabel,
+        ).copyWith(
+          // Secondary: a hairline border at rest, brand on hover, and the
+          // focus ring for keyboard users. The label marks it as a button.
+          side: WidgetStateProperty.resolveWith(
+            (states) =>
+                ringWhenFocused(states) ??
+                BorderSide(
+                  color: states.contains(WidgetState.hovered) &&
+                          !states.contains(WidgetState.disabled)
+                      ? palette.brand
+                      : palette.hairline,
+                ),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          foregroundColor: palette.brand,
+          disabledForegroundColor: palette.subtle,
           minimumSize: const Size(44, 44),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSmall),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-        ),
+          textStyle: buttonLabel,
+        ).copyWith(side: WidgetStateProperty.resolveWith(ringWhenFocused)),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
@@ -354,11 +450,13 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSmall),
           ),
-        ),
+        ).copyWith(side: WidgetStateProperty.resolveWith(ringWhenFocused)),
       ),
       chipTheme: base.chipTheme.copyWith(
         side: BorderSide(color: palette.hairline),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusChip),
+        ),
         labelStyle: base.textTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w700,
         ),
@@ -372,6 +470,7 @@ class AppTheme {
         height: 72,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
+            fontFamily: fontFamily,
             fontSize: 12,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
@@ -383,10 +482,14 @@ class AppTheme {
         backgroundColor: scheme.surface,
         indicatorColor: scheme.primaryContainer,
         selectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
           fontWeight: FontWeight.w700,
           color: scheme.onSurface,
         ),
-        unselectedLabelTextStyle: TextStyle(color: palette.subtle),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: palette.subtle,
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -438,9 +541,13 @@ class AppTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: palette.navSurface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(radiusSmall),
         ),
-        textStyle: const TextStyle(color: Colors.white, fontSize: 12),
+        textStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: palette.navText,
+          fontSize: 12,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         elevation: 5,

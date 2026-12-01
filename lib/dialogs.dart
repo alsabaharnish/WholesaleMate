@@ -1291,7 +1291,7 @@ class _NumberShortcut extends StatelessWidget {
                 ),
               ),
               AnimatedSize(
-                duration: AppTheme.motionFast,
+                duration: context.motionFast,
                 alignment: Alignment.topCenter,
                 child: checked
                     ? const SizedBox(width: double.infinity)
@@ -1631,7 +1631,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
           minimumSize: const Size(48, 50),
         ),
         icon: Icon(
-          isSell ? Icons.add_shopping_cart : Icons.savings_outlined,
+          isSell ? Icons.add_shopping_cart_outlined : Icons.savings_outlined,
           size: 18,
         ),
         label: Text(
