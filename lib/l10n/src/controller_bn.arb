@@ -108,5 +108,10 @@
   "controllerRequestedBy": "অনুরোধ করেছেন: {name}",
   "controllerPersonInCharge": "দায়িত্বপ্রাপ্ত: {name}",
   "controllerReject": "প্রত্যাখ্যান করুন",
-  "controllerNoStoreYet": "এখনো কোনো স্টোর নেই।"
+  "controllerNoStoreYet": "এখনো কোনো স্টোর নেই।",
+  "controllerFiguresLoad": "গ্রাহক, বিক্রি ও বাকি দেখুন",
+  "controllerFiguresRefresh": "হিসাব হালনাগাদ করুন",
+  "controllerFiguresLoading": "হিসাব করা হচ্ছে…",
+  "controllerFiguresFailed": "হিসাব আনা যায়নি।",
+  "controllerCombinedDueTap": "সব স্টোরের হিসাব করতে ট্যাপ করুন"
 }

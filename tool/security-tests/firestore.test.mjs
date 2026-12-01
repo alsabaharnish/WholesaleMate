@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import {
@@ -7,13 +8,17 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  count,
   deleteDoc,
   doc,
   getDoc,
+  getAggregateFromServer,
+  getCountFromServer,
   getDocs,
   query,
   serverTimestamp,
   setDoc,
+  sum,
   Timestamp,
   updateDoc,
   where,
@@ -114,6 +119,53 @@ test('owners can query their ledger but cannot read another tenant', async () =>
   await assertFails(getDoc(doc(db, 'customers/other-customer')));
   await assertFails(getDoc(doc(db, 'stores/other-store')));
   await assertFails(getDocs(collection(db, 'customers')));
+});
+
+test('controllers read one tenant\'s figures with owner-scoped fetches and aggregates', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const seed = writeBatch(db);
+    const { createdAt, updatedAt, ...legacy } = transaction(100);
+    seed.set(doc(db, 'transactions/sale'), { ...transaction(250.5), createdAt: date, updatedAt: date });
+    // A legacy entry without createdAt still counts and sums.
+    seed.set(doc(db, 'transactions/legacy'), legacy);
+    seed.set(doc(db, 'transactions/payment'), {
+      ...transaction(40.25), type: 'payment', createdAt: date, updatedAt: date,
+    });
+    seed.set(doc(db, 'transactions/other'), {
+      ...transaction(999), ownerId: 'other', storeId: 'other-store',
+      customerId: 'other-customer', createdAt: date, updatedAt: date,
+    });
+    await seed.commit();
+  });
+  const owned = (db, path, ownerId = 'owner') =>
+    query(collection(db, path), where('ownerId', '==', ownerId));
+  const entries = (db, ownerId = 'owner') => query(
+    owned(db, 'transactions', ownerId),
+    where('storeId', '==', 'store'),
+    where('customerId', '==', 'customer'),
+  );
+
+  const db = controller();
+  await assertSucceeds(getDocs(owned(db, 'customers')));
+  await assertSucceeds(getDocs(owned(db, 'storeCustomers')));
+  await assertSucceeds(getDocs(owned(db, 'transactions')));
+  const total = await assertSucceeds(getCountFromServer(owned(db, 'transactions')));
+  assert.equal(total.data().count, 3);
+  const all = await assertSucceeds(getAggregateFromServer(entries(db), {
+    count: count(), amount: sum('amount'),
+  }));
+  assert.equal(all.data().count, 3);
+  assert.equal(all.data().amount, 390.75);
+  const paid = await assertSucceeds(getAggregateFromServer(
+    query(entries(db), where('type', '==', 'payment')),
+    { amount: sum('amount') },
+  ));
+  assert.equal(paid.data().amount, 40.25);
+
+  // A wholesaler cannot aggregate over another tenant's books.
+  await assertFails(getCountFromServer(owned(owner(), 'transactions', 'other')));
+  await assertFails(getAggregateFromServer(collection(owner(), 'transactions'), { amount: sum('amount') }));
 });
 
 test('owners cannot promote themselves or create stores', async () => {

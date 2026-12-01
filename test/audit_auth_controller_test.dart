@@ -4,7 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wholesalemate/business_figures.dart';
 import 'package:wholesalemate/controller_dashboard.dart';
+import 'package:wholesalemate/formatting.dart';
 import 'package:wholesalemate/l10n/l10n.dart';
 import 'package:wholesalemate/main.dart' show appLocalizationsDelegates;
 import 'package:wholesalemate/models.dart';
@@ -49,19 +51,24 @@ class _FakeControllerService extends SystemControllerService {
       Stream.value(const <WholesalerInvite>[]);
 
   @override
-  Stream<List<Customer>> watchAllCustomers() =>
-      Stream.value(const <Customer>[]);
-
-  @override
-  Stream<List<LedgerTransaction>> watchAllTransactions() =>
-      Stream.value(const <LedgerTransaction>[]);
-
-  @override
   Stream<List<Store>> watchAllStores() => _add(stores).stream;
 
+  /// Owners whose figures were asked for, in order.
+  final figureLoads = <String>[];
+  final figures = <String, BusinessFigures>{};
+  Completer<void>? figureGate;
+
   @override
-  Stream<List<StoreCustomer>> watchAllStoreCustomers() =>
-      Stream.value(const <StoreCustomer>[]);
+  Future<BusinessFigures> loadBusinessFigures({
+    required String ownerId,
+    required Iterable<Store> stores,
+  }) async {
+    figureLoads.add(ownerId);
+    await figureGate?.future;
+    final result = figures[ownerId];
+    if (result == null) throw StateError('offline');
+    return result;
+  }
 
   @override
   Stream<List<StoreRequest>> watchAllStoreRequests() => _add(requests).stream;
@@ -168,6 +175,35 @@ Future<_FakeControllerService> _pumpDashboard(
   await tester.pump();
   return service;
 }
+
+Store _store(String id, String ownerId,
+        [StoreStatus status = StoreStatus.active]) =>
+    Store(
+      id: id,
+      ownerId: ownerId,
+      storeName: 'Store $id',
+      ownerName: 'Owner',
+      location: 'Dhaka',
+      phone: '01711000000',
+      status: status,
+    );
+
+BusinessFigures _figures(
+  String ownerId,
+  Set<String> stores, {
+  int customers = 0,
+  int entries = 0,
+  double due = 0,
+  double sales = 0,
+}) =>
+    BusinessFigures(
+      ownerId: ownerId,
+      activeStoreIds: stores,
+      customerCount: customers,
+      transactionCount: entries,
+      totalDue: due,
+      totalSales: sales,
+    );
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
@@ -363,5 +399,103 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'opening the dashboard reads no ledger; each wholesaler\'s figures '
+      'and the combined due load on request', (tester) async {
+    final service = await _pumpDashboard(
+      tester,
+      businesses: const [_khan, _bondhu],
+      stores: [_store('s1', 'w1'), _store('s2', 'w2')],
+    );
+    service.figures['w1'] = _figures('w1', {'s1'},
+        customers: 3, entries: 40, due: 1500, sales: 9000);
+    service.figures['w2'] = _figures('w2', {'s2'},
+        customers: 2, entries: 7, due: 250.5, sales: 800);
+
+    expect(service.figureLoads, isEmpty);
+    expect(find.text(l10n.controllerCombinedDueTap), findsOneWidget);
+    expect(find.text(l10n.controllerFiguresLoad), findsNWidgets(2));
+    expect(find.text(l10n.controllerMetricDue), findsNothing);
+
+    await tester.tap(find.text(l10n.controllerFiguresLoad).first);
+    await tester.pumpAndSettle();
+    expect(service.figureLoads, ['w1']);
+    expect(find.text(formatMoney(1500)), findsOneWidget);
+    expect(find.text(formatMoney(9000)), findsOneWidget);
+    expect(find.text(l10n.controllerFiguresRefresh), findsOneWidget);
+    // Not every wholesaler is in yet, so no partial combined figure.
+    expect(find.text(l10n.controllerCombinedDueTap), findsOneWidget);
+
+    // The combined card reads only the wholesaler still missing.
+    await tester.tap(find.text(l10n.controllerCombinedDueTap));
+    await tester.pumpAndSettle();
+    expect(service.figureLoads, ['w1', 'w2']);
+    expect(find.text(formatCompactMoney(1750.5)), findsOneWidget);
+    expect(
+        find.text(l10n.controllerCustomersAcrossStores(5, 2)), findsOneWidget);
+  });
+
+  testWidgets(
+      'figures for a store set that has since changed are not shown as '
+      'current', (tester) async {
+    final service = await _pumpDashboard(
+      tester,
+      stores: [_store('s1', 'w1'), _store('s2', 'w1')],
+    );
+    service.figures['w1'] =
+        _figures('w1', {'s1', 's2'}, customers: 4, due: 700);
+    await tester.tap(find.text(l10n.controllerFiguresLoad));
+    await tester.pumpAndSettle();
+    // On the card and, as the only wholesaler, on the combined card.
+    expect(find.text(formatMoney(700)), findsNWidgets(2));
+
+    service.stores.last.add([
+      _store('s1', 'w1'),
+      _store('s2', 'w1', StoreStatus.suspended),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(formatMoney(700)), findsNothing);
+    expect(find.text(l10n.controllerFiguresLoad), findsOneWidget);
+  });
+
+  testWidgets(
+      'a failed figure load says so and offers a retry, leaving the rest '
+      'of the dashboard in place', (tester) async {
+    final service = await _pumpDashboard(
+      tester,
+      stores: [_store('s1', 'w1')],
+    );
+    service.figureGate = Completer<void>();
+    await tester.tap(find.text(l10n.controllerFiguresLoad));
+    await tester.pump();
+    expect(find.text(l10n.controllerFiguresLoading), findsNWidgets(2));
+
+    service.figureGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.controllerFiguresFailed), findsNWidgets(2));
+    expect(find.text('Khan Trade'), findsOneWidget);
+
+    service.figures['w1'] = _figures('w1', {'s1'}, due: 90);
+    await tester.tap(find.text(l10n.commonTryAgain));
+    await tester.pumpAndSettle();
+    expect(service.figureLoads, ['w1', 'w1']);
+    // On the card and, as the only wholesaler, on the combined card.
+    expect(find.text(formatMoney(90)), findsNWidgets(2));
+  });
+
+  testWidgets('with no active store the figures are zero and nothing is read',
+      (tester) async {
+    final service = await _pumpDashboard(
+      tester,
+      stores: [_store('s1', 'w1', StoreStatus.suspended)],
+    );
+    expect(
+        find.text(l10n.controllerCustomersAcrossStores(0, 0)), findsOneWidget);
+    expect(find.text(l10n.controllerFiguresLoad), findsNothing);
+    expect(find.text(l10n.controllerMetricDue), findsOneWidget);
+    expect(service.figureLoads, isEmpty);
   });
 }

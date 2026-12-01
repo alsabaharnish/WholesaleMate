@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import 'business_figures.dart';
 import 'l10n/l10n.dart';
 import 'models.dart';
 
@@ -824,32 +825,34 @@ class SystemControllerService {
         (snapshot) => snapshot.docs.map(WholesalerInvite.fromDocument).toList(),
       );
 
-  // Like the wholesaler's own lists, these are sorted in memory so a legacy
-  // document without `createdAt` still counts towards the totals.
-  Stream<List<Customer>> watchAllCustomers() => _firestore
-      .collection('customers')
-      .snapshots()
-      .map((snapshot) => newestCreatedFirst(snapshot.docs)
-          .map(Customer.fromDocument)
-          .toList());
-
-  Stream<List<LedgerTransaction>> watchAllTransactions() =>
-      _firestore.collection('transactions').snapshots().map((snapshot) {
-        final items = snapshot.docs.map(LedgerTransaction.fromDocument).toList()
-          ..sort(LedgerTransaction.byNewest);
-        return items;
-      });
-
+  /// Every store across all wholesalers. Stores exist only by controller
+  /// approval, so this list grows with approvals, not with daily trading.
   Stream<List<Store>> watchAllStores() =>
       _firestore.collection('stores').snapshots().map(
             (snapshot) => snapshot.docs.map(Store.fromDocument).toList(),
           );
 
-  Stream<List<StoreCustomer>> watchAllStoreCustomers() =>
-      _firestore.collection('storeCustomers').snapshots().map(
-            (snapshot) =>
-                snapshot.docs.map(StoreCustomer.fromDocument).toList(),
-          );
+  /// Where [loadBusinessFigures] reads a wholesaler's books from.
+  @visibleForTesting
+  TenantLedgerSource get ledgerSource =>
+      FirestoreTenantLedgerSource(_firestore);
+
+  /// One wholesaler's customers, entries, sales and dues across their active
+  /// stores, read once on request instead of kept live.
+  ///
+  /// The controller never listens to `customers`, `storeCustomers` or
+  /// `transactions` across every tenant: on the free Spark plan's 50,000 daily
+  /// reads, re-reading every ledger on each dashboard open would soon lock all
+  /// wholesalers out. See [computeBusinessFigures] for what one call reads.
+  Future<BusinessFigures> loadBusinessFigures({
+    required String ownerId,
+    required Iterable<Store> stores,
+  }) =>
+      computeBusinessFigures(
+        source: ledgerSource,
+        ownerId: ownerId,
+        stores: stores,
+      );
 
   /// Every store request across all wholesalers, pending ones first.
   Stream<List<StoreRequest>> watchAllStoreRequests() =>

@@ -138,5 +138,10 @@
   "controllerPersonInCharge": "Person in charge: {name}",
   "@controllerPersonInCharge": {"placeholders": {"name": {"type": "String"}}},
   "controllerReject": "Reject",
-  "controllerNoStoreYet": "No store yet."
+  "controllerNoStoreYet": "No store yet.",
+  "controllerFiguresLoad": "Show customers, sales and dues",
+  "controllerFiguresRefresh": "Refresh figures",
+  "controllerFiguresLoading": "Calculating…",
+  "controllerFiguresFailed": "Couldn't load the figures.",
+  "controllerCombinedDueTap": "Tap to calculate across every store"
 }

@@ -14,4 +14,4 @@ The emulator uses `127.0.0.1:8085`. The suite reloads `firestore.rules` and clea
 only its demo database between tests. Expected permission denials may appear in
 the emulator logs. Each test asserts whether the operation must succeed or fail.
 
-The audit results and scope are recorded in `docs/security-audit.json`.
+The audit results and scope are recorded in `docs/security/security-audit.json`.

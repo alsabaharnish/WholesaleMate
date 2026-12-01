@@ -646,6 +646,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get controllerCombinedDue => 'সব মিলিয়ে মোট বাকি';
 
   @override
+  String get controllerCombinedDueTap => 'সব স্টোরের হিসাব করতে ট্যাপ করুন';
+
+  @override
   String get controllerCreateInvite => 'আমন্ত্রণ তৈরি করুন';
 
   @override
@@ -686,6 +689,18 @@ class AppLocalizationsBn extends AppLocalizations {
 
     return '$field সর্বোচ্চ $maxString অক্ষরের হতে পারবে।';
   }
+
+  @override
+  String get controllerFiguresFailed => 'হিসাব আনা যায়নি।';
+
+  @override
+  String get controllerFiguresLoad => 'গ্রাহক, বিক্রি ও বাকি দেখুন';
+
+  @override
+  String get controllerFiguresLoading => 'হিসাব করা হচ্ছে…';
+
+  @override
+  String get controllerFiguresRefresh => 'হিসাব হালনাগাদ করুন';
 
   @override
   String get controllerFilterAll => 'সব';

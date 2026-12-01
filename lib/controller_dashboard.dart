@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_lock.dart';
+import 'business_figures.dart';
 import 'formatting.dart';
 import 'l10n/l10n.dart';
 import 'models.dart';
@@ -46,25 +47,28 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   /// listeners. A manual retry deliberately replaces them with fresh streams.
   late Stream<List<BusinessAccount>> _businesses;
   late Stream<List<WholesalerInvite>> _invites;
-  late Stream<List<Customer>> _customers;
-  late Stream<List<LedgerTransaction>> _transactions;
 
   /// The latest account list on screen, so an action confirmed in a dialog
   /// acts on the account as it is now rather than as it was when tapped.
   List<BusinessAccount> _latestBusinesses = const [];
 
-  /// Stores and customer-to-store links, held in state rather than adding two
-  /// more levels of `StreamBuilder` nesting. Both feed the money figures, so
-  /// they take part in the loading gate below.
+  /// Stores, held in state rather than adding another level of
+  /// `StreamBuilder` nesting. Every business card lists them, so they take
+  /// part in the loading gate below.
   StreamSubscription<List<Store>>? _storeSubscription;
-  StreamSubscription<List<StoreCustomer>>? _accountSubscription;
   StreamSubscription<List<StoreRequest>>? _requestSubscription;
   List<Store>? _stores;
-  List<StoreCustomer>? _storeAccounts;
   List<StoreRequest> _storeRequests = const [];
   Object? _storeError;
-  Object? _accountError;
   Object? _requestError;
+
+  /// Customers, entries, sales and dues per wholesaler, read once when the
+  /// controller asks rather than kept live: listening to every tenant's
+  /// ledger would re-read all of it on each open and could spend the free
+  /// plan's daily reads for everyone. Kept across retries and rebuilds.
+  final Map<String, BusinessFigures> _figures = {};
+  final Set<String> _figuresLoading = <String>{};
+  final Set<String> _figuresFailed = <String>{};
   bool _signingOut = false;
 
   /// Accounts, stores and requests with a change on its way, so a second tap
@@ -80,14 +84,9 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
   void _bindStreams() {
     _businesses = widget.controllerService.watchBusinesses();
     _invites = widget.controllerService.watchInvites();
-    _customers = widget.controllerService.watchAllCustomers();
-    _transactions = widget.controllerService.watchAllTransactions();
     _storeSubscription?.cancel();
-    _accountSubscription?.cancel();
     _stores = null;
-    _storeAccounts = null;
     _storeError = null;
-    _accountError = null;
     _storeSubscription = widget.controllerService.watchAllStores().listen(
           (stores) => mounted
               ? setState(() {
@@ -98,17 +97,6 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
           onError: (Object error) =>
               mounted ? setState(() => _storeError = error) : null,
         );
-    _accountSubscription =
-        widget.controllerService.watchAllStoreCustomers().listen(
-              (accounts) => mounted
-                  ? setState(() {
-                      _storeAccounts = accounts;
-                      _accountError = null;
-                    })
-                  : null,
-              onError: (Object error) =>
-                  mounted ? setState(() => _accountError = error) : null,
-            );
     _bindRequests();
   }
 
@@ -139,10 +127,59 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
     if (mounted) setState(_bindRequests);
   }
 
+  /// [ownerId]'s figures if they still match the stores on screen. A
+  /// wholesaler without an active store has nothing to read.
+  BusinessFigures? _figuresOf(String ownerId, List<Store> stores) {
+    if (BusinessFigures.activeStoreIdsOf(ownerId, stores).isEmpty) {
+      return BusinessFigures.empty(ownerId);
+    }
+    final figures = _figures[ownerId];
+    return figures != null && figures.coversStores(stores) ? figures : null;
+  }
+
+  Future<void> _loadFigures(String ownerId) async {
+    final stores = _stores;
+    if (stores == null || !_figuresLoading.add(ownerId)) return;
+    setState(() => _figuresFailed.remove(ownerId));
+    try {
+      final figures = await widget.controllerService.loadBusinessFigures(
+        ownerId: ownerId,
+        stores: stores,
+      );
+      if (!mounted) return;
+      setState(() => _figures[ownerId] = figures);
+    } catch (_) {
+      if (mounted) setState(() => _figuresFailed.add(ownerId));
+    } finally {
+      _figuresLoading.remove(ownerId);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Fills in the combined card: loads every wholesaler with an active store
+  /// whose figures are missing or out of date, or refreshes them all when
+  /// none are. A few at a time, so one tap cannot flood the connection.
+  Future<void> _loadCombinedFigures() async {
+    final stores = _stores;
+    if (stores == null) return;
+    final owners = {
+      for (final store in stores)
+        if (store.isActive) store.ownerId,
+    };
+    final missing =
+        owners.where((owner) => _figuresOf(owner, stores) == null).toList();
+    final queue = missing.isEmpty ? owners.toList() : missing;
+    for (var start = 0; start < queue.length; start += 3) {
+      if (!mounted) return;
+      await Future.wait(
+        queue.skip(start).take(3).map(_loadFigures),
+      );
+    }
+  }
+
   @override
   void dispose() {
     _storeSubscription?.cancel();
-    _accountSubscription?.cancel();
     _requestSubscription?.cancel();
     _search.dispose();
     super.dispose();
@@ -476,154 +513,134 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
         return StreamBuilder<List<WholesalerInvite>>(
           stream: _invites,
           builder: (context, inviteSnapshot) {
-            return StreamBuilder<List<Customer>>(
-              stream: _customers,
-              builder: (context, customerSnapshot) {
-                return StreamBuilder<List<LedgerTransaction>>(
-                  stream: _transactions,
-                  builder: (context, transactionSnapshot) {
-                    final error = businessSnapshot.error ??
-                        inviteSnapshot.error ??
-                        customerSnapshot.error ??
-                        transactionSnapshot.error ??
-                        _storeError ??
-                        _accountError;
-                    final loading = error == null &&
-                        [
-                          businessSnapshot.data,
-                          inviteSnapshot.data,
-                          customerSnapshot.data,
-                          transactionSnapshot.data,
-                          _stores,
-                          _storeAccounts,
-                        ].any((data) => data == null);
-                    _latestBusinesses =
-                        businessSnapshot.data ?? _latestBusinesses;
-                    final compact =
-                        MediaQuery.sizeOf(context).width < Breakpoints.compact;
+            final error =
+                businessSnapshot.error ?? inviteSnapshot.error ?? _storeError;
+            final loading = error == null &&
+                [
+                  businessSnapshot.data,
+                  inviteSnapshot.data,
+                  _stores,
+                ].any((data) => data == null);
+            _latestBusinesses = businessSnapshot.data ?? _latestBusinesses;
+            final compact =
+                MediaQuery.sizeOf(context).width < Breakpoints.compact;
 
-                    return Scaffold(
-                      appBar: AppBar(
-                        toolbarHeight: 64,
-                        titleSpacing: compact ? 16 : 24,
-                        title: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: context.palette.brandSolid,
-                                borderRadius: BorderRadius.circular(
-                                  AppTheme.radiusSmall,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.admin_panel_settings_outlined,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                context.l10n.controllerTitle,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+            return Scaffold(
+              appBar: AppBar(
+                toolbarHeight: 64,
+                titleSpacing: compact ? 16 : 24,
+                title: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: context.palette.brandSolid,
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSmall,
                         ),
-                        actions: [
-                          if (MediaQuery.sizeOf(context).width >= 760 &&
-                              MediaQuery.textScalerOf(context).scale(1) <= 1.3)
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 6),
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 220),
-                                  child: Text(
-                                    widget.profile.email,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.texts.bodySmall?.copyWith(
-                                      color: context.palette.subtle,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          PrivacyMenuButton(accountEmail: widget.profile.email),
-                          AppLockSettingsButton(
-                            tooltip: context.l10n.controllerAppLock,
-                          ),
-                          IconButton(
-                            onPressed: () => showLanguageSettings(context),
-                            tooltip: context.l10n.languageTitle,
-                            icon: const Icon(Icons.translate),
-                          ),
-                          IconButton(
-                            onPressed: _signingOut ? null : _signOut,
-                            tooltip: context.l10n.commonSignOut,
-                            style: IconButton.styleFrom(
-                              minimumSize: const Size.square(48),
-                            ),
-                            icon: const Icon(Icons.logout, size: 20),
-                          ),
-                          SizedBox(width: compact ? 4 : 12),
-                        ],
                       ),
-                      body: error != null
-                          ? ErrorStateView(
-                              error: error,
-                              onRetry: _retryStreams,
-                            )
-                          : loading
-                              ? const Padding(
-                                  padding: EdgeInsets.all(24),
-                                  child: LoadingListSkeleton(),
-                                )
-                              : _ControllerBody(
-                                  businesses: businessSnapshot.data!,
-                                  invites: inviteSnapshot.data!,
-                                  customers: customerSnapshot.data!,
-                                  transactions: transactionSnapshot.data!,
-                                  stores: _stores!,
-                                  accounts: _storeAccounts!,
-                                  storeRequests: _storeRequests,
-                                  requestError: _requestError,
-                                  onRetryRequests: _retryRequests,
-                                  busy: Set.unmodifiable(_inFlight),
-                                  searchController: _search,
-                                  onApproveStore: _approveStoreRequest,
-                                  onRejectStore: _rejectStoreRequest,
-                                  onToggleStore: _changeStoreStatus,
-                                  query: _query,
-                                  statusFilter: _statusFilter,
-                                  onQueryChanged: (value) =>
-                                      setState(() => _query = value),
-                                  onStatusFilterChanged: (value) =>
-                                      setState(() => _statusFilter = value),
-                                  onAdd: _addWholesaler,
-                                  onEdit: _editWholesaler,
-                                  onStatus: _changeStatus,
-                                  onPasswordReset: _sendPasswordReset,
-                                  onCancelInvite: _cancelInvite,
-                                ),
-                      floatingActionButton: error != null || loading || !compact
-                          ? null
-                          : FloatingActionButton.extended(
-                              onPressed: _addWholesaler,
-                              icon:
-                                  const Icon(Icons.mark_email_unread_outlined),
-                              label:
-                                  Text(context.l10n.controllerInviteWholesaler),
+                      child: const Icon(
+                        Icons.admin_panel_settings_outlined,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        context.l10n.controllerTitle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  if (MediaQuery.sizeOf(context).width >= 760 &&
+                      MediaQuery.textScalerOf(context).scale(1) <= 1.3)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 220),
+                          child: Text(
+                            widget.profile.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.texts.bodySmall?.copyWith(
+                              color: context.palette.subtle,
                             ),
-                    );
-                  },
-                );
-              },
+                          ),
+                        ),
+                      ),
+                    ),
+                  PrivacyMenuButton(accountEmail: widget.profile.email),
+                  AppLockSettingsButton(
+                    tooltip: context.l10n.controllerAppLock,
+                  ),
+                  IconButton(
+                    onPressed: () => showLanguageSettings(context),
+                    tooltip: context.l10n.languageTitle,
+                    icon: const Icon(Icons.translate),
+                  ),
+                  IconButton(
+                    onPressed: _signingOut ? null : _signOut,
+                    tooltip: context.l10n.commonSignOut,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(48),
+                    ),
+                    icon: const Icon(Icons.logout, size: 20),
+                  ),
+                  SizedBox(width: compact ? 4 : 12),
+                ],
+              ),
+              body: error != null
+                  ? ErrorStateView(
+                      error: error,
+                      onRetry: _retryStreams,
+                    )
+                  : loading
+                      ? const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: LoadingListSkeleton(),
+                        )
+                      : _ControllerBody(
+                          businesses: businessSnapshot.data!,
+                          invites: inviteSnapshot.data!,
+                          stores: _stores!,
+                          figuresOf: (ownerId) => _figuresOf(ownerId, _stores!),
+                          figuresLoading: Set.unmodifiable(_figuresLoading),
+                          figuresFailed: Set.unmodifiable(_figuresFailed),
+                          onLoadFigures: _loadFigures,
+                          onLoadCombinedFigures: _loadCombinedFigures,
+                          storeRequests: _storeRequests,
+                          requestError: _requestError,
+                          onRetryRequests: _retryRequests,
+                          busy: Set.unmodifiable(_inFlight),
+                          searchController: _search,
+                          onApproveStore: _approveStoreRequest,
+                          onRejectStore: _rejectStoreRequest,
+                          onToggleStore: _changeStoreStatus,
+                          query: _query,
+                          statusFilter: _statusFilter,
+                          onQueryChanged: (value) =>
+                              setState(() => _query = value),
+                          onStatusFilterChanged: (value) =>
+                              setState(() => _statusFilter = value),
+                          onAdd: _addWholesaler,
+                          onEdit: _editWholesaler,
+                          onStatus: _changeStatus,
+                          onPasswordReset: _sendPasswordReset,
+                          onCancelInvite: _cancelInvite,
+                        ),
+              floatingActionButton: error != null || loading || !compact
+                  ? null
+                  : FloatingActionButton.extended(
+                      onPressed: _addWholesaler,
+                      icon: const Icon(Icons.mark_email_unread_outlined),
+                      label: Text(context.l10n.controllerInviteWholesaler),
+                    ),
             );
           },
         );
@@ -636,10 +653,12 @@ class _ControllerBody extends StatelessWidget {
   const _ControllerBody({
     required this.businesses,
     required this.invites,
-    required this.customers,
-    required this.transactions,
     required this.stores,
-    required this.accounts,
+    required this.figuresOf,
+    required this.figuresLoading,
+    required this.figuresFailed,
+    required this.onLoadFigures,
+    required this.onLoadCombinedFigures,
     required this.storeRequests,
     required this.requestError,
     required this.onRetryRequests,
@@ -661,10 +680,15 @@ class _ControllerBody extends StatelessWidget {
 
   final List<BusinessAccount> businesses;
   final List<WholesalerInvite> invites;
-  final List<Customer> customers;
-  final List<LedgerTransaction> transactions;
   final List<Store> stores;
-  final List<StoreCustomer> accounts;
+
+  /// A wholesaler's figures, or null until they are loaded for the stores
+  /// on screen.
+  final BusinessFigures? Function(String ownerId) figuresOf;
+  final Set<String> figuresLoading;
+  final Set<String> figuresFailed;
+  final ValueChanged<String> onLoadFigures;
+  final VoidCallback onLoadCombinedFigures;
   final List<StoreRequest> storeRequests;
   final Object? requestError;
   final VoidCallback onRetryRequests;
@@ -698,14 +722,24 @@ class _ControllerBody extends StatelessWidget {
     final businessNameById = {
       for (final business in businesses) business.id: business.businessName,
     };
-    final serviceLedger = LedgerView(
-      stores: stores,
-      customers: customers,
-      accounts: accounts,
-      transactions: transactions,
-      activeOnly: true,
+    // The combined figures are the sum over every wholesaler with an active
+    // store, shown only once each of them is loaded.
+    final activeStoreCount = stores.where((store) => store.isActive).length;
+    final combinedOwners = {
+      for (final store in stores)
+        if (store.isActive) store.ownerId,
+    };
+    final combined = [for (final owner in combinedOwners) figuresOf(owner)];
+    final combinedReady = combined.every((figures) => figures != null);
+    final combinedLoading = combinedOwners.any(figuresLoading.contains);
+    final combinedFailed = combinedOwners.any(figuresFailed.contains);
+    final combinedDue = sumMoneyAmounts([
+      for (final figures in combined) figures?.totalDue ?? 0,
+    ]);
+    final combinedCustomers = combined.fold<int>(
+      0,
+      (total, figures) => total + (figures?.customerCount ?? 0),
     );
-    final totalDue = serviceLedger.balances.totalDue;
 
     final normalized = normalizeSearchQuery(query);
     final filtered = businesses
@@ -715,23 +749,9 @@ class _ControllerBody extends StatelessWidget {
         )
         .toList();
 
-    // Index the per-tenant data once instead of scanning the full collections
-    // for every business card.
     final storesByOwner = <String, List<Store>>{};
     for (final store in stores) {
       storesByOwner.putIfAbsent(store.ownerId, () => []).add(store);
-    }
-    final customersByOwner = <String, List<Customer>>{};
-    for (final customer in serviceLedger.customers) {
-      customersByOwner.putIfAbsent(customer.ownerId, () => []).add(customer);
-    }
-    final accountsByOwner = <String, List<StoreCustomer>>{};
-    for (final account in serviceLedger.accounts) {
-      accountsByOwner.putIfAbsent(account.ownerId, () => []).add(account);
-    }
-    final transactionsByOwner = <String, List<LedgerTransaction>>{};
-    for (final item in serviceLedger.transactions) {
-      transactionsByOwner.putIfAbsent(item.ownerId, () => []).add(item);
     }
 
     return LayoutBuilder(
@@ -795,13 +815,25 @@ class _ControllerBody extends StatelessWidget {
                         ),
                         StatCard(
                           label: l10n.controllerCombinedDue,
-                          value: formatCompactMoney(totalDue),
-                          helper: l10n.controllerCustomersAcrossStores(
-                            serviceLedger.customers.length,
-                            serviceLedger.stores.length,
-                          ),
+                          value: combinedReady
+                              ? formatCompactMoney(combinedDue)
+                              : '—',
+                          helper: combinedLoading
+                              ? l10n.controllerFiguresLoading
+                              : combinedFailed
+                                  ? l10n.controllerFiguresFailed
+                                  : combinedReady
+                                      ? l10n.controllerCustomersAcrossStores(
+                                          combinedCustomers,
+                                          activeStoreCount,
+                                        )
+                                      : l10n.controllerCombinedDueTap,
                           icon: Icons.account_balance_wallet_outlined,
                           color: palette.sell,
+                          onTap: combinedLoading ||
+                                  (combinedReady && combinedOwners.isEmpty)
+                              ? null
+                              : onLoadCombinedFigures,
                         ),
                       ],
                     ),
@@ -942,19 +974,6 @@ class _ControllerBody extends StatelessWidget {
                             builder: (context) {
                               final businessStores =
                                   storesByOwner[business.id] ?? const <Store>[];
-                              // One ledger per wholesaler, combining every
-                              // active store they run.
-                              final ledger = LedgerView(
-                                stores: businessStores,
-                                customers: customersByOwner[business.id] ??
-                                    const <Customer>[],
-                                accounts: accountsByOwner[business.id] ??
-                                    const <StoreCustomer>[],
-                                transactions:
-                                    transactionsByOwner[business.id] ??
-                                        const <LedgerTransaction>[],
-                                activeOnly: true,
-                              );
                               return _BusinessCard(
                                 business: business,
                                 stores: businessStores,
@@ -964,10 +983,12 @@ class _ControllerBody extends StatelessWidget {
                                 activeStoreCount: businessStores
                                     .where((store) => store.isActive)
                                     .length,
-                                customerCount: ledger.customers.length,
-                                transactionCount: ledger.transactions.length,
-                                totalDue: ledger.balances.totalDue,
-                                totalSales: ledger.totalSales,
+                                figures: figuresOf(business.id),
+                                figuresLoading:
+                                    figuresLoading.contains(business.id),
+                                figuresFailed:
+                                    figuresFailed.contains(business.id),
+                                onLoadFigures: () => onLoadFigures(business.id),
                                 onEdit: () => onEdit(business),
                                 onStatus: () => onStatus(business),
                                 onPasswordReset: () =>
@@ -1297,10 +1318,10 @@ class _BusinessCard extends StatelessWidget {
     required this.onToggleStore,
     required this.storeCount,
     required this.activeStoreCount,
-    required this.customerCount,
-    required this.transactionCount,
-    required this.totalDue,
-    required this.totalSales,
+    required this.figures,
+    required this.figuresLoading,
+    required this.figuresFailed,
+    required this.onLoadFigures,
     required this.onEdit,
     required this.onStatus,
     required this.onPasswordReset,
@@ -1320,10 +1341,13 @@ class _BusinessCard extends StatelessWidget {
   /// figures below cover the active ones only.
   final int storeCount;
   final int activeStoreCount;
-  final int customerCount;
-  final int transactionCount;
-  final double totalDue;
-  final double totalSales;
+
+  /// Customers, entries, sales and dues, or null until the controller asks
+  /// for them.
+  final BusinessFigures? figures;
+  final bool figuresLoading;
+  final bool figuresFailed;
+  final VoidCallback onLoadFigures;
   final VoidCallback onEdit;
   final VoidCallback onStatus;
   final VoidCallback onPasswordReset;
@@ -1505,10 +1529,10 @@ class _BusinessCard extends StatelessWidget {
               child: _BusinessMetrics(
                 storeCount: storeCount,
                 activeStoreCount: activeStoreCount,
-                customerCount: customerCount,
-                transactionCount: transactionCount,
-                totalSales: totalSales,
-                totalDue: totalDue,
+                figures: figures,
+                loading: figuresLoading,
+                failed: figuresFailed,
+                onLoad: onLoadFigures,
               ),
             ),
             // Listed only once a wholesaler runs more than one store. With a
@@ -1552,50 +1576,109 @@ class _BusinessMetrics extends StatelessWidget {
   const _BusinessMetrics({
     required this.storeCount,
     required this.activeStoreCount,
-    required this.customerCount,
-    required this.transactionCount,
-    required this.totalSales,
-    required this.totalDue,
+    required this.figures,
+    required this.loading,
+    required this.failed,
+    required this.onLoad,
   });
 
   final int storeCount;
   final int activeStoreCount;
-  final int customerCount;
-  final int transactionCount;
-  final double totalSales;
-  final double totalDue;
+  final BusinessFigures? figures;
+  final bool loading;
+  final bool failed;
+  final VoidCallback onLoad;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
-    final metrics = [
+    final figures = this.figures;
+    final metrics = <Widget>[
       _InlineMetric(
         label: l10n.controllerMetricStores,
         value: activeStoreCount == storeCount
             ? formatCount(storeCount)
             : l10n.controllerActiveOfTotal(activeStoreCount, storeCount),
       ),
-      _InlineMetric(
-        label: l10n.controllerMetricRetailCustomers,
-        value: formatCount(customerCount),
-      ),
-      _InlineMetric(
-        label: l10n.controllerMetricTransactions,
-        value: formatCount(transactionCount),
-      ),
-      _InlineMetric(
-        label: l10n.controllerMetricSales,
-        value: formatMoney(totalSales),
-      ),
-      _InlineMetric(
-        label: l10n.controllerMetricDue,
-        value: formatMoney(totalDue),
-        color: totalDue > 0 ? palette.sell : null,
-      ),
+      if (figures != null) ...[
+        _InlineMetric(
+          label: l10n.controllerMetricRetailCustomers,
+          value: formatCount(figures.customerCount),
+        ),
+        _InlineMetric(
+          label: l10n.controllerMetricTransactions,
+          value: formatCount(figures.transactionCount),
+        ),
+        _InlineMetric(
+          label: l10n.controllerMetricSales,
+          value: formatMoney(figures.totalSales),
+        ),
+        _InlineMetric(
+          label: l10n.controllerMetricDue,
+          value: formatMoney(figures.totalDue),
+          color: figures.totalDue > 0 ? palette.sell : null,
+        ),
+      ],
     ];
+    // Nothing to refresh for a wholesaler without an active store: their
+    // figures are zero without reading anything.
+    final Widget? action = activeStoreCount == 0
+        ? null
+        : loading
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      l10n.controllerFiguresLoading,
+                      style: context.texts.bodySmall
+                          ?.copyWith(color: palette.subtle),
+                    ),
+                  ],
+                ),
+              )
+            : Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  if (failed)
+                    Text(
+                      l10n.controllerFiguresFailed,
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.sell,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  TextButton.icon(
+                    onPressed: onLoad,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    icon: Icon(
+                      failed || figures != null
+                          ? Icons.refresh
+                          : Icons.query_stats_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      failed
+                          ? l10n.commonTryAgain
+                          : figures != null
+                              ? l10n.controllerFiguresRefresh
+                              : l10n.controllerFiguresLoad,
+                    ),
+                  ),
+                ],
+              );
 
-    return LayoutBuilder(
+    final grid = LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 720 ? 4 : 2;
         const spacing = 12.0;
@@ -1610,6 +1693,15 @@ class _BusinessMetrics extends StatelessWidget {
           ],
         );
       },
+    );
+    if (action == null) return grid;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        grid,
+        const SizedBox(height: 6),
+        Align(alignment: AlignmentDirectional.centerStart, child: action),
+      ],
     );
   }
 }

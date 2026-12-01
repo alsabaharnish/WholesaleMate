@@ -61,6 +61,10 @@ class _QueryRecorder extends Fake
       Stream.value(_Snapshot(store.docs[path] ?? const []));
 
   @override
+  Future<QuerySnapshot<Map<String, dynamic>>> get([GetOptions? options]) =>
+      Future.value(_Snapshot(store.docs[path] ?? const []));
+
+  @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName
         .toString()
@@ -151,12 +155,18 @@ void main() {
     expect(firestore.collections['transactions']!.calls, ['where']);
     expect(firestore.collections['customers']!.calls, ['where']);
 
-    final controller =
-        SystemControllerService(firestore: firestore, auth: _NoAuth());
-    await controller.watchAllTransactions().first;
-    await controller.watchAllCustomers().first;
-    expect(firestore.collections['transactions']!.calls, ['where']);
-    expect(firestore.collections['customers']!.calls, ['where']);
+    // The controller's one-shot reads of a wholesaler's books keep legacy
+    // entries too, and never order by createdAt.
+    final source =
+        SystemControllerService(firestore: firestore, auth: _NoAuth())
+            .ledgerSource;
+    final fetched = await source.transactions('owner');
+    expect(fetched.map((e) => e.id), unorderedEquals(['new', 'legacy']));
+    await source.customers('owner');
+    await source.accounts('owner');
+    expect(firestore.collections['transactions']!.calls, ['where', 'where']);
+    expect(firestore.collections['customers']!.calls, ['where', 'where']);
+    expect(firestore.collections['storeCustomers']!.calls, ['where']);
   });
 
   test('customers stay newest first, with unsaved ones on top and legacy last',

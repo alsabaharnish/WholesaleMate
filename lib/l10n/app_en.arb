@@ -375,6 +375,7 @@
   },
   "controllerCancelInviteTitle": "Cancel invitation?",
   "controllerCombinedDue": "Combined outstanding due",
+  "controllerCombinedDueTap": "Tap to calculate across every store",
   "controllerCreateInvite": "Create invitation",
   "controllerCustomersAcrossStores": "{customers, plural, =1{1 active retail customer} other{{customers} active retail customers}} across {stores, plural, =1{1 store} other{{stores} stores}}",
   "@controllerCustomersAcrossStores": {
@@ -413,6 +414,10 @@
       }
     }
   },
+  "controllerFiguresFailed": "Couldn't load the figures.",
+  "controllerFiguresLoad": "Show customers, sales and dues",
+  "controllerFiguresLoading": "Calculating…",
+  "controllerFiguresRefresh": "Refresh figures",
   "controllerFilterAll": "All",
   "controllerHeroSubtitle": "Approve access, monitor live ledger health and manage every wholesaler from one workspace.",
   "controllerHeroTitle": "System controller",

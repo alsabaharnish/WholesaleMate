@@ -1160,6 +1160,12 @@ abstract class AppLocalizations {
   /// **'Combined outstanding due'**
   String get controllerCombinedDue;
 
+  /// No description provided for @controllerCombinedDueTap.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to calculate across every store'**
+  String get controllerCombinedDueTap;
+
   /// No description provided for @controllerCreateInvite.
   ///
   /// In en, this message translates to:
@@ -1207,6 +1213,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{field} must be {max} characters or fewer.'**
   String controllerFieldTooLong(String field, int max);
+
+  /// No description provided for @controllerFiguresFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the figures.'**
+  String get controllerFiguresFailed;
+
+  /// No description provided for @controllerFiguresLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Show customers, sales and dues'**
+  String get controllerFiguresLoad;
+
+  /// No description provided for @controllerFiguresLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculating…'**
+  String get controllerFiguresLoading;
+
+  /// No description provided for @controllerFiguresRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh figures'**
+  String get controllerFiguresRefresh;
 
   /// No description provided for @controllerFilterAll.
   ///

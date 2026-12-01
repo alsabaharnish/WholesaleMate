@@ -652,6 +652,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllerCombinedDue => 'Combined outstanding due';
 
   @override
+  String get controllerCombinedDueTap => 'Tap to calculate across every store';
+
+  @override
   String get controllerCreateInvite => 'Create invitation';
 
   @override
@@ -704,6 +707,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
     return '$field must be $maxString characters or fewer.';
   }
+
+  @override
+  String get controllerFiguresFailed => 'Couldn\'t load the figures.';
+
+  @override
+  String get controllerFiguresLoad => 'Show customers, sales and dues';
+
+  @override
+  String get controllerFiguresLoading => 'Calculating…';
+
+  @override
+  String get controllerFiguresRefresh => 'Refresh figures';
 
   @override
   String get controllerFilterAll => 'All';
