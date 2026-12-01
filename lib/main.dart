@@ -792,34 +792,7 @@ class _BrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            palette.brandSolid,
-            Color.lerp(palette.brandSolid, palette.brand, 0.36)!,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(size * 0.30),
-        boxShadow: [
-          BoxShadow(
-            color: palette.brandSolid.withValues(alpha: 0.24),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Icon(
-        Icons.storefront_outlined,
-        color: Colors.white,
-        size: size * 0.48,
-      ),
-    );
+    return BrandTile(size: size, glow: true);
   }
 }
 

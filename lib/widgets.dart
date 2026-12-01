@@ -6,6 +6,100 @@ import 'package:flutter/material.dart';
 import 'l10n/l10n.dart';
 import 'theme.dart';
 
+/// The WholesaleMate mark: a bound ledger with its spine on the left and three
+/// lines of entries, the last one shorter.
+///
+/// The geometry is the Android launcher icon's
+/// (`android/app/src/main/res/drawable/ic_launcher_foreground.xml`), so the
+/// mark inside the app is the one on the home screen and in the store.
+class LedgerGlyph extends StatelessWidget {
+  const LedgerGlyph({
+    required this.height,
+    this.color = Colors.white,
+    super.key,
+  });
+
+  /// Height of the book. Its width follows the drawing's 44:48 proportion.
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(height * 44 / 48, height),
+      painter: _LedgerGlyphPainter(color),
+    );
+  }
+}
+
+class _LedgerGlyphPainter extends CustomPainter {
+  const _LedgerGlyphPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // One unit of the launcher drawing, whose book is 44 wide and 48 tall.
+    final u = size.height / 48;
+    Rect bar(double left, double top, double width, double height) =>
+        Rect.fromLTWH(left * u, top * u, width * u, height * u);
+    // Even-odd fill cuts the spine and the three entry lines out of the book.
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(
+        RRect.fromRectAndRadius(bar(0, 0, 44, 48), Radius.circular(5 * u)),
+      )
+      ..addRect(bar(7, 0, 4, 48))
+      ..addRect(bar(17, 11, 19, 4))
+      ..addRect(bar(17, 21, 19, 4))
+      ..addRect(bar(17, 31, 13, 4));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LedgerGlyphPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// The logo tile: the white ledger on flat Ledger Violet, with corners at 29%
+/// of its side. [glow] adds the soft violet shadow used only for the large
+/// tile on the sign-in and splash screens.
+class BrandTile extends StatelessWidget {
+  const BrandTile({this.size = 38, this.glow = false, super.key});
+
+  final double size;
+  final bool glow;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.brandSolid,
+        borderRadius: BorderRadius.circular(size * 0.29),
+        boxShadow: glow
+            ? [
+                BoxShadow(
+                  color: palette.brandSolid.withValues(alpha: 0.24),
+                  blurRadius: size * 0.43,
+                  offset: Offset(0, size * 0.18),
+                ),
+              ]
+            : null,
+      ),
+      child: LedgerGlyph(height: size * 0.6),
+    );
+  }
+}
+
 /// [pending] means the change is safely on the device but the server has not
 /// confirmed it yet, so it must not be reported as a completed save.
 enum MessageTone { neutral, success, pending, danger }

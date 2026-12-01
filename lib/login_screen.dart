@@ -437,6 +437,11 @@ class DeveloperCredit extends StatelessWidget {
   static const String developerName = 'Impact Sol';
   static const String developerEmail = 'connect@impact-sol.com';
 
+  /// Impact Sol's own colours, used only for its name in this credit:
+  /// Forest on light grounds, Paper on dark ones.
+  static const Color impactSolForest = Color(0xFF194538);
+  static const Color impactSolPaper = Color(0xFFF7F6EF);
+
   final bool light;
 
   Future<void> _openMail(BuildContext context) async {
@@ -474,6 +479,8 @@ class DeveloperCredit extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final mutedColor = light ? palette.navMutedText : palette.subtle;
+    final onDark = light || Theme.of(context).brightness == Brightness.dark;
+    final nameColor = onDark ? impactSolPaper : impactSolForest;
 
     return Semantics(
       link: true,
@@ -510,9 +517,9 @@ class DeveloperCredit extends StatelessWidget {
                           Text(
                             developerName,
                             style: TextStyle(
-                              color: palette.brand,
+                              color: nameColor,
                               fontSize: 12,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
                             ),
                           ),
@@ -520,7 +527,7 @@ class DeveloperCredit extends StatelessWidget {
                           Icon(
                             Icons.mail_outline,
                             size: 14,
-                            color: palette.brand,
+                            color: nameColor,
                           ),
                         ],
                       ),
@@ -826,26 +833,7 @@ class BrandLockup extends StatelessWidget {
           spacing: 12,
           runSpacing: 8,
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: palette.brandSolid,
-                borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.brandSolid.withValues(alpha: 0.28),
-                    blurRadius: 18,
-                    offset: const Offset(0, 7),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.storefront_outlined,
-                color: Colors.white,
-                size: 23,
-              ),
-            ),
+            const BrandTile(size: 44, glow: true),
             Text(
               'WholesaleMate',
               style: TextStyle(

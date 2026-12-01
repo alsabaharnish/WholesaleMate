@@ -1817,19 +1817,7 @@ class _BrandMark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: palette.brandSolid,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: const Icon(
-            Icons.storefront_outlined,
-            color: Colors.white,
-            size: 21,
-          ),
-        ),
+        const BrandTile(),
         const SizedBox(width: 10),
         // Shrinks to fit the sidebar with large system text rather than
         // overflowing it; the name is never cut short.
@@ -2420,21 +2408,7 @@ class _NavigationColumn extends StatelessWidget {
           if (extended)
             const _BrandMark(light: true)
           else
-            Center(
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: palette.brandSolid,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.storefront_outlined,
-                  color: Colors.white,
-                  size: 21,
-                ),
-              ),
-            ),
+            const Center(child: BrandTile(size: 40)),
           const SizedBox(height: 18),
           if (extended)
             _StoreSwitcher(
