@@ -84,7 +84,7 @@ void main() {
       () async {
     final user = _TestUser();
     final auth = _TestAuth(user);
-    final registration = InvitationRegistrationService(
+    final registration = RegistrationService(
       auth: auth,
       firestore: _TestFirestore(),
     );
@@ -111,7 +111,7 @@ void main() {
     final user = _TestUser()
       ..failVerification = false
       ..verified = true;
-    final registration = InvitationRegistrationService(
+    final registration = RegistrationService(
       auth: _TestAuth(user),
       firestore: _TestFirestore(),
     );
@@ -126,7 +126,7 @@ void main() {
     // workspace at once; the rules read `email_verified` from the token, so
     // the fresh token must already be in place by then.
     final user = _TestUser()..verified = true;
-    final registration = InvitationRegistrationService(
+    final registration = RegistrationService(
       auth: _TestAuth(user),
       firestore: _TestFirestore(),
     );

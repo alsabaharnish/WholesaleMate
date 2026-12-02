@@ -9,7 +9,7 @@
   "authSuspendedMessage": "Your controller has paused access to this account. Contact them to review the account and restore access.",
   "authIncompleteTitle": "Business profile is incomplete",
   "authIncompleteMessage": "Your account is active, but its business workspace is not connected yet. Ask your controller to finish the setup.",
-  "authVerifiedCompleting": "Email verified. Completing your invitation…",
+  "authVerifiedCompleting": "Email verified. Setting up your account…",
   "authVerifiedRefreshing": "Email verified. Refreshing your access…",
   "authVerifyCheckFailed": "Could not check verification. Check your connection and try again.",
   "authVerificationResent": "A new verification email was sent.",
@@ -24,8 +24,8 @@
     }
   },
   "authSignOutFailed": "Could not sign out. Please try again.",
-  "authVerifyTitle": "Verify your invited email",
-  "authVerifyBody": "Open the verification link Firebase sent to {email}. Then return here to securely finish the invitation.",
+  "authVerifyTitle": "Verify your email",
+  "authVerifyBody": "Open the verification link Firebase sent to {email}. Then return here to continue.",
   "@authVerifyBody": {
     "placeholders": {
       "email": {
@@ -38,7 +38,7 @@
     "description": "Shown when the account email is unknown."
   },
   "authCheckingVerification": "Checking verification…",
-  "authVerifiedFinishRegistration": "I verified — finish registration",
+  "authVerifiedFinishRegistration": "I verified — continue",
   "authVerifiedMyEmail": "I verified my email",
   "authSendingVerification": "Sending verification…",
   "authResendVerification": "Resend verification email",
@@ -104,8 +104,8 @@
   "authEnterPassword": "Enter your password.",
   "authForgotPassword": "Forgot password?",
   "authSigningInSemantics": "Signing in. Please wait.",
-  "authInvitedByController": "Invited by a controller?",
-  "authCompleteInvitation": "Complete wholesaler invitation",
+  "authInvitedByController": "New to WholesaleMate?",
+  "authCompleteInvitation": "Create account",
   "authEmailDeveloper": "Email {name} at {email}",
   "@authEmailDeveloper": {
     "description": "Screen reader label for the developer credit link.",
@@ -146,16 +146,16 @@
   "authFeatureDues": "Due tracking with WhatsApp reminders",
   "authFeatureTotals": "Daily sales and collection totals",
   "authSecuredByFirebase": "Secured by Firebase Authentication",
-  "authAccountCreatedVerify": "Account created. Verify the email we sent, then return to finish the invitation.",
+  "authAccountCreatedVerify": "Account created. Verify the email we sent, then return here to continue.",
   "authRegistrationFailed": "Could not complete registration. Check your connection and try again.",
   "authStrengthWeak": "Weak",
   "authStrengthGood": "Good",
   "authStrengthStrong": "Strong",
-  "authInvitationOnly": "Invitation-only access",
+  "authInvitationOnly": "Free to sign up",
   "authCreateLoginTitle": "Create your wholesaler account",
-  "authCreateLoginBody": "Use the exact email address the system controller invited. You choose your own password — nobody else can see it.",
-  "authInvitedEmail": "Invited email",
-  "authEnterInvitedEmail": "Enter your invited email.",
+  "authCreateLoginBody": "Sign up with your email and a password of your own. If a controller invited you, use the invited email.",
+  "authInvitedEmail": "Email",
+  "authEnterInvitedEmail": "Enter your email.",
   "authEnterValidEmailAddress": "Enter a valid email address.",
   "authCreatePassword": "Create password",
   "authPasswordTooShort": "Use at least 8 characters.",
@@ -182,7 +182,7 @@
       }
     }
   },
-  "authActivationNote": "First verify the invited email address. After that, the controller activates your account before business data opens.",
+  "authActivationNote": "After you verify your email, add your business. Customers, sales and dues open once Impact Sol approves your first store request.",
   "privacyMenuTooltip": "Privacy and account deletion",
   "privacyPolicy": "Privacy policy",
   "privacyRequestDeletion": "Request account deletion",
@@ -263,5 +263,15 @@
   "lockPromptHint": "Confirm it is you to continue",
   "@lockPromptHint": {
     "description": "Subtitle of Android's unlock prompt, under lockPromptTitle. At most 60 characters."
-  }
+  },
+  "authBusinessDetailsEyebrow": "Email verified",
+  "authBusinessDetailsTitle": "Tell us about your business",
+  "authBusinessDetailsBody": "Impact Sol sees these details with your account. Next, request your first store; customers and sales open once it is approved.",
+  "authBusinessName": "Business name",
+  "authEnterBusinessName": "Enter your business name.",
+  "authYourName": "Your name",
+  "authEnterYourName": "Enter your name.",
+  "authBusinessPhone": "Mobile number",
+  "authCreateWorkspace": "Create my workspace",
+  "authCreatingWorkspace": "Creating your workspace…"
 }

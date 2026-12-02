@@ -75,7 +75,7 @@ an isolated `demo-wholesalemate` emulator, with no live Firebase credentials.
   `bundletool dump config --bundle=app-release.aab` should report
   `PAGE_ALIGNMENT_16K`. Follow the official instructions for ELF and APK checks.
 - Install through a Play internal testing track and run the pre-launch report.
-  Test registration/invitations, email verification, login/reset, store switching,
+  Test sign-up (with and without an invitation), email verification, login/reset, store switching,
   customer creation/edit, sales, payments, ledger corrections, suspension,
   offline/reconnect behavior, sign-out and deletion requests. Use isolated test
   accounts and data.
@@ -83,7 +83,8 @@ an isolated `demo-wholesalemate` emulator, with no live Firebase credentials.
   rotation, and process restart. Review screenshots for clipped content.
 - Complete the store listing, support contact, privacy/deletion URLs, Data safety,
   content rating, target audience, app access instructions and reviewer credentials.
-  Restricted invitation-only access needs working reviewer access. Account-specific
+  Reviewers can sign up, but the ledger opens only with an approved store, so
+  give them a reviewer account that has one. Account-specific
   verification or closed-testing requirements must be completed in Play Console.
 - Check the release readiness documentation for backend and privacy requirements.
 

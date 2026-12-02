@@ -56,7 +56,7 @@ flutter run -d <android-device> # Android (needs google-services.json)
 To sign in you need an account:
 
 - **Controller:** created by hand, see [controller administration](../operations/controller-administration.md).
-- **Wholesaler:** invited by a controller; complete the invitation from the login screen, verify the email, then have a controller activate the account.
+- **Wholesaler:** choose **Create account** on the login screen, verify the email, enter the business details, then request a store and have a controller approve it. An invited email follows the same steps and skips the business details.
 
 ## 5. Verify everything is green
 

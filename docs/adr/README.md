@@ -14,11 +14,12 @@ retroactively on 1 December 2026 from the code, rules and commit history.
 | [0003](0003-flat-collections-with-ownerid-tenancy.md) | Flat top-level collections with `ownerId` tenancy | Accepted |
 | [0004](0004-multi-store-shared-customer-identity.md) | Multi-store: shared customer identity, per-store accounts | Accepted |
 | [0005](0005-financial-records-are-never-deleted-by-clients.md) | Financial records are never deleted by clients | Accepted |
-| [0006](0006-invitation-only-onboarding.md) | Invitation-only onboarding with controller approval | Accepted |
+| [0006](0006-invitation-only-onboarding.md) | Invitation-only onboarding with controller approval | Superseded by 0012 |
 | [0007](0007-flutter-built-in-state-management.md) | Flutter built-in state management | Accepted |
 | [0008](0008-offline-writes-and-write-outcome.md) | Offline writes reported as synced or pending | Accepted |
 | [0009](0009-exact-money-arithmetic.md) | Exact money arithmetic, two-decimal limit | Accepted |
 | [0010](0010-localization-with-arb-fragments.md) | Localisation with per-area ARB fragments | Accepted |
 | [0011](0011-feature-first-source-layout.md) | Feature-first source layout | Proposed |
+| [0012](0012-open-sign-up-with-store-approval.md) | Open sign-up; store approval is the gate | Accepted |
 
 New ADR: copy [`0000-template.md`](0000-template.md) to the next number and open a PR.

@@ -17,6 +17,7 @@ import 'l10n/l10n.dart';
 import 'login_screen.dart';
 import 'models.dart';
 import 'privacy_screen.dart';
+import 'register_screen.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -89,7 +90,7 @@ class _WholesaleMateAppState extends State<WholesaleMateApp> {
   late final Widget _home = AuthGate(
     authService: _authService,
     profileService: ProfileService(),
-    registrationService: InvitationRegistrationService(),
+    registrationService: RegistrationService(),
     workspaceRoutes: _workspaceRoutes,
   );
 
@@ -195,7 +196,7 @@ class AuthGate extends StatefulWidget {
 
   final AuthService authService;
   final ProfileService profileService;
-  final InvitationRegistrationService registrationService;
+  final RegistrationService registrationService;
   final WorkspaceRoutes? workspaceRoutes;
 
   @override
@@ -262,7 +263,7 @@ class _RoleGate extends StatefulWidget {
   final User user;
   final AuthService authService;
   final ProfileService profileService;
-  final InvitationRegistrationService registrationService;
+  final RegistrationService registrationService;
   final WorkspaceRoutes? workspaceRoutes;
 
   @override
@@ -398,19 +399,19 @@ class _RoleGateState extends State<_RoleGate> {
     }
     final profile = snapshot.data;
     if (profile == null) {
-      return InvitationVerificationScreen(
+      return EmailVerificationScreen(
         email: widget.user.email ?? '',
         authService: widget.authService,
         registrationService: widget.registrationService,
-        completeInvitation: true,
+        finishSignUp: true,
       );
     }
     if (profile.isWholesaler && !widget.user.emailVerified) {
-      return InvitationVerificationScreen(
+      return EmailVerificationScreen(
         email: widget.user.email ?? profile.email,
         authService: widget.authService,
         registrationService: widget.registrationService,
-        completeInvitation: false,
+        finishSignUp: false,
       );
     }
     if (profile.isPending) {
@@ -463,36 +464,41 @@ class _RoleGateState extends State<_RoleGate> {
   }
 }
 
-/// Holds an invitation behind proof that the user controls its email address.
+/// Holds a new account behind proof that the user controls its email address.
 ///
-/// New users complete the Firestore registration only after verification.
-/// Existing wholesalers created before this requirement can verify without
-/// attempting to claim their already-used invitation again.
-class InvitationVerificationScreen extends StatefulWidget {
-  const InvitationVerificationScreen({
+/// New users complete the Firestore registration only after verification:
+/// an invited address claims its invitation, anyone else gives their
+/// business details next. Existing wholesalers created before this
+/// requirement can verify without registering again.
+class EmailVerificationScreen extends StatefulWidget {
+  const EmailVerificationScreen({
     required this.email,
     required this.authService,
     required this.registrationService,
-    required this.completeInvitation,
+    required this.finishSignUp,
     super.key,
   });
 
   final String email;
   final AuthService authService;
-  final InvitationRegistrationService registrationService;
-  final bool completeInvitation;
+  final RegistrationService registrationService;
+
+  /// True while no profile exists yet, so verifying continues the sign-up.
+  final bool finishSignUp;
 
   @override
-  State<InvitationVerificationScreen> createState() =>
-      _InvitationVerificationScreenState();
+  State<EmailVerificationScreen> createState() =>
+      _EmailVerificationScreenState();
 }
 
-class _InvitationVerificationScreenState
-    extends State<InvitationVerificationScreen> {
+class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   bool _busy = false;
   bool _resending = false;
   String? _error;
   String? _notice;
+
+  /// No invitation waits for this address: ask for the business instead.
+  bool _needsBusinessDetails = false;
 
   Future<void> _continue() async {
     if (_busy || _resending) return;
@@ -502,13 +508,18 @@ class _InvitationVerificationScreenState
       _notice = null;
     });
     try {
-      if (widget.completeInvitation) {
-        await widget.registrationService.completeRegistration();
+      if (widget.finishSignUp) {
+        final step = await widget.registrationService.completeRegistration();
+        if (!mounted) return;
+        if (step == RegistrationStep.needsBusinessDetails) {
+          setState(() => _needsBusinessDetails = true);
+          return;
+        }
       } else {
         await widget.registrationService.refreshEmailVerification();
       }
       if (!mounted) return;
-      setState(() => _notice = widget.completeInvitation
+      setState(() => _notice = widget.finishSignUp
           ? context.l10n.authVerifiedCompleting
           : context.l10n.authVerifiedRefreshing);
     } on RegistrationFailure catch (error) {
@@ -535,7 +546,7 @@ class _InvitationVerificationScreenState
         final l10n = context.l10n;
         setState(() => _notice = sent
             ? l10n.authVerificationResent
-            : l10n.authAlreadyVerified(widget.completeInvitation
+            : l10n.authAlreadyVerified(widget.finishSignUp
                 ? l10n.authVerifiedFinishRegistration
                 : l10n.authVerifiedMyEmail));
       }
@@ -570,6 +581,13 @@ class _InvitationVerificationScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (_needsBusinessDetails) {
+      return BusinessDetailsScreen(
+        email: widget.email,
+        authService: widget.authService,
+        registrationService: widget.registrationService,
+      );
+    }
     final palette = context.palette;
     final l10n = context.l10n;
     final narrow = MediaQuery.sizeOf(context).width < 480;
@@ -661,7 +679,7 @@ class _InvitationVerificationScreenState
                           label: Text(
                             _busy
                                 ? l10n.authCheckingVerification
-                                : widget.completeInvitation
+                                : widget.finishSignUp
                                     ? l10n.authVerifiedFinishRegistration
                                     : l10n.authVerifiedMyEmail,
                           ),

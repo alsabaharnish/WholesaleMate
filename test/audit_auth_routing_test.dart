@@ -71,6 +71,26 @@ class _FakeProfileService extends ProfileService {
   }
 }
 
+/// Verification always succeeds and finds no invitation.
+class _FakeRegistrationService extends RegistrationService {
+  _FakeRegistrationService()
+      : super(auth: _FakeFirebaseAuth(), firestore: _FakeFirestore());
+
+  (String, String, String)? details;
+
+  @override
+  Future<RegistrationStep> completeRegistration() async =>
+      RegistrationStep.needsBusinessDetails;
+
+  @override
+  Future<void> completeSelfRegistration({
+    required String businessName,
+    required String ownerName,
+    required String phone,
+  }) async =>
+      details = (businessName, ownerName, phone);
+}
+
 AppUserProfile _wholesaler({
   String status = 'active',
   bool active = true,
@@ -99,7 +119,7 @@ Future<_FakeProfileService> _pumpGate(
     home: AuthGate(
       authService: auth,
       profileService: profiles,
-      registrationService: InvitationRegistrationService(
+      registrationService: RegistrationService(
         auth: _FakeFirebaseAuth(),
         firestore: _FakeFirestore(),
       ),
@@ -183,6 +203,58 @@ void main() {
     expect(find.text(l10n.authPendingTitle), findsOneWidget);
   });
 
+  testWidgets(
+      'a verified sign-up with no invitation is asked for its business, '
+      'which opens the account', (tester) async {
+    final registration = _FakeRegistrationService();
+    final profiles = _FakeProfileService();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      locale: const Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: appLocalizationsDelegates,
+      home: AuthGate(
+        authService: _FakeAuthService(_FakeUser()),
+        profileService: profiles,
+        registrationService: registration,
+      ),
+    ));
+    await tester.pump();
+    profiles.streams.single.add(null);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.authVerifyTitle), findsOneWidget);
+
+    await tester.tap(find.text(l10n.authVerifiedFinishRegistration));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.authBusinessDetailsTitle), findsOneWidget);
+
+    // Nothing is sent until every field is valid.
+    await tester.ensureVisible(find.text(l10n.authCreateWorkspace));
+    await tester.tap(find.text(l10n.authCreateWorkspace));
+    await tester.pump();
+    expect(find.text(l10n.authEnterBusinessName), findsOneWidget);
+    expect(registration.details, isNull);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, l10n.authBusinessName),
+      'Khan Trade',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, l10n.authYourName),
+      'Rahim Khan',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, l10n.authBusinessPhone),
+      '01712345678',
+    );
+    await tester.ensureVisible(find.text(l10n.authCreateWorkspace));
+    await tester.tap(find.text(l10n.authCreateWorkspace));
+    await tester.pump();
+    expect(registration.details, ('Khan Trade', 'Rahim Khan', '01712345678'));
+  });
+
   testWidgets('screens opened before any workspace close on sign-out',
       (tester) async {
     final auth = _SwitchableAuthService();
@@ -198,7 +270,7 @@ void main() {
       home: AuthGate(
         authService: auth,
         profileService: profiles,
-        registrationService: InvitationRegistrationService(
+        registrationService: RegistrationService(
           auth: _FakeFirebaseAuth(),
           firestore: _FakeFirestore(),
         ),

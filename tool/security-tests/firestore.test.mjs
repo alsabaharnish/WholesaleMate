@@ -369,6 +369,118 @@ test('registration cannot skip consuming the invitation', async () => {
   }));
 });
 
+const signUp = (uid, { verified = true, email = `${uid}@example.com`, user = {}, biz = {}, withBusiness = true } = {}) => {
+  const db = env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, `users/${uid}`), {
+    ...profile(uid), email, displayName: 'New owner',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...user,
+  });
+  if (withBusiness) {
+    batch.set(doc(db, `businesses/${uid}`), {
+      ...business(uid), email, ownerName: 'New owner', createdBy: uid,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...biz,
+    });
+  }
+  return batch.commit();
+};
+
+test('anyone with a verified email may open an active account of their own', async () => {
+  await assertFails(signUp('newcomer', { verified: false }));
+  await assertFails(signUp('newcomer', { withBusiness: false }));
+  await assertFails(signUp('newcomer', { user: { role: 'controller', businessId: '' } }));
+  await assertFails(signUp('newcomer', { biz: { createdBy: 'controller' } }));
+  await assertFails(signUp('newcomer', { biz: { ownerName: 'Someone else' } }));
+  await assertFails(signUp('newcomer', { user: { email: 'other@example.com' } }));
+  await assertSucceeds(signUp('newcomer'));
+  // Signing up again cannot reset the account.
+  await assertFails(signUp('newcomer'));
+});
+
+test('a self sign-up has no store and so no ledger', async () => {
+  await assertSucceeds(signUp('newcomer'));
+  const db = env.authenticatedContext('newcomer', {
+    email: 'newcomer@example.com', email_verified: true,
+  }).firestore();
+  await assertFails(setDoc(doc(db, 'stores/mine'), store('newcomer')));
+  await assertFails(setDoc(doc(db, 'storeCustomers/store_customer2'), {
+    ...account('newcomer', 'store', 'customer2'),
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, 'transactions/t1'), {
+    ...transaction(), ownerId: 'newcomer',
+  }));
+});
+
+test('a waiting invitation must be claimed, not bypassed', async () => {
+  const email = 'invited@example.com';
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), `wholesalerInvites/${email}`), invite(email));
+  });
+  await assertFails(signUp('invited', { email }));
+  // Claiming it opens an active account at once.
+  const db = env.authenticatedContext('invited', { email, email_verified: true }).firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users/invited'), {
+    ...profile('invited'), email, displayName: 'Invited owner',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'businesses/invited'), {
+    ...business('invited'), email,
+    businessName: 'Invited business', ownerName: 'Invited owner',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, `wholesalerInvites/${email}`), {
+    status: 'registered', claimedBy: 'invited',
+    registeredAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+const storeRequest = (ownerId = 'owner') => ({
+  ownerId, storeName: 'New store', ownerName: 'Owner', location: 'Dhaka',
+  phone: '01700000000', notes: '', status: 'pending', rejectionReason: '',
+  reviewedBy: '', storeId: '', reviewedAt: null,
+  createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+});
+const requestStore = (db, id) => {
+  const batch = writeBatch(db);
+  batch.set(doc(db, `storeRequests/${id}`), storeRequest());
+  batch.set(doc(db, 'storeRequestSlots/owner'), {
+    requestId: id, updatedAt: serverTimestamp(),
+  });
+  return batch.commit();
+};
+
+test('a wholesaler has at most one pending store request', async () => {
+  const db = owner();
+  // A request that does not take the slot is refused.
+  await assertFails(setDoc(doc(db, 'storeRequests/loose'), storeRequest()));
+  await assertSucceeds(requestStore(db, 'first'));
+  await assertFails(requestStore(db, 'second'));
+  // The slot cannot be pointed at a request that already exists.
+  await assertFails(setDoc(doc(db, 'storeRequestSlots/owner'), {
+    requestId: 'first', updatedAt: serverTimestamp(),
+  }));
+
+  // Once the controller decides, the next request may go in.
+  const reviewer = controller();
+  await assertSucceeds(updateDoc(doc(reviewer, 'storeRequests/first'), {
+    status: 'rejected', rejectionReason: 'Incomplete', reviewedBy: 'controller',
+    reviewedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(requestStore(db, 'second'));
+  await assertFails(requestStore(db, 'third'));
+});
+
+test('a store request slot belongs to its own wholesaler', async () => {
+  const other = env.authenticatedContext('other', {
+    email: 'other@example.com', email_verified: true,
+  }).firestore();
+  await assertFails(requestStore(other, 'foreign'));
+  await assertFails(getDoc(doc(other, 'storeRequestSlots/owner')));
+});
+
 test('inactive customers keep correctable history but take no new entries', async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();

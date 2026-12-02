@@ -1,6 +1,6 @@
 # 0006. Invitation-only onboarding with controller approval
 
-- **Status:** Accepted (recorded retroactively)
+- **Status:** Superseded by [0012](0012-open-sign-up-with-store-approval.md) (recorded retroactively)
 - **Date:** 2026-12-01
 
 ## Context

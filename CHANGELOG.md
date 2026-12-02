@@ -8,6 +8,15 @@ All notable changes to WholesaleMate are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Open sign-up** (2026-12-03). Anyone can choose **Create account**,
+  verify their email and enter their business name, name and phone. The
+  account opens at once with no store; customers and sales open when a
+  controller approves the first store request. A waiting invitation for the
+  email is still claimed, and invited accounts now also start active
+  ([ADR 0012](docs/adr/0012-open-sign-up-with-store-approval.md)).
+- **One pending store request at a time**, enforced by the rules through
+  `storeRequestSlots/{uid}`. **Deploy the rules before shipping this client**:
+  rules deployed earlier refuse uninvited sign-up and every new store request.
 - **Credit limit** per customer at each store (2026-12-02). Set from the
   customer's ledger; the sale form warns when a sale would take the due past
   it and still lets it be saved; the dues list and ledger show how far over a

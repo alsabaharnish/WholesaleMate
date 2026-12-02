@@ -16,7 +16,7 @@ results are recorded in [release verification](../archive/release-verification-2
   Play never allows it to change after the first upload)
 - Source version: `1.0.0+1` (first release, confirmed by the owner)
 - Android target: API 36
-- Audience: wholesale business operators; invitation and controller approval required
+- Audience: wholesale business operators; free sign-up, controller approval of each store
 - Suggested category: Business
 - Support contact in the current app and privacy pages: `connect@impact-sol.com`
 
@@ -81,9 +81,9 @@ Features include:
 - Inactive customer records that preserve ledger history.
 - A built-in accounting calculator.
 - WhatsApp reminder drafts that you choose whether to send.
-- Controller-managed invitations, account approval and store requests.
+- Free sign-up; Impact Sol approves each store before its books open.
 
-Access requires an invitation from your WholesaleMate system controller, email verification and account activation. An internet connection is needed for sign-in and synchronisation. Pending changes are identified in the app when server confirmation is unavailable.
+Sign up with your email, verify it, and request your first store; customers and sales open once WholesaleMate approves it. An internet connection is needed for sign-in and synchronisation. Pending changes are identified in the app when server confirmation is unavailable.
 
 WholesaleMate records transactions for bookkeeping. Recording a payment does not transfer money or connect to a bank or mobile payment account.
 

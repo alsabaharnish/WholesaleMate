@@ -5,8 +5,8 @@ Firebase. **A product of Impact Sol.**
 
 Wholesalers record sales and payments for their retail customers across one or
 more stores, see who owes what, share statements and reminders, and run
-reports, in English or Bangla. An Impact Sol controller invites and approves
-every business.
+reports, in English or Bangla. Anyone can sign up; an Impact Sol controller
+approves every store before its books open.
 
 | | |
 | --- | --- |

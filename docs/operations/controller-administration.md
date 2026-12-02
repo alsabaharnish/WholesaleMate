@@ -34,8 +34,8 @@ Keep **at least two** controllers so the service stays operable if one account i
 
 | Task | Steps | Notes |
 | --- | --- | --- |
-| Invite a wholesaler | **Invite wholesaler** → business name, owner name, login email, phone | Share the app link. They choose **Complete wholesaler invitation**, set a password, verify their email. |
-| Activate a wholesaler | Find the `pending` business → **Activate account** | Only after verifying who they are. |
+| Invite a wholesaler | **Invite wholesaler** → business name, owner name, login email, phone | Optional: anyone can sign up without one. Share the app link. They choose **Create account** with the invited email, set a password and verify it; the account opens with your details. |
+| Activate a wholesaler | Find the `pending` business → **Activate account** | Only accounts created before open sign-up are pending. New accounts start active with no store; check who they are when approving their first store request. |
 | Suspend / reactivate | Business card menu → **Suspend** / **Reactivate** | Suspension blocks all access at the rules level immediately, even with a still-valid token. |
 | Edit business profile | Business card menu → **Edit profile** | Login email cannot be changed on the Spark plan. |
 | Password reset | Business card menu → **Send password reset** | Sends Firebase's reset email. Controllers can never see or set a password. |

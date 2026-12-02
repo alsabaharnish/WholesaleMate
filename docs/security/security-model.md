@@ -18,7 +18,7 @@ are never relied on for security.
 | Principal | How identified | Can do |
 | --- | --- | --- |
 | Anonymous | No Auth token | Nothing in Firestore. Can read public Hosting pages. |
-| Signed-in, no profile | Auth token, no `users/{uid}` | Claim a matching invitation (verified email only). |
+| Signed-in, no profile | Auth token, no `users/{uid}` | Verified email only: claim a waiting invitation, or, with none, create their own profile and business. |
 | Wholesaler | `users/{uid}.role == 'wholesaler'`, `active`, `status == 'active'`, `businessId == uid`, **email verified** | Read and write own tenant data (`ownerId == uid`). File store requests. |
 | Controller | `users/{uid}.role == 'controller'` and `active` | Read all tenants. Administer businesses, invites, stores, store requests. Cannot write ledger data. |
 | Trusted administrator | Firebase Console / Admin SDK | Create controllers, delete data (account deletion), migrations. Bypasses rules. |
@@ -34,12 +34,15 @@ They can only be created by a trusted administrator, never through the app.
 
 **Identity and privilege**
 3. `role` and `businessId` on `users` are immutable; nobody can promote themselves.
-4. Self-registration must claim a matching `wholesalerInvites/{email}` **in the
-   same batch**, using the verified token email, and starts as `pending`/inactive.
+4. Self-registration needs a verified token email and creates `users/{uid}` and
+   `businesses/{uid}` **in one batch**, both `active`, with no store. A waiting
+   `wholesalerInvites/{email}` must be claimed in that batch rather than
+   bypassed; without one, `createdBy` is the user's own UID
+   ([ADR 0012](../adr/0012-open-sign-up-with-store-approval.md)).
 5. Only a controller can activate, suspend or edit a business.
 
 **Stores**
-6. Only a controller can create a store or change its name or status. Wholesalers file a `storeRequests` entry instead.
+6. Only a controller can create a store or change its name or status. Wholesalers file a `storeRequests` entry instead, at most one pending at a time: each request moves `storeRequestSlots/{uid}` onto itself in the same batch, and the slot moves only once its request has been decided.
 7. A suspended store stays readable but accepts no writes to itself, its accounts or its transactions.
 
 **Financial integrity**

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dialogs.dart';
+import 'formatting.dart';
 import 'l10n/l10n.dart';
 import 'services.dart';
 import 'privacy_screen.dart';
@@ -8,7 +10,7 @@ import 'theme.dart';
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({required this.registrationService, super.key});
 
-  final InvitationRegistrationService registrationService;
+  final RegistrationService registrationService;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -483,6 +485,271 @@ class _ActivationNote extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The last step of an uninvited sign-up: the business behind the account.
+///
+/// Shown after the email is verified and no invitation waits for it. The
+/// account it creates is active but has no store, so the workspace that opens
+/// next asks for a store request.
+class BusinessDetailsScreen extends StatefulWidget {
+  const BusinessDetailsScreen({
+    required this.email,
+    required this.authService,
+    required this.registrationService,
+    super.key,
+  });
+
+  final String email;
+  final AuthService authService;
+  final RegistrationService registrationService;
+
+  @override
+  State<BusinessDetailsScreen> createState() => _BusinessDetailsScreenState();
+}
+
+class _BusinessDetailsScreenState extends State<BusinessDetailsScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _business = TextEditingController();
+  final _owner = TextEditingController();
+  final _phone = TextEditingController();
+  bool _busy = false;
+  bool _signingOut = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _business.dispose();
+    _owner.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || _signingOut) return;
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // Success needs no navigation: the new profile reaches the auth gate,
+      // which replaces this screen with the workspace.
+      await widget.registrationService.completeSelfRegistration(
+        businessName: _business.text,
+        ownerName: _owner.text,
+        phone: _phone.text,
+      );
+    } on RegistrationFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = context.l10n.svcSignUpFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (mounted) setState(() => _error = context.l10n.authSignOutFailed);
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  String? _required(String? value, String message, int max) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return message;
+    if (text.length > max) return context.l10n.dialogNumberTooLong;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 64,
+        automaticallyImplyLeading: false,
+        title: Text(l10n.authCompleteInvitation, maxLines: 2),
+        actions: const [LanguageButton(), PrivacyMenuButton()],
+      ),
+      body: _RegistrationBackdrop(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final roomy = constraints.maxWidth >= 600;
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: roomy ? 28 : 16,
+                  vertical: roomy ? 36 : 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+                      side: BorderSide(color: palette.hairline),
+                    ),
+                    child: Padding(
+                      padding:
+                          EdgeInsets.all(roomy ? AppSpace.s8 : AppSpace.s6),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.authBusinessDetailsEyebrow,
+                              textAlign: TextAlign.center,
+                              style: context.eyebrowStyle,
+                            ),
+                            const SizedBox(height: AppSpace.s2),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                l10n.authBusinessDetailsTitle,
+                                textAlign: TextAlign.center,
+                                style: context.texts.headlineSmall,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.authBusinessDetailsBody,
+                              textAlign: TextAlign.center,
+                              style: context.texts.bodySmall?.copyWith(
+                                color: palette.subtle,
+                                height: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 28),
+                            TextFormField(
+                              controller: _business,
+                              enabled: !_busy,
+                              autofocus: true,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [
+                                AutofillHints.organizationName,
+                              ],
+                              decoration: InputDecoration(
+                                labelText: l10n.authBusinessName,
+                                prefixIcon: const Icon(
+                                  Icons.storefront_outlined,
+                                  size: 19,
+                                ),
+                              ),
+                              validator: (value) => _required(
+                                value,
+                                l10n.authEnterBusinessName,
+                                160,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _owner,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                              decoration: InputDecoration(
+                                labelText: l10n.authYourName,
+                                prefixIcon: const Icon(
+                                  Icons.person_outline,
+                                  size: 19,
+                                ),
+                              ),
+                              validator: (value) =>
+                                  _required(value, l10n.authEnterYourName, 120),
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _phone,
+                              enabled: !_busy,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumber,
+                              ],
+                              inputFormatters: [DigitInputFormatter.phone],
+                              onFieldSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: l10n.authBusinessPhone,
+                                prefixIcon: const Icon(
+                                  Icons.call_outlined,
+                                  size: 19,
+                                ),
+                              ),
+                              validator: (value) {
+                                if ((value?.trim().length ?? 0) > 32) {
+                                  return l10n.dialogNumberTooLong;
+                                }
+                                return phoneNumberError(
+                                  l10n,
+                                  value,
+                                  minDigits: 7,
+                                );
+                              },
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 16),
+                              _RegistrationErrorBanner(message: _error!),
+                            ],
+                            const SizedBox(height: 20),
+                            FilledButton.icon(
+                              onPressed: _busy || _signingOut ? null : _submit,
+                              icon: _busy
+                                  ? SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: context.colors.onPrimary,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.add_business_outlined,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                _busy
+                                    ? l10n.authCreatingWorkspace
+                                    : l10n.authCreateWorkspace,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: _signingOut ? null : _signOut,
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              child: Text(
+                                _signingOut
+                                    ? l10n.authSigningOut
+                                    : l10n.authUseDifferentAccount,
+                              ),
+                            ),
+                            PrivacyLinks(accountEmail: widget.email),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

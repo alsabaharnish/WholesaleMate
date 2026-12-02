@@ -17,7 +17,7 @@ class LoginScreen extends StatefulWidget {
   });
 
   final AuthService authService;
-  final InvitationRegistrationService registrationService;
+  final RegistrationService registrationService;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -297,7 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.mark_email_read_outlined, size: 20),
+                          const Icon(Icons.person_add_alt_1_outlined, size: 20),
                           const SizedBox(width: AppSpace.s2),
                           Flexible(
                             child: Text(

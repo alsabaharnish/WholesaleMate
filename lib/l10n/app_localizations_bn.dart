@@ -81,7 +81,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get authAccountCreatedVerify =>
-      'অ্যাকাউন্ট তৈরি হয়েছে। আমাদের পাঠানো ইমেইলটি যাচাই করুন, তারপর আমন্ত্রণ শেষ করতে ফিরে আসুন।';
+      'অ্যাকাউন্ট তৈরি হয়েছে। আমাদের পাঠানো ইমেইলটি যাচাই করুন, তারপর চালিয়ে যেতে এখানে ফিরে আসুন।';
 
   @override
   String get authAccountEmail => 'অ্যাকাউন্টের ইমেইল';
@@ -91,7 +91,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get authActivationNote =>
-      'প্রথমে আমন্ত্রিত ইমেইল ঠিকানা যাচাই করুন। এরপর ব্যবসার তথ্য খোলার আগে কন্ট্রোলার আপনার অ্যাকাউন্ট চালু করবেন।';
+      'ইমেইল যাচাইয়ের পর আপনার ব্যবসার তথ্য দিন। Impact Sol আপনার প্রথম স্টোরের অনুরোধ অনুমোদন করলে গ্রাহক, বিক্রি ও বাকির হিসাব চালু হবে।';
 
   @override
   String authAlreadyVerified(String action) {
@@ -106,10 +106,26 @@ class AppLocalizationsBn extends AppLocalizations {
       'অনুমোদনের অবস্থা নিজে থেকেই হালনাগাদ হয়। এই স্ক্রিন খোলা রেখে দিতে পারেন।';
 
   @override
+  String get authBusinessDetailsBody =>
+      'এই তথ্য আপনার অ্যাকাউন্টের সঙ্গে Impact Sol দেখতে পাবে। এরপর আপনার প্রথম স্টোরের অনুরোধ করুন; অনুমোদন পেলেই গ্রাহক ও বিক্রির হিসাব চালু হবে।';
+
+  @override
+  String get authBusinessDetailsEyebrow => 'ইমেইল যাচাই হয়েছে';
+
+  @override
+  String get authBusinessDetailsTitle => 'আপনার ব্যবসার তথ্য দিন';
+
+  @override
+  String get authBusinessName => 'ব্যবসার নাম';
+
+  @override
+  String get authBusinessPhone => 'মোবাইল নম্বর';
+
+  @override
   String get authCheckingVerification => 'যাচাই পরীক্ষা করা হচ্ছে…';
 
   @override
-  String get authCompleteInvitation => 'হোলসেলার আমন্ত্রণ সম্পন্ন করুন';
+  String get authCompleteInvitation => 'অ্যাকাউন্ট তৈরি করুন';
 
   @override
   String get authConfirmPassword => 'পাসওয়ার্ড আবার লিখুন';
@@ -122,7 +138,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get authCreateLoginBody =>
-      'সিস্টেম কন্ট্রোলার যে ইমেইল ঠিকানায় আমন্ত্রণ পাঠিয়েছেন, হুবহু সেটিই ব্যবহার করুন। পাসওয়ার্ড আপনি নিজেই ঠিক করবেন — অন্য কেউ তা দেখতে পারবে না।';
+      'আপনার ইমেইল ও নিজের পছন্দের একটি পাসওয়ার্ড দিয়ে সাইন আপ করুন। কোনো কন্ট্রোলার আমন্ত্রণ জানালে আমন্ত্রিত ইমেইলটিই ব্যবহার করুন।';
 
   @override
   String get authCreateLoginTitle => 'আপনার হোলসেলার অ্যাকাউন্ট তৈরি করুন';
@@ -131,11 +147,17 @@ class AppLocalizationsBn extends AppLocalizations {
   String get authCreatePassword => 'পাসওয়ার্ড তৈরি করুন';
 
   @override
+  String get authCreateWorkspace => 'আমার ওয়ার্কস্পেস তৈরি করুন';
+
+  @override
   String get authCreatingAccount => 'অ্যাকাউন্ট তৈরি হচ্ছে…';
 
   @override
   String get authCreatingAccountSemantics =>
       'অ্যাকাউন্ট তৈরি হচ্ছে। একটু অপেক্ষা করুন।';
+
+  @override
+  String get authCreatingWorkspace => 'আপনার ওয়ার্কস্পেস তৈরি হচ্ছে…';
 
   @override
   String authEmailDeveloper(String name, String email) {
@@ -151,7 +173,10 @@ class AppLocalizationsBn extends AppLocalizations {
   String get authEnterAccountEmail => 'অ্যাকাউন্টের ইমেইল লিখুন।';
 
   @override
-  String get authEnterInvitedEmail => 'আপনার আমন্ত্রিত ইমেইল লিখুন।';
+  String get authEnterBusinessName => 'আপনার ব্যবসার নাম লিখুন।';
+
+  @override
+  String get authEnterInvitedEmail => 'আপনার ইমেইল লিখুন।';
 
   @override
   String get authEnterPassword => 'আপনার পাসওয়ার্ড লিখুন।';
@@ -164,6 +189,9 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get authEnterValidEmailAddress => 'সঠিক ইমেইল ঠিকানা লিখুন।';
+
+  @override
+  String get authEnterYourName => 'আপনার নাম লিখুন।';
 
   @override
   String get authFeatureDues => 'WhatsApp রিমাইন্ডারসহ বাকির হিসাব';
@@ -191,13 +219,13 @@ class AppLocalizationsBn extends AppLocalizations {
   String get authIncompleteTitle => 'ব্যবসার প্রোফাইল অসম্পূর্ণ';
 
   @override
-  String get authInvitationOnly => 'শুধু আমন্ত্রিতদের জন্য';
+  String get authInvitationOnly => 'সাইন আপ ফ্রি';
 
   @override
-  String get authInvitedByController => 'কোনো কন্ট্রোলার আমন্ত্রণ জানিয়েছেন?';
+  String get authInvitedByController => 'WholesaleMate-এ নতুন?';
 
   @override
-  String get authInvitedEmail => 'আমন্ত্রিত ইমেইল';
+  String get authInvitedEmail => 'ইমেইল';
 
   @override
   String get authMarketingBody =>
@@ -383,10 +411,10 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get authVerifiedCompleting =>
-      'ইমেইল যাচাই হয়েছে। আপনার আমন্ত্রণ সম্পন্ন করা হচ্ছে…';
+      'ইমেইল যাচাই হয়েছে। আপনার অ্যাকাউন্ট তৈরি হচ্ছে…';
 
   @override
-  String get authVerifiedFinishRegistration => 'যাচাই করেছি — নিবন্ধন শেষ করুন';
+  String get authVerifiedFinishRegistration => 'যাচাই করেছি — চালিয়ে যান';
 
   @override
   String get authVerifiedMyEmail => 'আমার ইমেইল যাচাই করেছি';
@@ -397,7 +425,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String authVerifyBody(String email) {
-    return 'Firebase আপনার $email ঠিকানায় একটি যাচাইকরণ লিংক পাঠিয়েছে। লিংকটি খুলুন, তারপর আমন্ত্রণ নিরাপদে সম্পন্ন করতে এখানে ফিরে আসুন।';
+    return 'Firebase আপনার $email ঠিকানায় একটি যাচাইকরণ লিংক পাঠিয়েছে। লিংকটি খুলুন, তারপর চালিয়ে যেতে এখানে ফিরে আসুন।';
   }
 
   @override
@@ -409,7 +437,10 @@ class AppLocalizationsBn extends AppLocalizations {
       'যাচাই হয়েছে কিনা দেখা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।';
 
   @override
-  String get authVerifyTitle => 'আমন্ত্রিত ইমেইল যাচাই করুন';
+  String get authVerifyTitle => 'আপনার ইমেইল যাচাই করুন';
+
+  @override
+  String get authYourName => 'আপনার নাম';
 
   @override
   String get calcAdd => 'যোগ';
@@ -3078,6 +3109,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get svcCreateInviteFailed => 'হোলসেলারের আমন্ত্রণ তৈরি করা যায়নি।';
 
   @override
+  String get svcEmailInvalid => 'সঠিক একটি ইমেইল ঠিকানা লিখুন।';
+
+  @override
   String get svcEmailNotVerified =>
       'ইমেইল এখনো যাচাই হয়নি। আমাদের পাঠানো লিংকটি খুলে আবার চেষ্টা করুন।';
 
@@ -3086,9 +3120,6 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get svcEmailWithoutSlash => 'স্ল্যাশ (/) ছাড়া সঠিক ইমেইল লিখুন।';
-
-  @override
-  String get svcInvitationClosed => 'এই আমন্ত্রণ আগেই সম্পন্ন বা বাতিল হয়েছে।';
 
   @override
   String get svcInvitationExists => 'এই ইমেইলে আগেই একটি আমন্ত্রণ আছে।';
@@ -3102,16 +3133,8 @@ class AppLocalizationsBn extends AppLocalizations {
       'এই আমন্ত্রণ সম্পন্ন করা যাচ্ছে না। আমন্ত্রণটি সক্রিয় আছে এবং এই ইমেইলেই পাঠানো হয়েছে কি না, তা আপনার কন্ট্রোলারকে দেখতে বলুন।';
 
   @override
-  String get svcInvitedEmailInvalid =>
-      'যে ইমেইলে আমন্ত্রণ পেয়েছেন, সেটি সঠিকভাবে লিখুন।';
-
-  @override
   String get svcNoEmailForAccount =>
       'Firebase এই অ্যাকাউন্টের কোনো ইমেইল দেয়নি।';
-
-  @override
-  String get svcNoInvitation =>
-      'যাচাই করা এই ইমেইলের জন্য WholesaleMate-এর কোনো আমন্ত্রণ নেই।';
 
   @override
   String get svcOwnerNameLength =>
@@ -3150,6 +3173,14 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get svcSignInToVerify => 'ইমেইল যাচাই করতে আবার সাইন ইন করুন।';
+
+  @override
+  String get svcSignUpFailed =>
+      'ওয়ার্কস্পেস তৈরি করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।';
+
+  @override
+  String get svcSignUpNotAllowed =>
+      'এই অ্যাকাউন্ট চালু করা যায়নি। আমন্ত্রণ পেয়ে থাকলে কন্ট্রোলারকে আমন্ত্রণটি দেখতে বলুন; না হলে সাইন আউট করে আবার চেষ্টা করুন।';
 
   @override
   String get svcStoreStatusFailed => 'স্টোরের অবস্থা বদলানো যায়নি।';

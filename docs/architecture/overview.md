@@ -29,7 +29,7 @@ flowchart LR
 
 | Actor | What they do |
 | --- | --- |
-| **System controller** | Operates the service. Invites wholesalers, activates or suspends them, approves store requests, suspends stores, sends password-reset emails, sees service-wide figures. |
+| **System controller** | Operates the service. Invites wholesalers (optional; anyone may sign up), activates or suspends them, approves store requests, suspends stores, sends password-reset emails, sees service-wide figures. |
 | **Wholesaler** | Runs one or more stores. Manages retail customers, sales, payments, dues, reports and statements for their own stores only. |
 | **Retail customer** | Never signs in. Receives statements and due reminders through WhatsApp, SMS or the share sheet. |
 
@@ -51,7 +51,7 @@ flowchart TB
   UI[Screens and widgets<br/>home_screen, controller_dashboard, login_screen,<br/>register_screen, reports_page, statement_screen,<br/>dialogs, widgets, privacy_screen]
   APP[App shell and controllers<br/>main.dart: AuthGate, RoleGate, WorkspaceRoutes<br/>app_lock, appearance, l10n/LocaleController]
   DOMAIN[Domain logic, pure Dart<br/>models, reports, statement, business_figures,<br/>accounting_calculator, formatting]
-  DATA[Data services<br/>services.dart: AuthService, ProfileService,<br/>InvitationRegistrationService, FirestoreService,<br/>SystemControllerService]
+  DATA[Data services<br/>services.dart: AuthService, ProfileService,<br/>RegistrationService, FirestoreService,<br/>SystemControllerService]
   UI --> APP
   UI --> DOMAIN
   UI --> DATA
@@ -82,12 +82,14 @@ stateDiagram-v2
   [*] --> Splash
   Splash --> Login: no Firebase user
   Splash --> RoleGate: signed in
-  RoleGate --> InvitationVerification: no users/{uid} profile yet, or wholesaler email not verified
-  RoleGate --> Pending: status = pending
+  RoleGate --> EmailVerification: no users/{uid} profile yet, or wholesaler email not verified
+  RoleGate --> Pending: status = pending (accounts from before open sign-up)
   RoleGate --> Suspended: inactive or suspended
   RoleGate --> ControllerDashboard: role = controller
   RoleGate --> HomeScreen: role = wholesaler and businessId == uid
-  InvitationVerification --> RoleGate: verified and registration completed
+  EmailVerification --> BusinessDetails: verified, no waiting invitation
+  BusinessDetails --> RoleGate: profile and business created
+  EmailVerification --> RoleGate: verified and invitation claimed
 ```
 
 `AuthGate` listens to `authStateChanges`. `_RoleGate` listens to the

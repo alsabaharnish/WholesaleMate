@@ -220,8 +220,24 @@ class ProfileService {
       .map((doc) => doc.exists ? AppUserProfile.fromDocument(doc) : null);
 }
 
-class InvitationRegistrationService {
-  InvitationRegistrationService({
+/// What [RegistrationService.completeRegistration] needs next.
+enum RegistrationStep {
+  /// The profile and business were created; the workspace opens by itself.
+  done,
+
+  /// No invitation waits for this email: the person signs up on their own
+  /// and must give their business details first.
+  needsBusinessDetails,
+}
+
+/// Creates wholesaler accounts.
+///
+/// Anyone may sign up. An account holds no store, and so no ledger, until
+/// the controller approves a store request. A waiting invitation for the
+/// verified email is claimed instead, which copies the details the
+/// controller entered.
+class RegistrationService {
+  RegistrationService({
     FirebaseAuth? auth,
     FirebaseFirestore? firestore,
   })  : _auth = auth ?? FirebaseAuth.instance,
@@ -238,7 +254,7 @@ class InvitationRegistrationService {
   }) async {
     final normalizedEmail = _normalizeEmail(email);
     if (!normalizedEmail.contains('@') || normalizedEmail.contains('/')) {
-      throw RegistrationFailure(L10n.current.svcInvitedEmailInvalid);
+      throw RegistrationFailure(L10n.current.svcEmailInvalid);
     }
 
     UserCredential credential;
@@ -268,7 +284,7 @@ class InvitationRegistrationService {
     }
   }
 
-  /// Sends another verification message for an unfinished invitation login.
+  /// Sends another verification message for an unfinished sign-up.
   ///
   /// Returns false, having sent nothing, when the address turns out to be
   /// verified already, so the screen can say so rather than claim that an
@@ -304,18 +320,21 @@ class InvitationRegistrationService {
   }
 
   /// Refreshes Firebase Auth and proves that the current user controls the
-  /// invited inbox. Active legacy accounts use this without re-claiming an
-  /// invitation; new accounts continue into [completeRegistration].
+  /// inbox. Existing accounts use this without registering again; new
+  /// accounts continue into [completeRegistration].
   Future<void> refreshEmailVerification() async {
     await _requireVerifiedUser();
   }
 
-  /// Claims the invitation only after Firebase confirms email ownership.
+  /// Finishes a sign-up once Firebase confirms the email address.
   ///
-  /// Keeping this as a separate atomic batch prevents a guessed invitation
-  /// address from reserving the business before its real owner clicks the
-  /// verification link.
-  Future<void> completeRegistration() async {
+  /// A waiting invitation for the address is claimed, with the details the
+  /// controller entered. Without one, nothing is written and the caller asks
+  /// for the business details, then calls [completeSelfRegistration].
+  ///
+  /// Writing only after verification prevents someone from reserving an
+  /// address, or claiming its invitation, before its owner clicks the link.
+  Future<RegistrationStep> completeRegistration() async {
     final user = await _requireVerifiedUser();
     final normalizedEmail = _normalizeEmail(user.email ?? '');
     if (normalizedEmail.isEmpty) {
@@ -326,36 +345,23 @@ class InvitationRegistrationService {
       final inviteRef =
           _firestore.collection('wholesalerInvites').doc(normalizedEmail);
       final inviteSnapshot = await inviteRef.get();
-      if (!inviteSnapshot.exists) {
-        throw RegistrationFailure(L10n.current.svcNoInvitation);
+      if (!inviteSnapshot.exists ||
+          !WholesalerInvite.fromDocument(inviteSnapshot).isWaiting) {
+        return RegistrationStep.needsBusinessDetails;
       }
       final invite = WholesalerInvite.fromDocument(inviteSnapshot);
-      if (!invite.isWaiting) {
-        throw RegistrationFailure(L10n.current.svcInvitationClosed);
-      }
 
       final now = FieldValue.serverTimestamp();
       final batch = _firestore.batch();
-      batch.set(_firestore.collection('users').doc(user.uid), {
-        'email': normalizedEmail,
-        'displayName': invite.ownerName,
-        'role': 'wholesaler',
-        'active': false,
-        'status': 'pending',
-        'businessId': user.uid,
-        'createdAt': now,
-        'updatedAt': now,
-      });
-      batch.set(_firestore.collection('businesses').doc(user.uid), {
-        'businessName': invite.businessName,
-        'ownerName': invite.ownerName,
-        'email': normalizedEmail,
-        'phone': invite.phone,
-        'status': 'pending',
-        'createdBy': invite.createdBy,
-        'createdAt': now,
-        'updatedAt': now,
-      });
+      _addAccount(
+        batch,
+        uid: user.uid,
+        email: normalizedEmail,
+        businessName: invite.businessName,
+        ownerName: invite.ownerName,
+        phone: invite.phone,
+        createdBy: invite.createdBy,
+      );
       batch.update(inviteRef, {
         'status': 'registered',
         'claimedBy': user.uid,
@@ -363,6 +369,7 @@ class InvitationRegistrationService {
         'updatedAt': now,
       });
       await batch.commit();
+      return RegistrationStep.done;
     } on FirebaseException catch (error) {
       throw RegistrationFailure(
         error.code == 'permission-denied'
@@ -370,6 +377,74 @@ class InvitationRegistrationService {
             : L10n.current.svcInvitationFailed,
       );
     }
+  }
+
+  /// Opens an account for someone who signed up without an invitation.
+  ///
+  /// The account is active at once but has no store; the workspace asks for
+  /// a store request, which the controller reviews.
+  Future<void> completeSelfRegistration({
+    required String businessName,
+    required String ownerName,
+    required String phone,
+  }) async {
+    final user = await _requireVerifiedUser();
+    final normalizedEmail = _normalizeEmail(user.email ?? '');
+    if (normalizedEmail.isEmpty) {
+      throw RegistrationFailure(L10n.current.svcNoEmailForAccount);
+    }
+    try {
+      final batch = _firestore.batch();
+      _addAccount(
+        batch,
+        uid: user.uid,
+        email: normalizedEmail,
+        businessName: businessName.trim(),
+        ownerName: ownerName.trim(),
+        phone: phone.trim(),
+        createdBy: user.uid,
+      );
+      await batch.commit();
+    } on FirebaseException catch (error) {
+      throw RegistrationFailure(
+        error.code == 'permission-denied'
+            ? L10n.current.svcSignUpNotAllowed
+            : L10n.current.svcSignUpFailed,
+      );
+    }
+  }
+
+  /// The profile and business of a new, active wholesaler account.
+  void _addAccount(
+    WriteBatch batch, {
+    required String uid,
+    required String email,
+    required String businessName,
+    required String ownerName,
+    required String phone,
+    required String createdBy,
+  }) {
+    final now = FieldValue.serverTimestamp();
+    batch.set(_firestore.collection('users').doc(uid), {
+      'email': email,
+      'displayName': ownerName,
+      'role': 'wholesaler',
+      'active': true,
+      'status': 'active',
+      'businessId': uid,
+      'createdAt': now,
+      'updatedAt': now,
+    });
+    batch.set(_firestore.collection('businesses').doc(uid), {
+      'businessName': businessName,
+      'ownerName': ownerName,
+      'email': email,
+      'phone': phone,
+      'status': 'active',
+      'createdBy': createdBy,
+      'createdAt': now,
+      'updatedAt': now,
+    });
   }
 
   Future<User> _requireVerifiedUser() async {
@@ -573,8 +648,19 @@ class FirestoreService {
 
   /// Files a request to open a new store. The store itself does not exist yet
   /// and cannot be used until the controller approves it.
-  Future<WriteOutcome> createStoreRequest(StoreRequest request) =>
-      _acknowledge(_storeRequests.add(request.toCreateMap(ownerId: ownerId)));
+  ///
+  /// The request moves this wholesaler's slot onto itself in the same batch;
+  /// the rules refuse that while an earlier request is still pending.
+  Future<WriteOutcome> createStoreRequest(StoreRequest request) {
+    final requestRef = _storeRequests.doc();
+    final batch = _firestore.batch()
+      ..set(requestRef, request.toCreateMap(ownerId: ownerId))
+      ..set(_firestore.collection('storeRequestSlots').doc(ownerId), {
+        'requestId': requestRef.id,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    return _acknowledge(batch.commit());
+  }
 
   /// Updates the contact details of a store. The name and status are owned by
   /// the controller and are rejected by the rules if included here.

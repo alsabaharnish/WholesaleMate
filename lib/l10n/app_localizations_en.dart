@@ -81,7 +81,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authAccountCreatedVerify =>
-      'Account created. Verify the email we sent, then return to finish the invitation.';
+      'Account created. Verify the email we sent, then return here to continue.';
 
   @override
   String get authAccountEmail => 'Account email';
@@ -91,7 +91,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authActivationNote =>
-      'First verify the invited email address. After that, the controller activates your account before business data opens.';
+      'After you verify your email, add your business. Customers, sales and dues open once Impact Sol approves your first store request.';
 
   @override
   String authAlreadyVerified(String action) {
@@ -106,10 +106,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Approval status refreshes automatically. You can safely leave this screen open.';
 
   @override
+  String get authBusinessDetailsBody =>
+      'Impact Sol sees these details with your account. Next, request your first store; customers and sales open once it is approved.';
+
+  @override
+  String get authBusinessDetailsEyebrow => 'Email verified';
+
+  @override
+  String get authBusinessDetailsTitle => 'Tell us about your business';
+
+  @override
+  String get authBusinessName => 'Business name';
+
+  @override
+  String get authBusinessPhone => 'Mobile number';
+
+  @override
   String get authCheckingVerification => 'Checking verification…';
 
   @override
-  String get authCompleteInvitation => 'Complete wholesaler invitation';
+  String get authCompleteInvitation => 'Create account';
 
   @override
   String get authConfirmPassword => 'Confirm password';
@@ -122,7 +138,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authCreateLoginBody =>
-      'Use the exact email address the system controller invited. You choose your own password — nobody else can see it.';
+      'Sign up with your email and a password of your own. If a controller invited you, use the invited email.';
 
   @override
   String get authCreateLoginTitle => 'Create your wholesaler account';
@@ -131,10 +147,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authCreatePassword => 'Create password';
 
   @override
+  String get authCreateWorkspace => 'Create my workspace';
+
+  @override
   String get authCreatingAccount => 'Creating account…';
 
   @override
   String get authCreatingAccountSemantics => 'Creating account. Please wait.';
+
+  @override
+  String get authCreatingWorkspace => 'Creating your workspace…';
 
   @override
   String authEmailDeveloper(String name, String email) {
@@ -150,7 +172,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authEnterAccountEmail => 'Enter the account email.';
 
   @override
-  String get authEnterInvitedEmail => 'Enter your invited email.';
+  String get authEnterBusinessName => 'Enter your business name.';
+
+  @override
+  String get authEnterInvitedEmail => 'Enter your email.';
 
   @override
   String get authEnterPassword => 'Enter your password.';
@@ -163,6 +188,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authEnterValidEmailAddress => 'Enter a valid email address.';
+
+  @override
+  String get authEnterYourName => 'Enter your name.';
 
   @override
   String get authFeatureDues => 'Due tracking with WhatsApp reminders';
@@ -190,13 +218,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authIncompleteTitle => 'Business profile is incomplete';
 
   @override
-  String get authInvitationOnly => 'Invitation-only access';
+  String get authInvitationOnly => 'Free to sign up';
 
   @override
-  String get authInvitedByController => 'Invited by a controller?';
+  String get authInvitedByController => 'New to WholesaleMate?';
 
   @override
-  String get authInvitedEmail => 'Invited email';
+  String get authInvitedEmail => 'Email';
 
   @override
   String get authMarketingBody =>
@@ -381,11 +409,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authVerifiedCompleting =>
-      'Email verified. Completing your invitation…';
+      'Email verified. Setting up your account…';
 
   @override
-  String get authVerifiedFinishRegistration =>
-      'I verified — finish registration';
+  String get authVerifiedFinishRegistration => 'I verified — continue';
 
   @override
   String get authVerifiedMyEmail => 'I verified my email';
@@ -396,7 +423,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String authVerifyBody(String email) {
-    return 'Open the verification link Firebase sent to $email. Then return here to securely finish the invitation.';
+    return 'Open the verification link Firebase sent to $email. Then return here to continue.';
   }
 
   @override
@@ -408,7 +435,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not check verification. Check your connection and try again.';
 
   @override
-  String get authVerifyTitle => 'Verify your invited email';
+  String get authVerifyTitle => 'Verify your email';
+
+  @override
+  String get authYourName => 'Your name';
 
   @override
   String get calcAdd => 'Add';
@@ -3136,6 +3166,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not create the wholesaler invitation.';
 
   @override
+  String get svcEmailInvalid => 'Enter a valid email address.';
+
+  @override
   String get svcEmailNotVerified =>
       'Email is not verified yet. Open the link we sent, then try again.';
 
@@ -3144,10 +3177,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get svcEmailWithoutSlash => 'Enter a valid email without a slash.';
-
-  @override
-  String get svcInvitationClosed =>
-      'This invitation has already been completed or cancelled.';
 
   @override
   String get svcInvitationExists =>
@@ -3162,15 +3191,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'This invitation cannot be completed. Ask your controller to check that the invitation is active and uses this email.';
 
   @override
-  String get svcInvitedEmailInvalid => 'Enter a valid invited email address.';
-
-  @override
   String get svcNoEmailForAccount =>
       'Firebase did not return an email for this account.';
-
-  @override
-  String get svcNoInvitation =>
-      'No WholesaleMate invitation exists for this verified email.';
 
   @override
   String get svcOwnerNameLength =>
@@ -3211,6 +3233,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get svcSignInToVerify => 'Sign in again to verify your email.';
+
+  @override
+  String get svcSignUpFailed =>
+      'Could not create your workspace. Check your connection and try again.';
+
+  @override
+  String get svcSignUpNotAllowed =>
+      'This account could not be set up. If you were invited, ask your controller to check the invitation; otherwise sign out and try again.';
 
   @override
   String get svcStoreStatusFailed => 'Could not update the store status.';

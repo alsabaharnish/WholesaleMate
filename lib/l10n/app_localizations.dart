@@ -215,7 +215,7 @@ abstract class AppLocalizations {
   /// No description provided for @authAccountCreatedVerify.
   ///
   /// In en, this message translates to:
-  /// **'Account created. Verify the email we sent, then return to finish the invitation.'**
+  /// **'Account created. Verify the email we sent, then return here to continue.'**
   String get authAccountCreatedVerify;
 
   /// No description provided for @authAccountEmail.
@@ -233,7 +233,7 @@ abstract class AppLocalizations {
   /// No description provided for @authActivationNote.
   ///
   /// In en, this message translates to:
-  /// **'First verify the invited email address. After that, the controller activates your account before business data opens.'**
+  /// **'After you verify your email, add your business. Customers, sales and dues open once Impact Sol approves your first store request.'**
   String get authActivationNote;
 
   /// Shown after Resend when the address turned out to be verified already. {action} is the label of the button that continues.
@@ -254,6 +254,36 @@ abstract class AppLocalizations {
   /// **'Approval status refreshes automatically. You can safely leave this screen open.'**
   String get authApprovalRefreshes;
 
+  /// No description provided for @authBusinessDetailsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Impact Sol sees these details with your account. Next, request your first store; customers and sales open once it is approved.'**
+  String get authBusinessDetailsBody;
+
+  /// No description provided for @authBusinessDetailsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Email verified'**
+  String get authBusinessDetailsEyebrow;
+
+  /// No description provided for @authBusinessDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us about your business'**
+  String get authBusinessDetailsTitle;
+
+  /// No description provided for @authBusinessName.
+  ///
+  /// In en, this message translates to:
+  /// **'Business name'**
+  String get authBusinessName;
+
+  /// No description provided for @authBusinessPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number'**
+  String get authBusinessPhone;
+
   /// No description provided for @authCheckingVerification.
   ///
   /// In en, this message translates to:
@@ -263,7 +293,7 @@ abstract class AppLocalizations {
   /// No description provided for @authCompleteInvitation.
   ///
   /// In en, this message translates to:
-  /// **'Complete wholesaler invitation'**
+  /// **'Create account'**
   String get authCompleteInvitation;
 
   /// No description provided for @authConfirmPassword.
@@ -287,7 +317,7 @@ abstract class AppLocalizations {
   /// No description provided for @authCreateLoginBody.
   ///
   /// In en, this message translates to:
-  /// **'Use the exact email address the system controller invited. You choose your own password — nobody else can see it.'**
+  /// **'Sign up with your email and a password of your own. If a controller invited you, use the invited email.'**
   String get authCreateLoginBody;
 
   /// No description provided for @authCreateLoginTitle.
@@ -302,6 +332,12 @@ abstract class AppLocalizations {
   /// **'Create password'**
   String get authCreatePassword;
 
+  /// No description provided for @authCreateWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Create my workspace'**
+  String get authCreateWorkspace;
+
   /// No description provided for @authCreatingAccount.
   ///
   /// In en, this message translates to:
@@ -313,6 +349,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Creating account. Please wait.'**
   String get authCreatingAccountSemantics;
+
+  /// No description provided for @authCreatingWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating your workspace…'**
+  String get authCreatingWorkspace;
 
   /// Screen reader label for the developer credit link.
   ///
@@ -332,10 +374,16 @@ abstract class AppLocalizations {
   /// **'Enter the account email.'**
   String get authEnterAccountEmail;
 
+  /// No description provided for @authEnterBusinessName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your business name.'**
+  String get authEnterBusinessName;
+
   /// No description provided for @authEnterInvitedEmail.
   ///
   /// In en, this message translates to:
-  /// **'Enter your invited email.'**
+  /// **'Enter your email.'**
   String get authEnterInvitedEmail;
 
   /// No description provided for @authEnterPassword.
@@ -361,6 +409,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a valid email address.'**
   String get authEnterValidEmailAddress;
+
+  /// No description provided for @authEnterYourName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your name.'**
+  String get authEnterYourName;
 
   /// No description provided for @authFeatureDues.
   ///
@@ -413,19 +467,19 @@ abstract class AppLocalizations {
   /// No description provided for @authInvitationOnly.
   ///
   /// In en, this message translates to:
-  /// **'Invitation-only access'**
+  /// **'Free to sign up'**
   String get authInvitationOnly;
 
   /// No description provided for @authInvitedByController.
   ///
   /// In en, this message translates to:
-  /// **'Invited by a controller?'**
+  /// **'New to WholesaleMate?'**
   String get authInvitedByController;
 
   /// No description provided for @authInvitedEmail.
   ///
   /// In en, this message translates to:
-  /// **'Invited email'**
+  /// **'Email'**
   String get authInvitedEmail;
 
   /// No description provided for @authMarketingBody.
@@ -743,13 +797,13 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifiedCompleting.
   ///
   /// In en, this message translates to:
-  /// **'Email verified. Completing your invitation…'**
+  /// **'Email verified. Setting up your account…'**
   String get authVerifiedCompleting;
 
   /// No description provided for @authVerifiedFinishRegistration.
   ///
   /// In en, this message translates to:
-  /// **'I verified — finish registration'**
+  /// **'I verified — continue'**
   String get authVerifiedFinishRegistration;
 
   /// No description provided for @authVerifiedMyEmail.
@@ -767,7 +821,7 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyBody.
   ///
   /// In en, this message translates to:
-  /// **'Open the verification link Firebase sent to {email}. Then return here to securely finish the invitation.'**
+  /// **'Open the verification link Firebase sent to {email}. Then return here to continue.'**
   String authVerifyBody(String email);
 
   /// Shown when the account email is unknown.
@@ -785,8 +839,14 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Verify your invited email'**
+  /// **'Verify your email'**
   String get authVerifyTitle;
+
+  /// No description provided for @authYourName.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get authYourName;
 
   /// No description provided for @calcAdd.
   ///
@@ -4935,6 +4995,12 @@ abstract class AppLocalizations {
   /// **'Could not create the wholesaler invitation.'**
   String get svcCreateInviteFailed;
 
+  /// No description provided for @svcEmailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
+  String get svcEmailInvalid;
+
   /// No description provided for @svcEmailNotVerified.
   ///
   /// In en, this message translates to:
@@ -4952,12 +5018,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a valid email without a slash.'**
   String get svcEmailWithoutSlash;
-
-  /// No description provided for @svcInvitationClosed.
-  ///
-  /// In en, this message translates to:
-  /// **'This invitation has already been completed or cancelled.'**
-  String get svcInvitationClosed;
 
   /// No description provided for @svcInvitationExists.
   ///
@@ -4977,23 +5037,11 @@ abstract class AppLocalizations {
   /// **'This invitation cannot be completed. Ask your controller to check that the invitation is active and uses this email.'**
   String get svcInvitationNotAllowed;
 
-  /// No description provided for @svcInvitedEmailInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a valid invited email address.'**
-  String get svcInvitedEmailInvalid;
-
   /// No description provided for @svcNoEmailForAccount.
   ///
   /// In en, this message translates to:
   /// **'Firebase did not return an email for this account.'**
   String get svcNoEmailForAccount;
-
-  /// No description provided for @svcNoInvitation.
-  ///
-  /// In en, this message translates to:
-  /// **'No WholesaleMate invitation exists for this verified email.'**
-  String get svcNoInvitation;
 
   /// No description provided for @svcOwnerNameLength.
   ///
@@ -5060,6 +5108,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign in again to verify your email.'**
   String get svcSignInToVerify;
+
+  /// No description provided for @svcSignUpFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create your workspace. Check your connection and try again.'**
+  String get svcSignUpFailed;
+
+  /// No description provided for @svcSignUpNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This account could not be set up. If you were invited, ask your controller to check the invitation; otherwise sign out and try again.'**
+  String get svcSignUpNotAllowed;
 
   /// No description provided for @svcStoreStatusFailed.
   ///

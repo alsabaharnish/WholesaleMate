@@ -14,6 +14,7 @@ The in-app and public deletion paths send requests to `connect@impact-sol.com`. 
 | `storeCustomers` | `ownerId == uid` |
 | `customers` | `ownerId == uid` |
 | `storeRequests` | `ownerId == uid` |
+| `storeRequestSlots` | document ID `uid` |
 | `stores` | `ownerId == uid` |
 | `businesses` | document ID `uid` |
 | `users` | document ID `uid` |

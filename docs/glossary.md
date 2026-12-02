@@ -18,7 +18,7 @@
 | **All stores** | The combined view across every *active* store of a wholesaler. |
 | **Controller** / **system controller** | Impact Sol operator who runs the service. Cross-tenant read; administers accounts and stores; cannot write ledgers. |
 | **Control Center** | The controller's dashboard in the app. |
-| **Invitation** | `wholesalerInvites/{email}` created by a controller; the only way to become a wholesaler. |
+| **Invitation** | `wholesalerInvites/{email}` created by a controller. Optional since open sign-up: it pre-fills the business, and a waiting one must be claimed by its email. |
 | **Pending / active / suspended** | Account or store status. Only `active` allows use; `suspended` stores stay readable. |
 | **Inactive customer** | A customer or account switched off; history kept, no new entries. |
 | **Tenant** | One wholesaler's data, isolated by `ownerId`. |

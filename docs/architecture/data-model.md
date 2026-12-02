@@ -19,6 +19,8 @@ erDiagram
   WHOLESALER_INVITES |o--o| USERS : "claimedBy"
   BUSINESSES ||--o{ STORES : "ownerId"
   BUSINESSES ||--o{ STORE_REQUESTS : "ownerId"
+  BUSINESSES ||--o| STORE_REQUEST_SLOTS : "uid"
+  STORE_REQUEST_SLOTS |o--|| STORE_REQUESTS : "requestId"
   BUSINESSES ||--o{ CUSTOMERS : "ownerId"
   STORES ||--o{ STORE_CUSTOMERS : "storeId"
   CUSTOMERS ||--o{ STORE_CUSTOMERS : "customerId"
@@ -51,7 +53,8 @@ The authorisation record for every signed-in person.
 | `businessId` | string ≤128 | Wholesaler: equals own `uid`. Controller: empty string. Immutable. |
 
 Read: the user themselves or a controller. Create: wholesaler self-registration
-only, in the same batch that claims a matching invite. Update: controller. Delete: never.
+only, with a verified email, in the same batch as `businesses/{uid}` (and the
+invite claim when a waiting invite exists). Update: controller. Delete: never.
 
 ### `businesses/{uid}`
 
@@ -59,12 +62,12 @@ The wholesaler umbrella account (for example "Khan Trade"). Document id = the wh
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `businessName` | string, 1–160 | Copied from the invite on registration. |
+| `businessName` | string, 1–160 | Copied from the invite on registration, or typed at sign-up. |
 | `ownerName` | string, 1–120 | |
 | `email` | string, 3–254 | Immutable. |
 | `phone` | string, 7–32 | |
 | `status` | `pending` \| `active` \| `suspended` | Transitions: pending → active/suspended; active ↔ suspended. |
-| `createdBy` | string ≤128 | Controller UID from the invite. Immutable. |
+| `createdBy` | string ≤128 | Controller UID from the invite, or the wholesaler's own UID for a sign-up without one. Immutable. |
 
 ### `wholesalerInvites/{email}`
 
@@ -104,6 +107,20 @@ A wholesaler's application to open a store.
 | `rejectionReason` | string ≤500 | Only on `rejected`. |
 | `reviewedBy`, `reviewedAt` | string, timestamp | Set when reviewed. |
 | `storeId` | string ≤128 | Set only on `approved`; the store created in the same batch. |
+
+### `storeRequestSlots/{uid}`
+
+Limits a wholesaler to one pending store request
+([ADR 0012](../adr/0012-open-sign-up-with-store-approval.md)).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `requestId` | string 1–128 | The wholesaler's latest store request. |
+| `updatedAt` | timestamp | Server time of the move. |
+
+Read: the wholesaler or a controller. Create/update: the wholesaler, only in the
+same batch that creates the request it names, and an update only once the
+request it named before is no longer `pending`. Delete: never.
 
 ### `customers/{customerId}`
 

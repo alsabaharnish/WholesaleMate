@@ -36,7 +36,7 @@ Future<_FakeAuthService> _pumpLogin(WidgetTester tester) async {
     localizationsDelegates: appLocalizationsDelegates,
     home: LoginScreen(
       authService: auth,
-      registrationService: InvitationRegistrationService(
+      registrationService: RegistrationService(
         auth: _FakeFirebaseAuth(),
         firestore: _FakeFirestore(),
       ),
