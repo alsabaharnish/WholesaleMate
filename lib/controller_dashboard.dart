@@ -513,8 +513,15 @@ class _ControllerDashboardState extends State<ControllerDashboard> {
         return StreamBuilder<List<WholesalerInvite>>(
           stream: _invites,
           builder: (context, inviteSnapshot) {
+            // A stream that was just re-opened by Try again still carries
+            // the old error until its first event; while it is waiting that
+            // error is stale, and showing it makes the retry look dead.
+            Object? live(AsyncSnapshot<Object?> snapshot) =>
+                snapshot.connectionState == ConnectionState.waiting
+                    ? null
+                    : snapshot.error;
             final error =
-                businessSnapshot.error ?? inviteSnapshot.error ?? _storeError;
+                live(businessSnapshot) ?? live(inviteSnapshot) ?? _storeError;
             final loading = error == null &&
                 [
                   businessSnapshot.data,

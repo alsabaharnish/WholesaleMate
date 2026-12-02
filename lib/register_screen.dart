@@ -124,7 +124,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        actions: const [LanguageButton(), PrivacyMenuButton()],
+        // Hidden while the account is being created: that ends by closing
+        // the top route, which must be this form and not a sheet or page
+        // opened over it in the meantime.
+        actions: _busy ? null : const [LanguageButton(), PrivacyMenuButton()],
         toolbarHeight: 64,
         title: Text(
           context.l10n.authCompleteInvitation,

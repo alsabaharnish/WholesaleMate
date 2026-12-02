@@ -157,8 +157,10 @@ DateTime _startOfDay(DateTime value) =>
 /// form expected by `wa.me` and `tel:` links.
 String normalizeBangladeshPhone(String value) {
   // Bangla digits are converted first, or `\D` would strip them all.
-  var digits = asciiDigits(value).replaceAll(RegExp(r'\D'), '');
+  final text = asciiDigits(value).trim();
+  var digits = text.replaceAll(RegExp(r'\D'), '');
   // `00` is the international dialling prefix, the same as a leading `+`.
+  final international = text.startsWith('+') || digits.startsWith('00');
   if (digits.startsWith('00')) digits = digits.substring(2);
   if (digits.isEmpty) return digits;
   // "+880 01712-345678": the local trunk 0 typed after the country code.
@@ -166,6 +168,10 @@ String normalizeBangladeshPhone(String value) {
   // refuse it with one.
   if (digits.startsWith('8800')) return '880${digits.substring(4)}';
   if (digits.startsWith('880')) return digits;
+  // A number written with its own country code (a customer abroad, such as
+  // "+1 415…") is already complete. Only one that goes on with a 0 is a
+  // local number with a stray plus.
+  if (international && !digits.startsWith('0')) return digits;
   if (digits.startsWith('0')) return '88$digits';
   if (digits.startsWith('1')) return '880$digits';
   return digits;
@@ -237,6 +243,18 @@ String paymentMethodLabel(AppLocalizations l10n, String method) =>
       'Other' => l10n.dialogPaymentMethodOther,
       final other => other,
     };
+
+/// How a promised payment day reads beside a due: "Promised to pay today",
+/// "... on 15 Dec 2026", or how long ago the day passed unpaid.
+///
+/// [daysUntil] is the number of calendar days from today to [promised]:
+/// zero today, negative once the day has passed.
+String promiseLabel(AppLocalizations l10n, DateTime promised, int daysUntil) {
+  if (daysUntil < 0) return l10n.termsPromiseMissed(-daysUntil);
+  if (daysUntil == 0) return l10n.termsPromisedToday;
+  if (daysUntil == 1) return l10n.termsPromisedTomorrow;
+  return l10n.termsPromisedOn(formatDate(promised));
+}
 
 /// The first letter used for avatars, safe for empty names.
 String initialOf(String value) {

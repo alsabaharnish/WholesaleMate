@@ -208,6 +208,18 @@ void main() {
     expect(lock.showLock, isTrue);
   });
 
+  test('a clock set back while the app was away locks it', () async {
+    final lock = controller(stored: true);
+    await lock.load();
+    lock.startSession(fresh: true);
+
+    lock.didChangeAppLifecycleState(AppLifecycleState.paused);
+    // The phone's time was moved an hour back before the app was reopened.
+    now = now.subtract(const Duration(hours: 1));
+    lock.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(lock.showLock, isTrue);
+  });
+
   test('time away during an unanswered prompt still relocks', () async {
     // The owner opens the prompt to turn the lock off, then leaves the phone.
     final completer = Completer<bool>();

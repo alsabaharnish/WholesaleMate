@@ -127,6 +127,18 @@ void main() {
       expect(normalizeBangladeshPhone('+880 01711-381637'), '8801711381637');
       expect(normalizeBangladeshPhone('0088001711381637'), '8801711381637');
     });
+
+    test('a number abroad keeps its own country code', () {
+      // "1…" without a plus is a local mobile missing its trunk 0.
+      expect(normalizeBangladeshPhone('1711381637'), '8801711381637');
+      // With one, it is a complete number in another country.
+      expect(normalizeBangladeshPhone('+1 415 555 2671'), '14155552671');
+      expect(normalizeBangladeshPhone('001 415 555 2671'), '14155552671');
+      expect(normalizeBangladeshPhone('+91 98765 43210'), '919876543210');
+      expect(normalizeBangladeshPhone('+৯৭১ ৫০ ১২৩ ৪৫৬৭'), '971501234567');
+      // A stray plus before a local number is still a local number.
+      expect(normalizeBangladeshPhone('+01711381637'), '8801711381637');
+    });
   });
 
   test('day labels count calendar days, not 24-hour periods', () {

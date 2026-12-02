@@ -197,11 +197,13 @@ class DueAge {
     required this.asOf,
   });
 
-  /// The most recent payment at that store, or null if they never paid there.
+  /// The most recent payment towards the current debt at that store, or null
+  /// if nothing has been paid towards it. A payment that settled an earlier
+  /// debt, before the customer bought on credit again, does not count.
   final DateTime? lastPayment;
 
-  /// Days since [lastPayment], or since that store's first entry when the
-  /// customer never paid. Null when they never paid and the debt includes an
+  /// Days since [lastPayment], or since the debt began when nothing has been
+  /// paid towards it. Null when they never paid and the debt includes an
   /// opening balance from before WholesaleMate, which gives nothing to count
   /// from.
   final int? days;
@@ -256,6 +258,74 @@ DateTime? _dueSince(
   return openingDue ? null : firstEntry;
 }
 
+/// The day each owing store account's *current* debt began, for accounts
+/// that were settled (or in advance) at some point and then bought again.
+///
+/// A customer who cleared their account in September and bought on credit
+/// yesterday owes a one-day-old debt. Without this, its age would be counted
+/// from the September payment and the customer chased the day after buying.
+/// Accounts that have owed continuously since they were opened are absent.
+Map<String, DateTime> _debtRestarts(
+  Iterable<LedgerTransaction> all,
+  LedgerBalances balances,
+) {
+  final byAccount = <String, List<LedgerTransaction>>{};
+  for (final item in all) {
+    if (balances.dueOfAccount(item.storeId, item.customerId) <= 0) continue;
+    byAccount
+        .putIfAbsent(
+          StoreCustomer.idFor(item.storeId, item.customerId),
+          () => <LedgerTransaction>[],
+        )
+        .add(item);
+  }
+  final restarts = <String, DateTime>{};
+  for (final entry in byAccount.entries) {
+    final items = entry.value..sort(LedgerTransaction.byNewest);
+    // Walk back from today's balance, undoing one entry at a time, to the
+    // most recent entry before which nothing was owed.
+    var after = balances.balanceOfAccount(
+      items.first.storeId,
+      items.first.customerId,
+    );
+    for (final item in items) {
+      final before = sumMoneyAmounts([after, -item.signedAmount]);
+      if (before <= 0 && after > 0) {
+        restarts[entry.key] = item.date;
+        break;
+      }
+      after = before;
+    }
+  }
+  return restarts;
+}
+
+/// When an owing account's debt has waited since, and the payment to show
+/// beside it.
+///
+/// [restart] is from [_debtRestarts]. A payment made before the debt began
+/// settled an earlier one, so it neither dates this debt nor counts as a
+/// payment towards it.
+({DateTime? since, DateTime? lastPayment}) _debtClock(
+  DateTime? lastPayment,
+  DateTime? firstEntry,
+  DateTime? restart, {
+  required bool openingDue,
+}) {
+  if (restart == null) {
+    return (
+      since: _dueSince(lastPayment, firstEntry, openingDue: openingDue),
+      lastPayment: lastPayment,
+    );
+  }
+  final paidSince = lastPayment != null &&
+      !DayRange._day(lastPayment).isBefore(DayRange._day(restart));
+  return (
+    since: paidSince ? lastPayment : restart,
+    lastPayment: paidSince ? lastPayment : null,
+  );
+}
+
 /// Whole days from [since] to [today]; never negative for a future date.
 int _daysSince(DateTime since, DateTime today) =>
     DayRange(since, today.isBefore(since) ? since : today).dayCount - 1;
@@ -271,18 +341,24 @@ Map<String, DueAge> dueAges({
   required DateTime now,
 }) {
   final today = DateTime(now.year, now.month, now.day);
-  final history = _paymentHistory(transactions);
+  final all = transactions.toList();
+  final history = _paymentHistory(all);
+  final restarts = _debtRestarts(all, balances);
   final ages = <String, DueAge>{};
   for (final customer in customers) {
     DueAge? stalest;
     for (final storeId in balances.storeIdsOf(customer.id)) {
       if (balances.dueOfAccount(storeId, customer.id) <= 0) continue;
       final account = StoreCustomer.idFor(storeId, customer.id);
-      final paid = history.lastPayment[account];
-      final since = _dueSince(paid, history.firstEntry[account],
-          openingDue: balances.hasOpeningDue(storeId, customer.id));
+      final clock = _debtClock(
+        history.lastPayment[account],
+        history.firstEntry[account],
+        restarts[account],
+        openingDue: balances.hasOpeningDue(storeId, customer.id),
+      );
+      final since = clock.since;
       final age = DueAge(
-        lastPayment: paid,
+        lastPayment: clock.lastPayment,
         days: since == null ? null : _daysSince(since, today),
         asOf: today,
       );
@@ -467,6 +543,7 @@ class LedgerReport {
   ) {
     final today = DateTime(now.year, now.month, now.day);
     final (:lastPayment, :firstEntry) = _paymentHistory(all);
+    final restarts = _debtRestarts(all, balances);
 
     final rows = <FollowUpRow>[];
     for (final customer in customersById.values) {
@@ -478,9 +555,14 @@ class LedgerReport {
         final due = balances.dueOfAccount(storeId, customer.id);
         if (due <= 0) continue;
         final account = StoreCustomer.idFor(storeId, customer.id);
-        final paid = lastPayment[account];
-        final since = _dueSince(paid, firstEntry[account],
-            openingDue: balances.hasOpeningDue(storeId, customer.id));
+        final clock = _debtClock(
+          lastPayment[account],
+          firstEntry[account],
+          restarts[account],
+          openingDue: balances.hasOpeningDue(storeId, customer.id),
+        );
+        final paid = clock.lastPayment;
+        final since = clock.since;
         final days =
             since == null ? followUpAfterDays : _daysSince(since, today);
         // A recent first sale is not overdue yet; an unpaid opening balance

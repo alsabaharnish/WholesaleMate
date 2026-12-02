@@ -259,5 +259,9 @@
   "lockSettingUnavailable": "Set up a screen lock in your phone's settings to use app lock.",
   "lockNotChanged": "App lock was not changed.",
   "lockSettingNote": "This setting applies to this phone only. Your phone checks your fingerprint or face; WholesaleMate never receives it.",
-  "lockPromptTitle": "Verify it’s you"
+  "lockPromptTitle": "Verify it’s you",
+  "lockPromptHint": "Confirm it is you to continue",
+  "@lockPromptHint": {
+    "description": "Subtitle of Android's unlock prompt, under lockPromptTitle. At most 60 characters."
+  }
 }

@@ -8,6 +8,25 @@ All notable changes to WholesaleMate are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Credit limit** per customer at each store (2026-12-02). Set from the
+  customer's ledger; the sale form warns when a sale would take the due past
+  it and still lets it be saved; the dues list and ledger show how far over a
+  customer is. Stored as `creditLimit` on the store-customer account.
+- **Promised payment date** per customer at each store. The dashboard shows
+  "Promised payments to collect" when a promised day has come, the dues list
+  labels each promise ("today", "passed 4 days ago"), filters to those due by
+  today and sorts by promised date. Stored as `promiseDate`.
+- **Amount in words** under the amount field of the entry form and the credit
+  limit, in English or Bangla with lakh and crore ("One lakh twenty-five
+  thousand taka only", "এক লক্ষ পঁচিশ হাজার টাকা মাত্র"), so a slipped zero is
+  seen before saving (`lib/amount_words.dart`).
+- **Share summary** on the Reports page: the period's sales, collections by
+  method, change in dues and total outstanding due as text for WhatsApp or
+  any other app (`lib/report_summary.dart`).
+- Rocket and Upay as payment methods, beside bKash and Nagad.
+- Firestore rules and rules tests for the two new optional account fields.
+  **Deploy the rules before shipping this client**: rules deployed earlier
+  refuse the terms write (everything else keeps working).
 - Engineering documentation set: architecture, data model, security model,
   privacy and data handling, development setup, coding standards, testing,
   localisation, release process, operations runbooks, ADRs, contribution and
@@ -19,6 +38,11 @@ All notable changes to WholesaleMate are recorded here. The format follows
   (2026-12-01).
 
 ### Changed
+- Dependencies updated within their current major versions (2026-12-02):
+  cloud_firestore 6.10.2, firebase_auth 6.7.1, firebase_core 4.15.2,
+  firebase_crashlytics 5.4.1, url_launcher 6.3.3, local_auth_android 2.3.1.
+  The next major Firebase line (core 5, firestore 7, auth 7, crashlytics 6)
+  is left for after the first Play release.
 - Brand alignment (2026-12-01): Inter bundled and set as the app, web page and
   feature-graphic typeface; eyebrows and status tags in sentence case; all
   gradients and ambient glows removed for flat surfaces; the dashboard headline
@@ -47,6 +71,25 @@ All notable changes to WholesaleMate are recorded here. The format follows
   Forest (#194538) on light grounds and Paper (#F7F6EF) on dark ones.
 
 ### Fixed
+- A customer who settled their account and bought on credit again is no
+  longer listed for follow-up the next day: a debt's age is counted from when
+  the current debt began, not from a payment that cleared an earlier one
+  (2026-12-02).
+- A customer's number written with another country's code (`+1 415…`) is no
+  longer turned into a Bangladeshi number in WhatsApp and SMS links.
+- Entry, customer and store-request forms on a phone held sideways with the
+  keyboard up: the fields were squeezed to nothing between the header and the
+  buttons. The header slims down and, with very little height, the buttons
+  scroll with the form.
+- The language and new-entry sheets scroll, so the last option is reachable
+  on a short screen.
+- App lock: the app locks when the phone's clock was moved back while it was
+  in the background, instead of treating that as no time away.
+- The Android unlock prompt's subtitle follows the app language.
+- The invitation form hides its language and privacy buttons while the
+  account is being created, so finishing cannot close the wrong screen.
+- The controller's Try again shows loading instead of the old error.
+- The store-request form's example name is translated.
 - Editing an entry without changing its day no longer moves it a day on a
   device set to another time zone; an unchanged date is written back exactly
   (2026-12-01).

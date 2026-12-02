@@ -47,6 +47,8 @@ class LocalDeviceAuthenticator implements DeviceAuthenticator {
         authMessages: [
           AndroidAuthMessages(
             signInTitle: L10n.current.lockPromptTitle,
+            // The prompt's subtitle; left unset it is always English.
+            signInHint: L10n.current.lockPromptHint,
             cancelButton: L10n.current.commonCancel,
           ),
         ],
@@ -244,10 +246,14 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         final since = _backgroundedAt;
         _backgroundedAt = null;
-        if (since != null &&
+        // A clock that went backwards while the app was away (changed in
+        // Settings, or corrected by the network) says nothing about how long
+        // that was, so it locks rather than reading as "no time at all".
+        final away = since == null ? null : _clock().difference(since);
+        if (away != null &&
             _enabled &&
             _sessionActive &&
-            _clock().difference(since) >= relockAfter) {
+            (away.isNegative || away >= relockAfter)) {
           _locked = true;
           _unlockFailed = false;
           notifyListeners();

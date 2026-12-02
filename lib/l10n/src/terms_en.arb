@@ -1,0 +1,127 @@
+{
+  "@@locale": "en",
+  "termsTitle": "Credit terms",
+  "@termsTitle": {
+    "description": "Title of the form that sets the terms agreed with a customer at one store."
+  },
+  "termsSubtitle": "{shop} · {store}",
+  "@termsSubtitle": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "termsCardTitle": "Limit and promised date",
+  "@termsCardTitle": {
+    "description": "Heading of the terms card on a customer's ledger."
+  },
+  "termsSet": "Set",
+  "termsChange": "Change",
+  "termsLimitSection": "Credit limit",
+  "termsLimitSectionSubtitle": "The most this customer may owe this store.",
+  "termsLimitLabel": "Credit limit (optional)",
+  "termsLimitHelper": "Leave empty for no limit. A sale that goes above it shows a warning; it is never blocked.",
+  "termsPromiseSection": "Promised payment date",
+  "termsPromiseSectionSubtitle": "The day the customer said they will pay.",
+  "termsPromiseLabel": "Promised date",
+  "termsPromiseNotSet": "No date set",
+  "termsPromiseChoose": "Choose the promised date",
+  "termsPromiseClear": "Clear date",
+  "termsTomorrow": "Tomorrow",
+  "termsInDays": "In {count} days",
+  "@termsInDays": {
+    "description": "Shortcut that sets the promised date this many days from today.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "termsSave": "Save",
+  "termsSaved": "Limit and promised date saved.",
+  "termsSavedOffline": "Saved on this device only. It will sync to the server when the connection is back.",
+  "termsCouldNotSave": "Could not save the limit and promised date.",
+  "termsNoLimit": "No limit",
+  "termsLimitValue": "Limit {amount}",
+  "@termsLimitValue": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "৳50,000"
+      }
+    }
+  },
+  "termsOverLimitBy": "{amount} over the limit",
+  "@termsOverLimitBy": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "termsPromisedOn": "Promised to pay on {date}",
+  "@termsPromisedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "15 Dec 2026"
+      }
+    }
+  },
+  "termsPromisedToday": "Promised to pay today",
+  "termsPromisedTomorrow": "Promised to pay tomorrow",
+  "termsPromiseMissed": "{count, plural, =1{Promised date passed yesterday} other{Promised date passed {count} days ago}}",
+  "@termsPromiseMissed": {
+    "description": "The customer did not pay by the day they promised.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "termsSaleOverLimit": "This sale takes the due to {due}, above the {limit} credit limit.",
+  "@termsSaleOverLimit": {
+    "description": "Warning in the sale form. The sale can still be saved.",
+    "placeholders": {
+      "due": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "termsCollectTitle": "Promised payments to collect",
+  "@termsCollectTitle": {
+    "description": "Dashboard card listing customers whose promised payment day is today or has passed."
+  },
+  "termsCollectMessage": "{count, plural, =1{1 customer promised to pay by today} other{{count} customers promised to pay by today}} · {amount}",
+  "@termsCollectMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "termsCollectAction": "View dues",
+  "termsFilterPromised": "Promised by today ({count})",
+  "@termsFilterPromised": {
+    "description": "Filter chip on the dues list.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "termsSortPromised": "Promised date",
+  "@termsSortPromised": {
+    "description": "Sort option on the dues list: earliest promised date first."
+  }
+}

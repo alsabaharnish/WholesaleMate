@@ -22,7 +22,10 @@ every business.
 **Wholesaler**
 - Several stores under one account; the same retailer can have a separate account at each store
 - Sales and payments with safe corrections; dues and due ageing
-- Reports with date filters, trends, store comparison and follow-up lists
+- Credit limit per customer with a warning before a sale goes past it
+- Promised payment dates, with today's collections on the dashboard and the dues list
+- Amounts spelled out in words (English and Bangla, lakh and crore) while an entry is typed
+- Reports with date filters, trends, store comparison and follow-up lists; share a period's summary as text
 - Customer statements as PDF, text or WhatsApp; CSV export; receipts and SMS/WhatsApp reminders
 - Built-in accounting calculator
 - Works offline and says honestly whether a change has synced

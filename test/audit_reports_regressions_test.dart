@@ -131,8 +131,7 @@ void main() {
       });
     }
 
-    testWidgets('the period line says how many days it covers',
-        (tester) async {
+    testWidgets('the period line says how many days it covers', (tester) async {
       await tester.pumpWidget(_scaled(reports(DayRange.day(now))));
       await tester.pumpAndSettle();
       expect(find.textContaining('· 1 day'), findsOneWidget);
@@ -361,8 +360,8 @@ void main() {
     });
 
     test('the 00 international prefix gives one country code', () {
-      expect(smsNumberOf(customer(phone: '00880 1712-345678')),
-          '8801712345678');
+      expect(
+          smsNumberOf(customer(phone: '00880 1712-345678')), '8801712345678');
       expect(
         customerMessageUri(
           MessageChannel.whatsApp,

@@ -2366,6 +2366,12 @@ abstract class AppLocalizations {
   /// **'Store name'**
   String get dialogStoreName;
 
+  /// Example store name shown as a placeholder in the store request form.
+  ///
+  /// In en, this message translates to:
+  /// **'Khan Glass'**
+  String get dialogStoreNameHint;
+
   /// No description provided for @dialogStoreNotLinked.
   ///
   /// In en, this message translates to:
@@ -3969,6 +3975,12 @@ abstract class AppLocalizations {
   /// **'App lock was not changed.'**
   String get lockNotChanged;
 
+  /// Subtitle of Android's unlock prompt, under lockPromptTitle. At most 60 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it is you to continue'**
+  String get lockPromptHint;
+
   /// No description provided for @lockPromptTitle.
   ///
   /// In en, this message translates to:
@@ -4797,6 +4809,30 @@ abstract class AppLocalizations {
   /// **'Could not open WhatsApp.'**
   String get statementWhatsAppFailed;
 
+  /// First line of a shared summary: the business name and the store in view or 'All stores'.
+  ///
+  /// In en, this message translates to:
+  /// **'{business} · {scope}'**
+  String summaryHeading(String business, String scope);
+
+  /// No description provided for @summaryLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {value}'**
+  String summaryLine(String label, String value);
+
+  /// count is a phrase such as '3 payments'.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {value} ({count})'**
+  String summaryLineWithCount(String label, String value, String count);
+
+  /// Button on the reports screen that shares the period's figures as text.
+  ///
+  /// In en, this message translates to:
+  /// **'Share summary'**
+  String get summaryShare;
+
   /// No description provided for @svcAccountNotCreated.
   ///
   /// In en, this message translates to:
@@ -5102,6 +5138,210 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{fallback} Sign in again, then retry.'**
   String svcWriteSignInAgain(String fallback);
+
+  /// Heading of the terms card on a customer's ledger.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit and promised date'**
+  String get termsCardTitle;
+
+  /// No description provided for @termsChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get termsChange;
+
+  /// No description provided for @termsCollectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View dues'**
+  String get termsCollectAction;
+
+  /// No description provided for @termsCollectMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 customer promised to pay by today} other{{count} customers promised to pay by today}} · {amount}'**
+  String termsCollectMessage(int count, String amount);
+
+  /// Dashboard card listing customers whose promised payment day is today or has passed.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised payments to collect'**
+  String get termsCollectTitle;
+
+  /// No description provided for @termsCouldNotSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the limit and promised date.'**
+  String get termsCouldNotSave;
+
+  /// Filter chip on the dues list.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised by today ({count})'**
+  String termsFilterPromised(int count);
+
+  /// Shortcut that sets the promised date this many days from today.
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} days'**
+  String termsInDays(int count);
+
+  /// No description provided for @termsLimitHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty for no limit. A sale that goes above it shows a warning; it is never blocked.'**
+  String get termsLimitHelper;
+
+  /// No description provided for @termsLimitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit limit (optional)'**
+  String get termsLimitLabel;
+
+  /// No description provided for @termsLimitSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit limit'**
+  String get termsLimitSection;
+
+  /// No description provided for @termsLimitSectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The most this customer may owe this store.'**
+  String get termsLimitSectionSubtitle;
+
+  /// No description provided for @termsLimitValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit {amount}'**
+  String termsLimitValue(String amount);
+
+  /// No description provided for @termsNoLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get termsNoLimit;
+
+  /// No description provided for @termsOverLimitBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} over the limit'**
+  String termsOverLimitBy(String amount);
+
+  /// No description provided for @termsPromiseChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the promised date'**
+  String get termsPromiseChoose;
+
+  /// No description provided for @termsPromiseClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear date'**
+  String get termsPromiseClear;
+
+  /// No description provided for @termsPromiseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised date'**
+  String get termsPromiseLabel;
+
+  /// The customer did not pay by the day they promised.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Promised date passed yesterday} other{Promised date passed {count} days ago}}'**
+  String termsPromiseMissed(int count);
+
+  /// No description provided for @termsPromiseNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No date set'**
+  String get termsPromiseNotSet;
+
+  /// No description provided for @termsPromiseSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised payment date'**
+  String get termsPromiseSection;
+
+  /// No description provided for @termsPromiseSectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The day the customer said they will pay.'**
+  String get termsPromiseSectionSubtitle;
+
+  /// No description provided for @termsPromisedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised to pay on {date}'**
+  String termsPromisedOn(String date);
+
+  /// No description provided for @termsPromisedToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised to pay today'**
+  String get termsPromisedToday;
+
+  /// No description provided for @termsPromisedTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised to pay tomorrow'**
+  String get termsPromisedTomorrow;
+
+  /// Warning in the sale form. The sale can still be saved.
+  ///
+  /// In en, this message translates to:
+  /// **'This sale takes the due to {due}, above the {limit} credit limit.'**
+  String termsSaleOverLimit(String due, String limit);
+
+  /// No description provided for @termsSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get termsSave;
+
+  /// No description provided for @termsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit and promised date saved.'**
+  String get termsSaved;
+
+  /// No description provided for @termsSavedOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this device only. It will sync to the server when the connection is back.'**
+  String get termsSavedOffline;
+
+  /// No description provided for @termsSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set'**
+  String get termsSet;
+
+  /// Sort option on the dues list: earliest promised date first.
+  ///
+  /// In en, this message translates to:
+  /// **'Promised date'**
+  String get termsSortPromised;
+
+  /// No description provided for @termsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{shop} · {store}'**
+  String termsSubtitle(String shop, String store);
+
+  /// Title of the form that sets the terms agreed with a customer at one store.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit terms'**
+  String get termsTitle;
+
+  /// No description provided for @termsTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get termsTomorrow;
 
   /// No description provided for @widgetClearSearch.
   ///

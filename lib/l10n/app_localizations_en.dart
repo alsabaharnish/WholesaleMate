@@ -1399,6 +1399,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogStoreName => 'Store name';
 
   @override
+  String get dialogStoreNameHint => 'Khan Glass';
+
+  @override
   String get dialogStoreNotLinked => 'Not linked yet';
 
   @override
@@ -2513,6 +2516,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lockNotChanged => 'App lock was not changed.';
 
   @override
+  String get lockPromptHint => 'Confirm it is you to continue';
+
+  @override
   String get lockPromptTitle => 'Verify it’s you';
 
   @override
@@ -3053,6 +3059,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statementWhatsAppFailed => 'Could not open WhatsApp.';
 
   @override
+  String summaryHeading(String business, String scope) {
+    return '$business · $scope';
+  }
+
+  @override
+  String summaryLine(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
+  String summaryLineWithCount(String label, String value, String count) {
+    return '$label: $value ($count)';
+  }
+
+  @override
+  String get summaryShare => 'Share summary';
+
+  @override
   String get svcAccountNotCreated => 'Firebase did not create the account.';
 
   @override
@@ -3242,6 +3266,158 @@ class AppLocalizationsEn extends AppLocalizations {
   String svcWriteSignInAgain(String fallback) {
     return '$fallback Sign in again, then retry.';
   }
+
+  @override
+  String get termsCardTitle => 'Limit and promised date';
+
+  @override
+  String get termsChange => 'Change';
+
+  @override
+  String get termsCollectAction => 'View dues';
+
+  @override
+  String termsCollectMessage(int count, String amount) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString customers promised to pay by today',
+      one: '1 customer promised to pay by today',
+    );
+    return '$_temp0 · $amount';
+  }
+
+  @override
+  String get termsCollectTitle => 'Promised payments to collect';
+
+  @override
+  String get termsCouldNotSave => 'Could not save the limit and promised date.';
+
+  @override
+  String termsFilterPromised(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Promised by today ($countString)';
+  }
+
+  @override
+  String termsInDays(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'In $countString days';
+  }
+
+  @override
+  String get termsLimitHelper =>
+      'Leave empty for no limit. A sale that goes above it shows a warning; it is never blocked.';
+
+  @override
+  String get termsLimitLabel => 'Credit limit (optional)';
+
+  @override
+  String get termsLimitSection => 'Credit limit';
+
+  @override
+  String get termsLimitSectionSubtitle =>
+      'The most this customer may owe this store.';
+
+  @override
+  String termsLimitValue(String amount) {
+    return 'Limit $amount';
+  }
+
+  @override
+  String get termsNoLimit => 'No limit';
+
+  @override
+  String termsOverLimitBy(String amount) {
+    return '$amount over the limit';
+  }
+
+  @override
+  String get termsPromiseChoose => 'Choose the promised date';
+
+  @override
+  String get termsPromiseClear => 'Clear date';
+
+  @override
+  String get termsPromiseLabel => 'Promised date';
+
+  @override
+  String termsPromiseMissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Promised date passed $countString days ago',
+      one: 'Promised date passed yesterday',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get termsPromiseNotSet => 'No date set';
+
+  @override
+  String get termsPromiseSection => 'Promised payment date';
+
+  @override
+  String get termsPromiseSectionSubtitle =>
+      'The day the customer said they will pay.';
+
+  @override
+  String termsPromisedOn(String date) {
+    return 'Promised to pay on $date';
+  }
+
+  @override
+  String get termsPromisedToday => 'Promised to pay today';
+
+  @override
+  String get termsPromisedTomorrow => 'Promised to pay tomorrow';
+
+  @override
+  String termsSaleOverLimit(String due, String limit) {
+    return 'This sale takes the due to $due, above the $limit credit limit.';
+  }
+
+  @override
+  String get termsSave => 'Save';
+
+  @override
+  String get termsSaved => 'Limit and promised date saved.';
+
+  @override
+  String get termsSavedOffline =>
+      'Saved on this device only. It will sync to the server when the connection is back.';
+
+  @override
+  String get termsSet => 'Set';
+
+  @override
+  String get termsSortPromised => 'Promised date';
+
+  @override
+  String termsSubtitle(String shop, String store) {
+    return '$shop · $store';
+  }
+
+  @override
+  String get termsTitle => 'Credit terms';
+
+  @override
+  String get termsTomorrow => 'Tomorrow';
 
   @override
   String get widgetClearSearch => 'Clear search';

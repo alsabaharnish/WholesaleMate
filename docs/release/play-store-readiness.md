@@ -96,6 +96,21 @@ in order below. Nothing was uploaded, deployed or committed during this review.
   but have not been reviewed by a native speaker. Also test app lock and PDF
   sharing on a physical phone.
 
+## Features added on 2 December 2026
+
+- Credit limits, promised payment dates, amounts in words, a shareable report
+  summary, and Rocket and Upay as payment methods. See the
+  [changelog](../../CHANGELOG.md).
+- **Blocker 3 is now a hard requirement.** The new account terms are two
+  optional fields on `storeCustomers`. Rules deployed before this date refuse
+  that one write (the app shows "not allowed"); everything else works with
+  either rule set. Deploy `firestore:rules` before uploading a build made
+  from this code.
+- **Before launch:** include the new Bangla strings and the Bangla number
+  words (`lib/amount_words.dart`) in the fluent reader's pass.
+- Verified on 2 December: `flutter analyze` clean, `flutter test` green, and
+  the rules emulator suite green (21 tests, 2 new).
+
 ## Recommended next (not blockers)
 
 - **Firebase App Check** with Play Integrity and Firestore enforcement, to stop

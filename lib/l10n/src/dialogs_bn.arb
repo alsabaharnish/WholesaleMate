@@ -120,8 +120,8 @@
   "widgetErrorOfflineMessage": "ইন্টারনেট সংযোগ দেখুন। সংযোগ ফিরলে খাতা নিজে থেকেই আবার লোড হবে।",
   "widgetErrorLoadMessage": "ব্যবসার তথ্য লোড করা যায়নি। আবার চেষ্টা করুন। সমস্যা থাকলে সাপোর্টে যোগাযোগ করুন।",
   "widgetLoading": "লোড হচ্ছে",
-
   "dialogSaleDefaultDescription": "মাল বিক্রি",
   "dialogEntryActions": "লেনদেনের অপশন",
-  "dialogSendReminder": "তাগাদা পাঠান"
+  "dialogSendReminder": "তাগাদা পাঠান",
+  "dialogStoreNameHint": "খান গ্লাস"
 }

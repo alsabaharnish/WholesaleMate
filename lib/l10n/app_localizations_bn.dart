@@ -1381,6 +1381,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get dialogStoreName => 'স্টোরের নাম';
 
   @override
+  String get dialogStoreNameHint => 'খান গ্লাস';
+
+  @override
   String get dialogStoreNotLinked => 'এখনো যুক্ত হয়নি';
 
   @override
@@ -2460,6 +2463,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get lockNotChanged => 'অ্যাপ লক বদলানো হয়নি।';
 
   @override
+  String get lockPromptHint => 'চালিয়ে যেতে নিশ্চিত করুন যে এটি আপনি';
+
+  @override
   String get lockPromptTitle => 'এটি আপনি কি না যাচাই করুন';
 
   @override
@@ -2996,6 +3002,24 @@ class AppLocalizationsBn extends AppLocalizations {
   String get statementWhatsAppFailed => 'WhatsApp খোলা যায়নি।';
 
   @override
+  String summaryHeading(String business, String scope) {
+    return '$business · $scope';
+  }
+
+  @override
+  String summaryLine(String label, String value) {
+    return '$label: $value';
+  }
+
+  @override
+  String summaryLineWithCount(String label, String value, String count) {
+    return '$label: $value ($count)';
+  }
+
+  @override
+  String get summaryShare => 'সারাংশ শেয়ার করুন';
+
+  @override
   String get svcAccountNotCreated => 'Firebase অ্যাকাউন্টটি তৈরি করেনি।';
 
   @override
@@ -3181,6 +3205,156 @@ class AppLocalizationsBn extends AppLocalizations {
   String svcWriteSignInAgain(String fallback) {
     return '$fallback আবার সাইন ইন করে চেষ্টা করুন।';
   }
+
+  @override
+  String get termsCardTitle => 'বাকির সীমা ও পরিশোধের তারিখ';
+
+  @override
+  String get termsChange => 'বদলান';
+
+  @override
+  String get termsCollectAction => 'বাকি দেখুন';
+
+  @override
+  String termsCollectMessage(int count, String amount) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString জন কাস্টমারের পরিশোধের তারিখ আজ বা তার আগে',
+    );
+    return '$_temp0 · $amount';
+  }
+
+  @override
+  String get termsCollectTitle => 'আজ যাদের টাকা দেওয়ার কথা';
+
+  @override
+  String get termsCouldNotSave => 'বাকির সীমা ও পরিশোধের তারিখ সেভ করা যায়নি।';
+
+  @override
+  String termsFilterPromised(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'পরিশোধের তারিখ হয়েছে ($countString)';
+  }
+
+  @override
+  String termsInDays(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString দিন পর';
+  }
+
+  @override
+  String get termsLimitHelper =>
+      'সীমা না রাখতে চাইলে ফাঁকা রাখুন। বিক্রির পর বাকি সীমা ছাড়ালে সতর্কবার্তা দেখাবে, বিক্রি আটকাবে না।';
+
+  @override
+  String get termsLimitLabel => 'বাকির সীমা (ঐচ্ছিক)';
+
+  @override
+  String get termsLimitSection => 'বাকির সীমা';
+
+  @override
+  String get termsLimitSectionSubtitle =>
+      'এই স্টোরে এই কাস্টমার সর্বোচ্চ যত টাকা বাকি রাখতে পারবেন।';
+
+  @override
+  String termsLimitValue(String amount) {
+    return 'সীমা $amount';
+  }
+
+  @override
+  String get termsNoLimit => 'সীমা নেই';
+
+  @override
+  String termsOverLimitBy(String amount) {
+    return 'সীমার চেয়ে $amount বেশি';
+  }
+
+  @override
+  String get termsPromiseChoose => 'পরিশোধের তারিখ বেছে নিন';
+
+  @override
+  String get termsPromiseClear => 'তারিখ মুছুন';
+
+  @override
+  String get termsPromiseLabel => 'পরিশোধের তারিখ';
+
+  @override
+  String termsPromiseMissed(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'পরিশোধের তারিখ $countString দিন আগে পার হয়েছে',
+      one: 'পরিশোধের তারিখ গতকাল পার হয়েছে',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get termsPromiseNotSet => 'তারিখ ঠিক করা নেই';
+
+  @override
+  String get termsPromiseSection => 'পরিশোধের তারিখ';
+
+  @override
+  String get termsPromiseSectionSubtitle => 'কাস্টমার যেদিন টাকা দেবেন বলেছেন।';
+
+  @override
+  String termsPromisedOn(String date) {
+    return '$date তারিখে টাকা দেবেন বলেছেন';
+  }
+
+  @override
+  String get termsPromisedToday => 'আজ টাকা দেবেন বলেছেন';
+
+  @override
+  String get termsPromisedTomorrow => 'আগামীকাল টাকা দেবেন বলেছেন';
+
+  @override
+  String termsSaleOverLimit(String due, String limit) {
+    return 'এই বিক্রির পর বাকি দাঁড়াবে $due, যা বাকির সীমা $limit-এর বেশি।';
+  }
+
+  @override
+  String get termsSave => 'সেভ করুন';
+
+  @override
+  String get termsSaved => 'বাকির সীমা ও পরিশোধের তারিখ সেভ হয়েছে।';
+
+  @override
+  String get termsSavedOffline =>
+      'শুধু এই ডিভাইসে সেভ হয়েছে। সংযোগ ফিরলে সার্ভারে সিঙ্ক হবে।';
+
+  @override
+  String get termsSet => 'ঠিক করুন';
+
+  @override
+  String get termsSortPromised => 'পরিশোধের তারিখ';
+
+  @override
+  String termsSubtitle(String shop, String store) {
+    return '$shop · $store';
+  }
+
+  @override
+  String get termsTitle => 'বাকির শর্ত';
+
+  @override
+  String get termsTomorrow => 'আগামীকাল';
 
   @override
   String get widgetClearSearch => 'খোঁজা মুছুন';

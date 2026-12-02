@@ -425,3 +425,66 @@ test('store links commit in chunks of eight within the rules lookup budget', asy
   }
   await assertSucceeds(second.commit());
 });
+
+test('account terms are optional, validated and limited to the owner', async () => {
+  const db = owner();
+  const ref = doc(db, 'storeCustomers/store_customer');
+  const promiseDate = Timestamp.fromDate(new Date('2026-12-15T00:00:00Z'));
+
+  // An account saved before terms existed takes them, and its other fields
+  // stay editable without them.
+  await assertSucceeds(updateDoc(ref, {
+    creditLimit: 50000, promiseDate, updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(ref, {
+    openingBalance: 20, updatedAt: serverTimestamp(),
+  }));
+  // A promise is cleared with null and a limit with zero.
+  await assertSucceeds(updateDoc(ref, {
+    creditLimit: 0, promiseDate: null, updatedAt: serverTimestamp(),
+  }));
+
+  for (const terms of [
+    { creditLimit: -1 },
+    { creditLimit: 100000000.01 },
+    { creditLimit: 10.001 },
+    { creditLimit: '5000' },
+    { promiseDate: '2026-12-15' },
+    { promiseDate: 20261215 },
+  ]) {
+    await assertFails(updateDoc(ref, { ...terms, updatedAt: serverTimestamp() }));
+  }
+
+  // Terms are a write like any other: not on a suspended store's account,
+  // and never on another wholesaler's.
+  await assertFails(updateDoc(doc(db, 'storeCustomers/suspended_customer'), {
+    creditLimit: 50000, updatedAt: serverTimestamp(),
+  }));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), 'storeCustomers/other-store_other-customer'),
+      account('other', 'other-store', 'other-customer'),
+    );
+  });
+  await assertFails(updateDoc(doc(db, 'storeCustomers/other-store_other-customer'), {
+    creditLimit: 50000, updatedAt: serverTimestamp(),
+  }));
+});
+
+test('a new account may carry terms and still needs every required field', async () => {
+  const db = owner();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'customers/second'), customer('owner'));
+  });
+  await assertSucceeds(setDoc(doc(db, 'storeCustomers/store_second'), {
+    ...account('owner', 'store', 'second'), creditLimit: 25000, promiseDate: null,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'customers/third'), customer('owner'));
+  });
+  await assertFails(setDoc(doc(db, 'storeCustomers/store_third'), {
+    ...account('owner', 'store', 'third'), creditLimit: 25000, dueDate: date,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+});

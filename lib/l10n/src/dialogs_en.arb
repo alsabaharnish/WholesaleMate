@@ -278,9 +278,14 @@
   "@widgetLoading": {
     "description": "Screen reader label for the loading skeleton."
   },
-
   "dialogSaleDefaultDescription": "Goods sold",
-  "@dialogSaleDefaultDescription": {"description": "Saved as a sale's description when the field is left blank."},
+  "@dialogSaleDefaultDescription": {
+    "description": "Saved as a sale's description when the field is left blank."
+  },
   "dialogEntryActions": "Entry actions",
-  "dialogSendReminder": "Send reminder"
+  "dialogSendReminder": "Send reminder",
+  "dialogStoreNameHint": "Khan Glass",
+  "@dialogStoreNameHint": {
+    "description": "Example store name shown as a placeholder in the store request form."
+  }
 }

@@ -104,6 +104,9 @@ Future<void> showLanguageSettings(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // Sized to its content and scrollable, so every language stays
+    // reachable on a phone held sideways or with large text.
+    isScrollControlled: true,
     builder: (sheetContext) => ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -114,7 +117,7 @@ Future<void> showLanguageSettings(BuildContext context) {
           AppLanguage.bangla: l10n.languageBangla,
         };
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
             child: RadioGroup<AppLanguage>(
               groupValue: controller.language,

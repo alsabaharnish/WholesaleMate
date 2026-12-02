@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'account_terms.dart';
 import 'accounting_calculator.dart';
 import 'app_lock.dart';
 import 'appearance.dart';
@@ -12,6 +14,7 @@ import 'formatting.dart';
 import 'l10n/l10n.dart';
 import 'models.dart';
 import 'privacy_screen.dart';
+import 'report_summary.dart';
 import 'reports.dart';
 import 'reports_page.dart';
 import 'services.dart';
@@ -128,6 +131,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Which store the workspace is showing. Null means the combined view across
   /// every active store.
   String? _activeStoreId;
+
+  /// Whether the dues list shows only customers whose promised payment day
+  /// has come. Held here, not in the list, so the dashboard's "promised
+  /// payments" card can open the list already narrowed.
+  bool _promisedDuesOnly = false;
 
   List<Store> get _activeStores =>
       (_stores ?? const <Store>[]).where((store) => store.isActive).toList();
@@ -335,6 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _activeStoreId = storeId;
       _customerSearch.clear();
+      _promisedDuesOnly = false;
     });
   }
 
@@ -841,8 +850,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final type = await showModalBottomSheet<TransactionType>(
       context: context,
       showDragHandle: true,
+      // Scrollable, so both choices stay reachable on a short screen.
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1010,6 +1021,12 @@ class _HomeScreenState extends State<HomeScreen> {
         initialCustomer: existingCustomer ?? customer,
         transaction: existing,
         dues: formDues,
+        creditLimits: {
+          for (final item in activeCustomers)
+            if (_accountFor(store.id, item.id) case final account?
+                when account.hasCreditLimit)
+              item.id: account.creditLimit,
+        },
       ),
     );
     if (result == null || !mounted) return;
@@ -1131,6 +1148,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 item.customerId == customer.id && item.storeId == store.id)
             .toList(),
         balance: balance,
+        creditLimit: account.creditLimit,
+        promiseDate: account.promiseDate,
         canRecord: customer.isActive && account.isActive && store.acceptsWrites,
         canEditEntries: store.acceptsWrites,
         readOnlyReason: !store.acceptsWrites
@@ -1180,6 +1199,48 @@ class _HomeScreenState extends State<HomeScreen> {
           transaction.type,
           existing: transaction,
         );
+      case LedgerActionTerms():
+        await _editAccountTerms(customer, account, store);
+    }
+  }
+
+  /// Changes the credit limit and promised payment date of one store account.
+  Future<void> _editAccountTerms(
+    Customer customer,
+    StoreCustomer account,
+    Store store,
+  ) async {
+    final terms =
+        await showDialog<({double creditLimit, DateTime? promiseDate})>(
+      context: context,
+      builder: (_) => AccountTermsDialog(
+        shopName: customer.shopName,
+        storeName: store.storeName,
+        creditLimit: account.creditLimit,
+        promiseDate: account.promiseDate,
+      ),
+    );
+    if (terms == null || !mounted) return;
+    try {
+      final outcome = await widget.firestoreService.updateAccountTerms(
+        account.withTerms(
+          creditLimit: terms.creditLimit,
+          promiseDate: terms.promiseDate,
+        ),
+      );
+      if (!mounted) return;
+      _reportWrite(
+        outcome,
+        context.l10n.termsSaved,
+        context.l10n.termsSavedOffline,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        _writeFailureMessage(error, context.l10n.termsCouldNotSave),
+        tone: MessageTone.danger,
+      );
     }
   }
 
@@ -1239,6 +1300,29 @@ class _HomeScreenState extends State<HomeScreen> {
           businessName: _businessName,
         ),
       );
+
+  /// Hands a report summary to the system share sheet, from where it goes to
+  /// WhatsApp, a text message or anywhere else.
+  Future<void> _shareSummary(String text) async {
+    final l10n = context.l10n;
+    final box = context.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: text, sharePositionOrigin: origin),
+      );
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(
+          context,
+          l10n.statementShareFailed,
+          tone: MessageTone.danger,
+        );
+      }
+    }
+  }
 
   /// Emails the signed-in wholesaler a link to choose a new password, so a
   /// password can be changed without signing out first.
@@ -1672,6 +1756,17 @@ class _HomeScreenState extends State<HomeScreen> {
       case AppSection.dashboard:
         final active = view.activeOnly;
         return DashboardPage(
+          promisesDue: promisesToCollect(
+            accountStandings(
+              accounts: active.accounts,
+              balances: active.balances,
+              now: DateTime.now(),
+            ).values,
+          ),
+          onOpenPromisedDues: () {
+            setState(() => _promisedDuesOnly = true);
+            _goTo(AppSection.dues);
+          },
           ownerName: widget.profile.displayName,
           businessName: _businessName,
           customers: active.customers,
@@ -1759,6 +1854,14 @@ class _HomeScreenState extends State<HomeScreen> {
             balances: balances,
             now: DateTime.now(),
           ),
+          standings: accountStandings(
+            accounts: view.accounts,
+            balances: balances,
+            now: DateTime.now(),
+          ),
+          promisedOnly: _promisedDuesOnly,
+          onPromisedOnlyChanged: (value) =>
+              setState(() => _promisedDuesOnly = value),
           readOnlyReason: readOnlyReason,
           onOpenLedger: openLedger,
           onReminder: _sendReminder,
@@ -1775,6 +1878,15 @@ class _HomeScreenState extends State<HomeScreen> {
             stores: view.stores,
             balances: balances,
             onOpenLedger: openLedger,
+            onShareSummary: (report) => _shareSummary(
+              composeReportSummary(
+                report: report,
+                businessName: _businessName,
+                scopeLabel: scopeLabel,
+                // The dashboard's figure: active customers and accounts.
+                totalDue: view.activeOnly.balances.totalDue,
+              ),
+            ),
           ),
         );
       case AppSection.calculator:
@@ -2780,6 +2892,8 @@ class DashboardPage extends StatelessWidget {
     required this.scopeLabel,
     this.storeName,
     this.notice,
+    this.promisesDue = (customers: 0, amount: 0),
+    this.onOpenPromisedDues,
     required this.onAddCustomer,
     required this.onAddTransaction,
     required this.onOpenLedger,
@@ -2787,6 +2901,13 @@ class DashboardPage extends StatelessWidget {
     required this.onOpenCalculator,
     super.key,
   });
+
+  /// Customers whose promised payment day is today or has passed, and what
+  /// they owe at those accounts. The card is hidden when there are none.
+  final ({int customers, double amount}) promisesDue;
+
+  /// Opens the dues list narrowed to those customers.
+  final VoidCallback? onOpenPromisedDues;
 
   final String ownerName;
   final String businessName;
@@ -2880,6 +3001,15 @@ class DashboardPage extends StatelessWidget {
         children: [
           if (notice != null) ...[
             notice!,
+            const SizedBox(height: 16),
+          ],
+          if (promisesDue.customers > 0) ...[
+            _PromisesDueCard(
+              customers: promisesDue.customers,
+              amount: promisesDue.amount,
+              onOpen:
+                  onOpenPromisedDues ?? () => onOpenSection(AppSection.dues),
+            ),
             const SizedBox(height: 16),
           ],
           _QuickEntryCard(
@@ -2979,6 +3109,76 @@ class DashboardPage extends StatelessWidget {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Says who promised to pay by today, and opens the list of them. The one
+/// thing on the dashboard that names today's collection work.
+class _PromisesDueCard extends StatelessWidget {
+  const _PromisesDueCard({
+    required this.customers,
+    required this.amount,
+    required this.onOpen,
+  });
+
+  final int customers;
+  final double amount;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    return Card(
+      key: const ValueKey('promises-due-card'),
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.s4),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: palette.paymentContainer,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                ),
+                child: Icon(
+                  Icons.event_available_outlined,
+                  size: 20,
+                  color: palette.payment,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.termsCollectTitle,
+                      style: context.texts.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.termsCollectMessage(customers, formatMoney(amount)),
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.subtle,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Semantics(
+                label: l10n.termsCollectAction,
+                child: Icon(Icons.chevron_right, color: palette.subtle),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -5140,12 +5340,14 @@ class _GroupedTransactionList extends StatelessWidget {
 enum DueSort {
   highest,
   oldest,
+  promised,
   name,
   recent;
 
   String localizedLabel(AppLocalizations l10n) => switch (this) {
         DueSort.highest => l10n.homeSortHighestDue,
         DueSort.oldest => l10n.homeSortLongestUnpaid,
+        DueSort.promised => l10n.termsSortPromised,
         DueSort.name => l10n.homeSortShopName,
         DueSort.recent => l10n.homeSortRecent,
       };
@@ -5162,9 +5364,20 @@ class DuesPage extends StatefulWidget {
     this.scopeId,
     this.storeNamesByCustomer = const {},
     this.ages = const {},
+    this.standings = const {},
+    this.promisedOnly = false,
+    this.onPromisedOnlyChanged,
     this.readOnlyReason,
     super.key,
   });
+
+  /// Promised payment days and credit-limit standing, by customer id, for
+  /// those who have either.
+  final Map<String, AccountStanding> standings;
+
+  /// Whether only customers whose promised day has come are listed.
+  final bool promisedOnly;
+  final ValueChanged<bool>? onPromisedOnlyChanged;
 
   /// Store names each customer owes money to, when the view spans stores.
   final Map<String, List<String>> storeNamesByCustomer;
@@ -5230,8 +5443,17 @@ class _DuesPageState extends State<DuesPage> {
               balances.dueOf(customer.id) > 0,
         )
         .toList();
-    final items =
-        withDue.where((customer) => customer.matches(_query)).toList();
+    bool promiseReached(Customer customer) {
+      final standing = widget.standings[customer.id];
+      return standing != null && standing.hasPromise && standing.promiseReached;
+    }
+
+    final promisedCount = withDue.where(promiseReached).length;
+    final items = withDue
+        .where((customer) =>
+            customer.matches(_query) &&
+            (!widget.promisedOnly || promiseReached(customer)))
+        .toList();
 
     switch (_sort) {
       case DueSort.highest:
@@ -5241,6 +5463,14 @@ class _DuesPageState extends State<DuesPage> {
           final byAge = (widget.ages[b.id]?.sortDays ?? -1)
               .compareTo(widget.ages[a.id]?.sortDays ?? -1);
           return byAge != 0 ? byAge : balances.compareByDueDescending(a, b);
+        });
+      case DueSort.promised:
+        // Earliest promise first, so missed ones lead; no promise goes last.
+        const never = 1 << 30;
+        items.sort((a, b) {
+          final byDay = (widget.standings[a.id]?.sortDays ?? never)
+              .compareTo(widget.standings[b.id]?.sortDays ?? never);
+          return byDay != 0 ? byDay : balances.compareByDueDescending(a, b);
         });
       case DueSort.name:
         items.sort(
@@ -5278,19 +5508,47 @@ class _DuesPageState extends State<DuesPage> {
           _includeInactive ? l10n.homeDuesSubtitleAll : l10n.homeDuesSubtitle,
       child: _ListPageBody(
         controls: [
-          if (inactiveWithDue > 0) ...[
+          // The promised filter stays visible while it is on, even with
+          // nothing left to show, so it can always be switched off again.
+          if (inactiveWithDue > 0 ||
+              promisedCount > 0 ||
+              widget.promisedOnly) ...[
             Align(
               alignment: Alignment.centerRight,
-              child: FilterChip(
-                selected: _includeInactive,
-                showCheckmark: true,
-                avatar: Icon(
-                  Icons.archive_outlined,
-                  size: 17,
-                  color: _includeInactive ? palette.brand : palette.subtle,
-                ),
-                label: Text(l10n.homeIncludeInactive(inactiveWithDue)),
-                onSelected: (value) => setState(() => _includeInactive = value),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  if (promisedCount > 0 || widget.promisedOnly)
+                    FilterChip(
+                      selected: widget.promisedOnly,
+                      showCheckmark: true,
+                      avatar: Icon(
+                        Icons.event_available_outlined,
+                        size: 17,
+                        color: widget.promisedOnly
+                            ? palette.brand
+                            : palette.subtle,
+                      ),
+                      label: Text(l10n.termsFilterPromised(promisedCount)),
+                      onSelected: widget.onPromisedOnlyChanged,
+                    ),
+                  if (inactiveWithDue > 0)
+                    FilterChip(
+                      selected: _includeInactive,
+                      showCheckmark: true,
+                      avatar: Icon(
+                        Icons.archive_outlined,
+                        size: 17,
+                        color:
+                            _includeInactive ? palette.brand : palette.subtle,
+                      ),
+                      label: Text(l10n.homeIncludeInactive(inactiveWithDue)),
+                      onSelected: (value) =>
+                          setState(() => _includeInactive = value),
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: 10),
@@ -5355,6 +5613,7 @@ class _DuesPageState extends State<DuesPage> {
                       onPressed: () {
                         _search.clear();
                         setState(() => _query = '');
+                        widget.onPromisedOnlyChanged?.call(false);
                       },
                       icon: const Icon(Icons.filter_alt_off_outlined),
                       label: Text(l10n.homeClearFilters),
@@ -5372,6 +5631,7 @@ class _DuesPageState extends State<DuesPage> {
                   return _DueCard(
                     key: ValueKey(customer.id),
                     customer: customer,
+                    standing: widget.standings[customer.id],
                     due: due,
                     share: totalDue == 0 ? 0 : due / totalDue,
                     accent: palette.sell,
@@ -5486,11 +5746,15 @@ class _DueCard extends StatelessWidget {
     this.storeNames = const [],
     this.canCollect = true,
     this.age,
+    this.standing,
     super.key,
   });
 
   /// Stores this customer owes money to, shown only in a multi-store view.
   final List<String> storeNames;
+
+  /// The promised payment day and credit-limit standing, when either is set.
+  final AccountStanding? standing;
 
   /// How long this debt has waited for a payment, when that is known.
   final DueAge? age;
@@ -5532,6 +5796,17 @@ class _DueCard extends StatelessWidget {
     final l10n = context.l10n;
     final ageLabel = _ageLabel(l10n);
     final stale = age?.needsFollowUp ?? false;
+    final standing = this.standing;
+    final promised = standing?.promiseDate;
+    final promiseText = promised == null
+        ? null
+        : promiseLabel(l10n, promised, standing!.daysUntilPromise ?? 0);
+    final promiseReached = standing?.promiseReached ?? false;
+    final promiseColor = (standing?.promiseBroken ?? false)
+        ? palette.warning
+        : promiseReached
+            ? palette.payment
+            : palette.subtle;
     return Card(
       child: InkWell(
         onTap: onOpen,
@@ -5588,6 +5863,62 @@ class _DueCard extends StatelessWidget {
                                     fontWeight: stale
                                         ? FontWeight.w700
                                         : FontWeight.w500,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (promiseText != null) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                standing!.promiseBroken
+                                    ? Icons.event_busy_outlined
+                                    : Icons.event_available_outlined,
+                                size: 14,
+                                color: promiseColor,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  promiseText,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.texts.bodySmall?.copyWith(
+                                    color: promiseColor,
+                                    fontWeight: promiseReached
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (standing != null && standing.isOverLimit) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.speed_outlined,
+                                size: 14,
+                                color: palette.warning,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  l10n.termsOverLimitBy(
+                                    formatMoney(standing.overLimitBy),
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.texts.bodySmall?.copyWith(
+                                    color: palette.warning,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 12,
                                   ),
                                 ),

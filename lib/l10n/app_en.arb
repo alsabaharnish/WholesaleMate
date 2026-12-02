@@ -898,6 +898,10 @@
   "@dialogStoreName": {
     "description": "Field name; also used inside validation messages."
   },
+  "dialogStoreNameHint": "Khan Glass",
+  "@dialogStoreNameHint": {
+    "description": "Example store name shown as a placeholder in the store request form."
+  },
   "dialogStoreNotLinked": "Not linked yet",
   "dialogStoreRemovedEarlier": "Removed earlier — tick to restore",
   "dialogStoreRequestDetails": "Store details",
@@ -1832,6 +1836,10 @@
   "languageTitle": "Language",
   "lockBody": "Unlock with your fingerprint, face or screen lock to see your ledgers.",
   "lockNotChanged": "App lock was not changed.",
+  "lockPromptHint": "Confirm it is you to continue",
+  "@lockPromptHint": {
+    "description": "Subtitle of Android's unlock prompt, under lockPromptTitle. At most 60 characters."
+  },
   "lockPromptTitle": "Verify it’s you",
   "lockReasonTurnOff": "Confirm to turn off app lock",
   "lockReasonTurnOn": "Confirm to turn on app lock",
@@ -2211,6 +2219,48 @@
     }
   },
   "statementWhatsAppFailed": "Could not open WhatsApp.",
+  "summaryHeading": "{business} · {scope}",
+  "@summaryHeading": {
+    "description": "First line of a shared summary: the business name and the store in view or 'All stores'.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryLine": "{label}: {value}",
+  "@summaryLine": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryLineWithCount": "{label}: {value} ({count})",
+  "@summaryLineWithCount": {
+    "description": "count is a phrase such as '3 payments'.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryShare": "Share summary",
+  "@summaryShare": {
+    "description": "Button on the reports screen that shares the period's figures as text."
+  },
   "svcAccountNotCreated": "Firebase did not create the account.",
   "svcAccountStatusFailed": "Could not update account status.",
   "svcApproveRequestFailed": "Could not approve the store request.",
@@ -2304,6 +2354,134 @@
       }
     }
   },
+  "termsCardTitle": "Limit and promised date",
+  "@termsCardTitle": {
+    "description": "Heading of the terms card on a customer's ledger."
+  },
+  "termsChange": "Change",
+  "termsCollectAction": "View dues",
+  "termsCollectMessage": "{count, plural, =1{1 customer promised to pay by today} other{{count} customers promised to pay by today}} · {amount}",
+  "@termsCollectMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "termsCollectTitle": "Promised payments to collect",
+  "@termsCollectTitle": {
+    "description": "Dashboard card listing customers whose promised payment day is today or has passed."
+  },
+  "termsCouldNotSave": "Could not save the limit and promised date.",
+  "termsFilterPromised": "Promised by today ({count})",
+  "@termsFilterPromised": {
+    "description": "Filter chip on the dues list.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "termsInDays": "In {count} days",
+  "@termsInDays": {
+    "description": "Shortcut that sets the promised date this many days from today.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "termsLimitHelper": "Leave empty for no limit. A sale that goes above it shows a warning; it is never blocked.",
+  "termsLimitLabel": "Credit limit (optional)",
+  "termsLimitSection": "Credit limit",
+  "termsLimitSectionSubtitle": "The most this customer may owe this store.",
+  "termsLimitValue": "Limit {amount}",
+  "@termsLimitValue": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "৳50,000"
+      }
+    }
+  },
+  "termsNoLimit": "No limit",
+  "termsOverLimitBy": "{amount} over the limit",
+  "@termsOverLimitBy": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "termsPromiseChoose": "Choose the promised date",
+  "termsPromiseClear": "Clear date",
+  "termsPromiseLabel": "Promised date",
+  "termsPromiseMissed": "{count, plural, =1{Promised date passed yesterday} other{Promised date passed {count} days ago}}",
+  "@termsPromiseMissed": {
+    "description": "The customer did not pay by the day they promised.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "termsPromiseNotSet": "No date set",
+  "termsPromiseSection": "Promised payment date",
+  "termsPromiseSectionSubtitle": "The day the customer said they will pay.",
+  "termsPromisedOn": "Promised to pay on {date}",
+  "@termsPromisedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "15 Dec 2026"
+      }
+    }
+  },
+  "termsPromisedToday": "Promised to pay today",
+  "termsPromisedTomorrow": "Promised to pay tomorrow",
+  "termsSaleOverLimit": "This sale takes the due to {due}, above the {limit} credit limit.",
+  "@termsSaleOverLimit": {
+    "description": "Warning in the sale form. The sale can still be saved.",
+    "placeholders": {
+      "due": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "termsSave": "Save",
+  "termsSaved": "Limit and promised date saved.",
+  "termsSavedOffline": "Saved on this device only. It will sync to the server when the connection is back.",
+  "termsSet": "Set",
+  "termsSortPromised": "Promised date",
+  "@termsSortPromised": {
+    "description": "Sort option on the dues list: earliest promised date first."
+  },
+  "termsSubtitle": "{shop} · {store}",
+  "@termsSubtitle": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "termsTitle": "Credit terms",
+  "@termsTitle": {
+    "description": "Title of the form that sets the terms agreed with a customer at one store."
+  },
+  "termsTomorrow": "Tomorrow",
   "widgetClearSearch": "Clear search",
   "widgetErrorLoadMessage": "The business data could not be loaded. Please try again. If the problem continues, contact support.",
   "widgetErrorLoadTitle": "Could not load business data",

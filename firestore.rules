@@ -30,7 +30,9 @@ rules_version = '2';
 //   bkashNumber, whatsappNumber, notes, active, createdAt, updatedAt. Shared
 //   identity only — it holds no money. Owner and creation time are immutable.
 // storeCustomers/{storeId}_{customerId}: ownerId, storeId, customerId,
-//   openingBalance, notes, active, createdAt, updatedAt. The per-store account.
+//   openingBalance, notes, active, createdAt, updatedAt, and optionally
+//   creditLimit (0 = none) and promiseDate (timestamp or null). The per-store
+//   account.
 //   The document id is derived from its own storeId and customerId, so a
 //   customer cannot be linked to one store twice and membership is a single
 //   exists() check. Both ends of the link are immutable after creation.
@@ -356,7 +358,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'storeId', 'customerId', 'openingBalance', 'notes',
-          'active', 'createdAt', 'updatedAt'
+          'active', 'creditLimit', 'promiseDate', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
         && data.ownerId.size() >= 1
@@ -375,6 +377,15 @@ service cloud.firestore {
         && data.notes is string
         && data.notes.size() <= 2000
         && data.active is bool
+        // Account terms. Both are optional, so accounts saved before they
+        // existed stay editable. A limit of 0 means none is set.
+        && data.get('creditLimit', 0) is number
+        && data.get('creditLimit', 0) >= 0
+        && data.get('creditLimit', 0) <= 100000000
+        && data.get('creditLimit', 0)
+          == math.round(data.get('creditLimit', 0) * 100) / 100.0
+        && (data.get('promiseDate', null) == null
+          || data.promiseDate is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -688,7 +699,8 @@ service cloud.firestore {
         && isValidStoreCustomer(request.resource.data, linkId)
         && ownsWritableStore(resource.data.storeId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'openingBalance', 'notes', 'active', 'updatedAt'
+          'openingBalance', 'notes', 'active', 'creditLimit', 'promiseDate',
+          'updatedAt'
         ])
         && uidNotModified(resource.data.ownerId, request.resource.data.ownerId)
         && request.resource.data.storeId == resource.data.storeId

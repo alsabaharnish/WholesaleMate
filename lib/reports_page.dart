@@ -29,10 +29,15 @@ class ReportsView extends StatefulWidget {
     required this.stores,
     required this.balances,
     required this.onOpenLedger,
+    this.onShareSummary,
     this.now,
     this.initialRange,
     super.key,
   });
+
+  /// Shares the figures of the period on screen as text. The button is
+  /// hidden when this is null.
+  final ValueChanged<LedgerReport>? onShareSummary;
 
   final List<LedgerTransaction> transactions;
   final List<Customer> customers;
@@ -106,7 +111,18 @@ class _ReportsViewState extends State<ReportsView> {
             }
           },
         ),
-        const SizedBox(height: 14),
+        if (widget.onShareSummary != null)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => widget.onShareSummary!(report),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(Icons.ios_share_outlined, size: 18),
+              label: Text(l10n.summaryShare),
+            ),
+          )
+        else
+          const SizedBox(height: 14),
         _SummaryGrid(report: report),
         const SizedBox(height: 14),
         if (report.isEmpty)

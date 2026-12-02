@@ -94,6 +94,7 @@ From the [security audit](security-audit.json) and the [Play Store readiness rev
 | Risk | Severity | Mitigation / status |
 | --- | --- | --- |
 | Quota exhaustion on the Spark plan: the controller dashboard listens to every tenant, and rules cannot cap document counts | Medium | Open. Enable App Check (Play Integrity) with Firestore enforcement; move controller totals to aggregate or paginated queries as data grows. |
+| Quota exhaustion from one large tenant: a wholesaler's workspace listens to all of its customers and entries (`watchCustomers`, `watchTransactions`), and Firestore re-reads the whole result when a listener resumes after 30 minutes. About 12,000 entries opened five times a day is 60,000 reads, above the Spark plan's 50,000 a day for the whole project | Medium, grows with data | Open. Listen to a recent window of entries and take per-account balances from `count()`/`sum()` aggregates, as `business_figures.dart` already does for the controller; or move to Blaze with budget alerts. |
 | Username logins map to `<username>@wholesalemate.app`; if someone registers that domain they receive password-reset mail | High if any controller uses a username | Owner to confirm. Use real Impact Sol mailboxes for every controller. |
 | Legacy amounts with more than two decimals cannot be re-saved until corrected | Low | By design; correct on edit. |
 | Firebase Auth, IAM, App Check and billing settings are outside this repo | — | Review in the Firebase and Google Cloud consoles each release. |

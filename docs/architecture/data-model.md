@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Current for release 1.0.0 |
 | Source of truth | `firestore.rules` (validators) and `lib/models.dart` (readers and writers) |
-| Last reviewed | 1 December 2026 |
+| Last reviewed | 2 December 2026 |
 
 All collections are **top level** in the default Firestore database. Tenancy is
 expressed by an `ownerId` field (the wholesaler's Firebase Auth UID), not by
@@ -133,6 +133,14 @@ so a customer cannot be linked to the same store twice and membership is one
 | `openingBalance` | number, 0 – 100,000,000, max 2 decimals | Due carried in from before WholesaleMate. |
 | `notes` | string ≤2000 | Store-specific notes. |
 | `active` | bool | `false` = removed from the store; history is kept. |
+| `creditLimit` | number, 0 – 100,000,000, max 2 decimals, optional | The most the customer may owe this store. `0` or missing = no limit. A sale above it is warned about, never refused. |
+| `promiseDate` | timestamp or null, optional | The day the customer promised to pay, stored at local midnight. Ignored while the account owes nothing. |
+
+`creditLimit` and `promiseDate` are the **account terms**. They are missing on
+accounts saved before 2 December 2026, are never written when an account is
+created or its profile edited, and have their own write
+(`FirestoreService.updateAccountTerms`), so terms set on one phone and an
+opening balance corrected on another cannot overwrite each other.
 
 ### `transactions/{transactionId}`
 
@@ -161,6 +169,8 @@ New code must not depend on it.
 | Customer due across stores | Sum of the customer's account dues in the current scope | `LedgerBalances` |
 | Combined totals | Only **active** stores | `LedgerView(storeId: null)` |
 | Business figures (controller) | Per wholesaler totals | `business_figures.dart` |
+| Promise standing, over-limit amount | Per customer, from the accounts in view that still owe | `accountStandings` in `account_terms.dart` |
+| Debt age | Days since the last payment towards the *current* debt, or since that debt began | `dueAges` in `reports.dart` |
 
 A positive due means the customer owes the store; negative means an advance.
 

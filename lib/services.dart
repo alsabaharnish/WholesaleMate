@@ -665,6 +665,20 @@ class FirestoreService {
     );
   }
 
+  /// Saves the terms agreed with a customer at one store: the credit limit
+  /// (0 for none) and the day they promised to pay (null for none).
+  ///
+  /// Only these two fields are written, so terms set on one phone and an
+  /// opening balance corrected on another never overwrite each other.
+  /// Needs the rules that know these fields; older rules refuse the write.
+  Future<WriteOutcome> updateAccountTerms(StoreCustomer account) {
+    _requireLinkIdentity(account);
+    _requireMoney(account.creditLimit, 'creditLimit', allowZero: true);
+    return _acknowledge(
+      _storeCustomers.doc(account.id).update(account.toTermsMap()),
+    );
+  }
+
   /// Saves a customer's shared profile and their whole set of store accounts.
   ///
   /// The store picker and the profile are one form, so they commit together

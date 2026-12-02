@@ -82,6 +82,13 @@ double _amount(Object? value) {
   return number != null && number.isFinite ? number : 0;
 }
 
+/// A stored amount that only means something above zero, such as a credit
+/// limit: anything else reads as "not set".
+double _positiveAmount(Object? value) {
+  final amount = _amount(value);
+  return amount > 0 ? amount : 0;
+}
+
 enum TransactionType { sell, payment }
 
 enum AccountRole { controller, wholesaler }
@@ -509,6 +516,8 @@ class StoreCustomer {
     this.openingBalance = 0,
     this.notes = '',
     this.active = true,
+    this.creditLimit = 0,
+    this.promiseDate,
     this.createdAt,
     this.updatedAt,
   });
@@ -519,6 +528,17 @@ class StoreCustomer {
 
   /// What the customer already owed this store when it started tracking them.
   final double openingBalance;
+
+  /// The most this store lets the customer owe, or 0 when no limit is set.
+  /// A sale that takes the due past it is warned about, never refused: the
+  /// wholesaler decides whom to trust.
+  final double creditLimit;
+
+  /// The day the customer said they would pay this store, or null. Only the
+  /// calendar day matters. It is ignored once the account owes nothing.
+  final DateTime? promiseDate;
+
+  bool get hasCreditLimit => creditLimit > 0;
 
   /// Notes that apply only to this store's relationship with the customer.
   final String notes;
@@ -549,11 +569,18 @@ class StoreCustomer {
       openingBalance: _amount(data['openingBalance']),
       notes: _text(data['notes']),
       active: _flag(data['active']) ?? true,
+      // Both are absent on accounts saved before account terms existed, and
+      // a negative limit written by hand means no limit rather than "owes
+      // nothing allowed".
+      creditLimit: _positiveAmount(data['creditLimit']),
+      promiseDate: _time(data['promiseDate']),
       createdAt: _time(data['createdAt']),
       updatedAt: _time(data['updatedAt']),
     );
   }
 
+  /// The account terms are left out: a new account has none, and omitting
+  /// them keeps the document acceptable to rules deployed before they existed.
   Map<String, dynamic> toCreateMap({required String ownerId}) => {
         'ownerId': ownerId,
         'storeId': storeId,
@@ -567,12 +594,50 @@ class StoreCustomer {
 
   /// The store link is the document's identity, so neither end of it — nor the
   /// owning wholesaler — can be rewritten by an edit.
+  ///
+  /// The credit limit and promised date are deliberately absent too: they
+  /// have their own write ([toTermsMap]), so saving the customer form on one
+  /// phone cannot undo terms agreed on another.
   Map<String, dynamic> toUpdateMap() => {
         'openingBalance': openingBalance,
         'notes': notes.trim(),
         'active': active,
         'updatedAt': FieldValue.serverTimestamp(),
       };
+
+  /// The credit limit and the promised payment date, written on their own.
+  /// The promised day is stored at local midnight, like an entry's date.
+  Map<String, dynamic> toTermsMap() {
+    final promised = promiseDate;
+    return {
+      'creditLimit': creditLimit,
+      'promiseDate': promised == null
+          ? null
+          : Timestamp.fromDate(
+              DateTime(promised.year, promised.month, promised.day),
+            ),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  /// [promiseDate] is replaced even by null, so a promise can be cleared;
+  /// pass the current value to keep it.
+  StoreCustomer withTerms({
+    required double creditLimit,
+    required DateTime? promiseDate,
+  }) =>
+      StoreCustomer(
+        ownerId: ownerId,
+        storeId: storeId,
+        customerId: customerId,
+        openingBalance: openingBalance,
+        notes: notes,
+        active: active,
+        creditLimit: creditLimit,
+        promiseDate: promiseDate,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
 
   StoreCustomer copyWith({
     double? openingBalance,
@@ -586,6 +651,8 @@ class StoreCustomer {
         openingBalance: openingBalance ?? this.openingBalance,
         notes: notes ?? this.notes,
         active: active ?? this.active,
+        creditLimit: creditLimit,
+        promiseDate: promiseDate,
         createdAt: createdAt,
         updatedAt: updatedAt,
       );

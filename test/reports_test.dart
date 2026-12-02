@@ -288,5 +288,101 @@ void main() {
       expect(ages['fresh']!.days, 0);
       expect(ages['fresh']!.needsFollowUp, isFalse);
     });
+
+    test('a debt that began after the account was settled is new', () {
+      final now = DateTime(2026, 11, 23);
+      final customers = [
+        _customer('regular'),
+        _customer('sameday'),
+        _customer('advance'),
+        _customer('opening'),
+      ];
+      const accounts = [
+        StoreCustomer(storeId: 'glass', customerId: 'regular'),
+        StoreCustomer(storeId: 'glass', customerId: 'sameday'),
+        StoreCustomer(storeId: 'glass', customerId: 'advance'),
+        StoreCustomer(
+            storeId: 'glass', customerId: 'opening', openingBalance: 300),
+      ];
+      final entries = [
+        // Paid in full in September, bought on credit again yesterday.
+        _entry(
+            '1', 'regular', TransactionType.sell, 1000, DateTime(2026, 9, 1)),
+        _entry('2', 'regular', TransactionType.payment, 1000,
+            DateTime(2026, 9, 5)),
+        _entry(
+            '3', 'regular', TransactionType.sell, 800, DateTime(2026, 11, 22)),
+        // Settled long ago; bought and part-paid on the same recent day.
+        _entry('4', 'sameday', TransactionType.sell, 500, DateTime(2026, 8, 1)),
+        _entry(
+            '5', 'sameday', TransactionType.payment, 500, DateTime(2026, 8, 2)),
+        _entry(
+            '6', 'sameday', TransactionType.sell, 900, DateTime(2026, 11, 20)),
+        _entry('7', 'sameday', TransactionType.payment, 100,
+            DateTime(2026, 11, 20)),
+        // An old advance, used up by a sale last week.
+        _entry(
+            '8', 'advance', TransactionType.payment, 200, DateTime(2026, 7, 1)),
+        _entry(
+            '9', 'advance', TransactionType.sell, 700, DateTime(2026, 11, 16)),
+        // The opening due was cleared, then a new sale two days ago.
+        _entry('10', 'opening', TransactionType.payment, 300,
+            DateTime(2026, 6, 1)),
+        _entry(
+            '11', 'opening', TransactionType.sell, 450, DateTime(2026, 11, 21)),
+      ];
+      final balances = LedgerBalances(accounts, entries);
+      final ages = dueAges(
+        transactions: entries,
+        customers: customers,
+        balances: balances,
+        now: now,
+      );
+
+      expect(ages['regular']!.days, 1);
+      expect(ages['regular']!.lastPayment, isNull,
+          reason: 'the September payment settled an earlier debt');
+      expect(ages['regular']!.needsFollowUp, isFalse);
+
+      expect(ages['sameday']!.days, 3);
+      expect(ages['sameday']!.lastPayment, DateTime(2026, 11, 20));
+
+      expect(ages['advance']!.days, 7);
+      expect(ages['advance']!.lastPayment, isNull);
+
+      expect(ages['opening']!.days, 2);
+      expect(ages['opening']!.needsFollowUp, isFalse);
+
+      final report = _report(
+        range: DayRange(DateTime(2026, 11, 1), now),
+        now: now,
+        customers: customers,
+        accounts: accounts,
+        entries: entries,
+      );
+      expect(report.followUps, isEmpty);
+    });
+
+    test('a debt never cleared still ages from its last payment', () {
+      final now = DateTime(2026, 11, 23);
+      final customers = [_customer('late')];
+      const accounts = [StoreCustomer(storeId: 'glass', customerId: 'late')];
+      final entries = [
+        _entry('1', 'late', TransactionType.sell, 500, DateTime(2026, 9, 1)),
+        _entry(
+            '2', 'late', TransactionType.payment, 100, DateTime(2026, 10, 1)),
+        // A later sale adds to the debt but does not make it new.
+        _entry('3', 'late', TransactionType.sell, 50, DateTime(2026, 11, 22)),
+      ];
+      final age = dueAges(
+        transactions: entries,
+        customers: customers,
+        balances: LedgerBalances(accounts, entries),
+        now: now,
+      )['late']!;
+      expect(age.lastPayment, DateTime(2026, 10, 1));
+      expect(age.days, 53);
+      expect(age.needsFollowUp, isTrue);
+    });
   });
 }

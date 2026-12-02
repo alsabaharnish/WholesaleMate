@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'account_terms.dart';
+import 'amount_words.dart';
 import 'formatting.dart';
 import 'l10n/l10n.dart';
 import 'models.dart';
@@ -23,6 +25,11 @@ class LedgerActionRecord extends LedgerAction {
 class LedgerActionEditTransaction extends LedgerAction {
   const LedgerActionEditTransaction(this.transaction);
   final LedgerTransaction transaction;
+}
+
+/// Change the credit limit or the promised payment date of this account.
+class LedgerActionTerms extends LedgerAction {
+  const LedgerActionTerms();
 }
 
 /// Shared dialog chrome: title row with a close button and a scrollable body.
@@ -59,11 +66,21 @@ class _DialogShell extends StatelessWidget {
     final palette = context.palette;
     final media = MediaQuery.of(context);
     final narrow = media.size.width < 480;
-    final forceBoundedBody = narrow && media.textScaler.scale(14) >= 21;
+    // What is left above the keyboard. A phone held sideways is wide but has
+    // even less height than a small one upright, so this is decided on height
+    // alone.
+    final visibleHeight = media.size.height - media.viewInsets.bottom;
+    // With very little height (landscape with the keyboard up) or very large
+    // text, a pinned footer leaves the fields no room at all: the body and
+    // the buttons then scroll together. An upright small phone with the
+    // keyboard up still has about 340dp, where the slim pinned footer below
+    // fits and keeps Save in view.
+    final forceBoundedBody =
+        (narrow && media.textScaler.scale(14) >= 21) || visibleHeight < 280;
     // With the keyboard up on a small phone the form can be left with a sliver
     // of space between the header and the stacked buttons. Slimmer chrome
     // keeps the field being typed in visible above the Save button.
-    final tight = narrow && media.size.height - media.viewInsets.bottom < 520;
+    final tight = visibleHeight < 520;
     final edgeInset = narrow ? 8.0 : 20.0;
     final contentInset = narrow ? 16.0 : 24.0;
     final bodyContent = Padding(
@@ -592,7 +609,7 @@ class _StoreRequestDialogState extends State<StoreRequestDialog> {
                       autofocus: true,
                       decoration: InputDecoration(
                         labelText: '${l10n.dialogStoreName} *',
-                        hintText: 'Khan Glass',
+                        hintText: l10n.dialogStoreNameHint,
                         prefixIcon:
                             const Icon(Icons.storefront_outlined, size: 19),
                       ),
@@ -1334,6 +1351,7 @@ class TransactionFormDialog extends StatefulWidget {
     this.initialCustomer,
     this.transaction,
     this.dues = const {},
+    this.creditLimits = const {},
     super.key,
   });
 
@@ -1351,6 +1369,10 @@ class TransactionFormDialog extends StatefulWidget {
   /// Current due per customer id *at this store*, used for the "pay full due"
   /// shortcut.
   final Map<String, double> dues;
+
+  /// Credit limit per customer id *at this store*, for those who have one.
+  /// A sale that takes the due past it is warned about, never refused.
+  final Map<String, double> creditLimits;
 
   @override
   State<TransactionFormDialog> createState() => _TransactionFormDialogState();
@@ -1385,6 +1407,8 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     'Cash',
     'bKash',
     'Nagad',
+    'Rocket',
+    'Upay',
     'Bank transfer',
     'Cheque',
     'Other',
@@ -1421,6 +1445,38 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
         transaction == null ? '' : formatAmountForInput(transaction.amount);
     final savedMethod = transaction?.paymentMethod ?? '';
     _paymentMethod = savedMethod.trim().isEmpty ? 'Cash' : savedMethod;
+    // The amount in words and the credit-limit warning follow every keystroke
+    // and the quick-add chips alike.
+    _amount.addListener(_amountChanged);
+  }
+
+  void _amountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// The amount as typed so far, or null while it is not a usable figure.
+  double? get _typedAmount {
+    final text = _amount.text.trim();
+    final amount = double.tryParse(text);
+    if (amount == null || !amount.isFinite || amount <= 0) return null;
+    if (amount > 100000000 || !_twoDecimals.hasMatch(text)) return null;
+    return amount;
+  }
+
+  /// What the due would become when this sale goes past the customer's
+  /// credit limit at this store; null otherwise. When an entry is being
+  /// edited, [TransactionFormDialog.dues] already leaves that entry out.
+  double? get _dueAboveLimit {
+    final amount = _typedAmount;
+    final id = _customerId;
+    if (amount == null || id == null || _type != TransactionType.sell) {
+      return null;
+    }
+    return dueAboveLimit(
+      currentDue: widget.dues[id] ?? 0,
+      saleAmount: amount,
+      creditLimit: widget.creditLimits[id] ?? 0,
+    );
   }
 
   bool _seededDescription = false;
@@ -1454,6 +1510,7 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
   void dispose() {
     _description.dispose();
     _descriptionFocus.dispose();
+    _amount.removeListener(_amountChanged);
     _amount.dispose();
     _customerText.dispose();
     super.dispose();
@@ -1599,6 +1656,8 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
     final accent = isSell ? palette.sell : palette.payment;
     final due = _selectedDue;
     final l10n = context.l10n;
+    final typedAmount = _typedAmount;
+    final overLimitDue = _dueAboveLimit;
 
     return _DialogShell(
       title: _editing
@@ -1796,6 +1855,64 @@ class _TransactionFormDialogState extends State<TransactionFormDialog> {
                     return null;
                   },
                 ),
+                if (typedAmount != null) ...[
+                  const SizedBox(height: 6),
+                  // Spelled out as on a cash memo, so a slipped zero is
+                  // caught before the entry is saved.
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      amountInWords(typedAmount),
+                      key: const ValueKey('amount-in-words'),
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.subtle,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                if (overLimitDue != null) ...[
+                  const SizedBox(height: 10),
+                  Semantics(
+                    liveRegion: true,
+                    child: Container(
+                      key: const ValueKey('credit-limit-warning'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: palette.warning.withValues(alpha: 0.10),
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusControl),
+                        border: Border.all(
+                          color: palette.warning.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.warning_amber_outlined,
+                            size: 18,
+                            color: palette.warning,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.termsSaleOverLimit(
+                                formatMoney(overLimitDue),
+                                formatMoney(
+                                  widget.creditLimits[_customerId] ?? 0,
+                                ),
+                              ),
+                              style: context.texts.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Text(
                   l10n.dialogQuickAdd,
@@ -2133,10 +2250,22 @@ class LedgerDialog extends StatelessWidget {
     this.canRecord = true,
     this.canEditEntries = true,
     this.readOnlyReason,
+    this.creditLimit = 0,
+    this.promiseDate,
+    this.now,
     super.key,
   });
 
   final Customer customer;
+
+  /// The credit limit agreed at this store, or 0 for none.
+  final double creditLimit;
+
+  /// The day the customer promised to pay this store, if any.
+  final DateTime? promiseDate;
+
+  /// Fixed clock for tests; defaults to the current time.
+  final DateTime Function()? now;
 
   /// The store whose ledger this is. A customer buying from several stores has
   /// one of these dialogs per store, and the figures never overlap.
@@ -2400,6 +2529,25 @@ class LedgerDialog extends StatelessWidget {
                         ),
                       ],
                     ),
+                    // Terms can be changed wherever an entry can be recorded.
+                    // On a read-only ledger they are shown only if set.
+                    if (canRecord ||
+                        creditLimit > 0 ||
+                        promiseDate != null) ...[
+                      const SizedBox(height: 14),
+                      _TermsCard(
+                        creditLimit: creditLimit,
+                        promiseDate: promiseDate,
+                        due: isDue ? balance : 0,
+                        today: now?.call() ?? DateTime.now(),
+                        onEdit: canRecord
+                            ? () => Navigator.pop(
+                                  context,
+                                  const LedgerActionTerms(),
+                                )
+                            : null,
+                      ),
+                    ],
                     if (customer.location.isNotEmpty ||
                         customer.notes.isNotEmpty) ...[
                       const SizedBox(height: 14),
@@ -2786,6 +2934,387 @@ class _LedgerInfo extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The credit limit and promised payment date of one store account, with the
+/// button that changes them.
+class _TermsCard extends StatelessWidget {
+  const _TermsCard({
+    required this.creditLimit,
+    required this.promiseDate,
+    required this.due,
+    required this.today,
+    required this.onEdit,
+  });
+
+  final double creditLimit;
+  final DateTime? promiseDate;
+
+  /// What the account owes now; 0 when settled or in advance.
+  final double due;
+  final DateTime today;
+
+  /// Null on a ledger that cannot be changed.
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final promised = promiseDate;
+    final hasTerms = creditLimit > 0 || promised != null;
+    final overBy = creditLimit > 0 && due > creditLimit
+        ? sumMoneyAmounts([due, -creditLimit])
+        : 0.0;
+    // A promise only counts while money is owed.
+    final daysUntil = promised == null || due <= 0
+        ? null
+        : DateTime.utc(promised.year, promised.month, promised.day)
+            .difference(DateTime.utc(today.year, today.month, today.day))
+            .inDays;
+    final late = (daysUntil ?? 1) <= 0;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.handshake_outlined, size: 18, color: palette.brand),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n.termsCardTitle,
+                    style: context.texts.titleSmall,
+                  ),
+                ),
+                if (onEdit != null)
+                  TextButton(
+                    onPressed: onEdit,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    child: Text(hasTerms ? l10n.termsChange : l10n.termsSet),
+                  ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _DetailRow(
+                    icon: Icons.speed_outlined,
+                    text: creditLimit > 0
+                        ? l10n.termsLimitValue(formatMoney(creditLimit))
+                        : l10n.termsNoLimit,
+                  ),
+                  if (overBy > 0) ...[
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 26),
+                      child: Text(
+                        l10n.termsOverLimitBy(formatMoney(overBy)),
+                        style: context.texts.bodySmall?.copyWith(
+                          color: palette.warning,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  _DetailRow(
+                    icon: late && daysUntil != null
+                        ? Icons.event_busy_outlined
+                        : Icons.event_available_outlined,
+                    text: promised == null
+                        ? l10n.termsPromiseNotSet
+                        : daysUntil == null
+                            ? formatDate(promised)
+                            : promiseLabel(l10n, promised, daysUntil),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Sets the terms agreed with a customer at one store: how much they may owe
+/// and the day they promised to pay. Pops with the new terms, or null.
+class AccountTermsDialog extends StatefulWidget {
+  const AccountTermsDialog({
+    required this.shopName,
+    required this.storeName,
+    required this.creditLimit,
+    required this.promiseDate,
+    this.now,
+    super.key,
+  });
+
+  final String shopName;
+  final String storeName;
+
+  /// The limit the form opens with; 0 for none.
+  final double creditLimit;
+  final DateTime? promiseDate;
+
+  /// Fixed clock for tests; defaults to the current time.
+  final DateTime Function()? now;
+
+  @override
+  State<AccountTermsDialog> createState() => _AccountTermsDialogState();
+}
+
+class _AccountTermsDialogState extends State<AccountTermsDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _limit = TextEditingController(
+    text: formatAmountForInput(widget.creditLimit),
+  );
+  late DateTime? _promise = widget.promiseDate == null
+      ? null
+      : DateUtils.dateOnly(widget.promiseDate!);
+
+  /// What the form opened with. Assigned in [initState]: a lazily
+  /// initialised field would first be read when the form is being closed,
+  /// and so would always match what was typed.
+  late final String _initial;
+  bool _submitted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initial = _snapshot();
+  }
+
+  /// How far ahead a promise can be set.
+  static const _horizon = Duration(days: 730);
+
+  DateTime get _today =>
+      DateUtils.dateOnly(widget.now?.call() ?? DateTime.now());
+
+  String _snapshot() => _snapshotOf([_limit.text.trim(), _promise]);
+
+  bool _hasUnsavedChanges() => !_submitted && _snapshot() != _initial;
+
+  @override
+  void dispose() {
+    _limit.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final today = _today;
+    final current = _promise;
+    final picked = await showDatePicker(
+      context: context,
+      // A promise that has already passed stays selectable, so the form
+      // opens on it rather than asserting.
+      initialDate: current ?? today,
+      firstDate: current != null && current.isBefore(today) ? current : today,
+      lastDate: today.add(_horizon),
+      helpText: context.l10n.termsPromiseChoose,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _promise = DateUtils.dateOnly(picked));
+  }
+
+  void _submit() {
+    if (_submitted || !_formKey.currentState!.validate()) return;
+    _submitted = true;
+    final text = _limit.text.trim();
+    Navigator.pop<({double creditLimit, DateTime? promiseDate})>(
+      context,
+      (
+        creditLimit: text.isEmpty ? 0 : double.parse(text),
+        promiseDate: _promise,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final today = _today;
+    final promise = _promise;
+    final typedLimit = double.tryParse(_limit.text.trim());
+
+    return _DialogShell(
+      title: l10n.termsTitle,
+      subtitle: l10n.termsSubtitle(widget.shopName, widget.storeName),
+      icon: Icons.handshake_outlined,
+      accent: palette.brand,
+      maxWidth: 520,
+      hasUnsavedChanges: _hasUnsavedChanges,
+      secondaryAction: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(l10n.commonCancel),
+      ),
+      primaryAction: FilledButton(
+        onPressed: _submit,
+        style: FilledButton.styleFrom(minimumSize: const Size(48, 50)),
+        child: Text(l10n.termsSave),
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _FormSection(
+              title: l10n.termsLimitSection,
+              icon: Icons.speed_outlined,
+              subtitle: l10n.termsLimitSectionSubtitle,
+              children: [
+                TextFormField(
+                  controller: _limit,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [DigitInputFormatter.amount],
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: l10n.termsLimitLabel,
+                    prefixText: '$taka ',
+                    helperText: l10n.termsLimitHelper,
+                    helperMaxLines: 3,
+                  ),
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty) return null;
+                    final amount = double.tryParse(text);
+                    if (amount == null || amount < 0) {
+                      return l10n.dialogInvalidAmount;
+                    }
+                    if (amount > 100000000) return l10n.dialogAmountTooLarge;
+                    if (!_twoDecimals.hasMatch(text)) {
+                      return l10n.dialogTooManyDecimals;
+                    }
+                    return null;
+                  },
+                ),
+                if (typedLimit != null &&
+                    typedLimit > 0 &&
+                    typedLimit <= 100000000) ...[
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      amountInWords(typedLimit),
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.subtle,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 24),
+            _FormSection(
+              title: l10n.termsPromiseSection,
+              icon: Icons.event_available_outlined,
+              subtitle: l10n.termsPromiseSectionSubtitle,
+              children: [
+                Semantics(
+                  button: true,
+                  label: promise == null
+                      ? l10n.termsPromiseChoose
+                      : '${l10n.termsPromiseLabel}, ${formatDate(promise)}. '
+                          '${l10n.termsPromiseChoose}',
+                  child: ExcludeSemantics(
+                    child: InkWell(
+                      onTap: _pickDate,
+                      borderRadius:
+                          BorderRadius.circular(AppTheme.radiusControl),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 56),
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: l10n.termsPromiseLabel,
+                            prefixIcon: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 18,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  promise == null
+                                      ? l10n.termsPromiseNotSet
+                                      : formatDate(promise),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: promise == null
+                                        ? FontWeight.w500
+                                        : FontWeight.w700,
+                                    color:
+                                        promise == null ? palette.subtle : null,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.edit_calendar_outlined,
+                                size: 18,
+                                color: palette.brand,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final days in const [1, 3, 7, 15, 30])
+                      ActionChip(
+                        label: Text(
+                          days == 1
+                              ? l10n.termsTomorrow
+                              : l10n.termsInDays(days),
+                        ),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onPressed: () => setState(
+                          () => _promise = DateTime(
+                            today.year,
+                            today.month,
+                            today.day + days,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (promise != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _promise = null),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(Icons.event_busy_outlined, size: 18),
+                      label: Text(l10n.termsPromiseClear),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
