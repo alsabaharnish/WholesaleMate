@@ -163,6 +163,16 @@ void main() {
 
     await tester.tap(find.text('Include inactive (1)'));
     await tester.pumpAndSettle();
+    // The ageing card sits above the list, so the archived card is found by
+    // scrolling the page rather than in the first screenful.
+    await tester.scrollUntilVisible(
+      find.text('Inactive'),
+      300,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
     expect(find.text('Inactive'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

@@ -97,7 +97,7 @@ final _transactions = [
   _tx('musical', 'bondon', TransactionType.sell, 9600, _daysAgo(5), 'Keyboard stand'),
   _tx('glass', 'bondon', TransactionType.payment, 10000, _daysAgo(6), 'Cash'),
   _tx('musical', 'nur', TransactionType.payment, 20000, _daysAgo(9), 'Bank transfer'),
-  _tx('glass', 'shapla', TransactionType.sell, 12300, _daysAgo(14), 'Glass shelves'),
+  _tx('glass', 'shapla', TransactionType.sell, 12300, _daysAgo(75), 'Glass shelves'),
   _tx('glass', 'meghna', TransactionType.sell, 31000, _daysAgo(40), 'Window glass'),
   _tx('musical', 'tara', TransactionType.payment, 8000, _daysAgo(45), 'Cash'),
   _tx('glass', 'rahman', TransactionType.sell, 26000, _daysAgo(70), 'Mirror sheets'),

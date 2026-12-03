@@ -2723,22 +2723,40 @@ class _NavItem extends StatelessWidget {
     final palette = context.palette;
     final label = section.localizedLabel(context.l10n);
     final foreground = selected ? palette.navText : palette.navMutedText;
+    // A quiet highlight with a violet edge marker, not a solid violet slab:
+    // beside the dashboard's violet hero and primary button, a third block
+    // of the same colour made the screen shout. The marker and icon use the
+    // dark theme's light violet, which keeps 3:1 or more on the ink column.
+    final accent = AppPalette.dark.brand;
     final tile = AnimatedContainer(
       duration: context.motionFast,
       height: 48,
-      padding: EdgeInsets.symmetric(horizontal: extended ? 14 : 0),
+      padding:
+          EdgeInsets.only(left: extended ? 8 : 0, right: extended ? 14 : 0),
       decoration: BoxDecoration(
-        color: selected ? palette.navSelected : null,
+        color: selected ? palette.navText.withValues(alpha: 0.1) : null,
         borderRadius: BorderRadius.circular(AppTheme.radiusControl),
       ),
       child: Row(
         mainAxisAlignment:
             extended ? MainAxisAlignment.start : MainAxisAlignment.center,
         children: [
+          if (extended) ...[
+            AnimatedContainer(
+              duration: context.motionFast,
+              width: 3,
+              height: 20,
+              decoration: BoxDecoration(
+                color: selected ? accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 9),
+          ],
           Icon(
             selected ? section.selectedIcon : section.icon,
             size: 20,
-            color: foreground,
+            color: selected ? accent : foreground,
           ),
           if (extended) ...[
             const SizedBox(width: 12),
@@ -5949,6 +5967,9 @@ class _DuesPageState extends State<DuesPage> {
   String _query = '';
   bool _includeInactive = false;
 
+  /// The ageing band the list is narrowed to, or null for every band.
+  DueAgeBand? _band;
+
   /// Owned here rather than by the search field, which is removed while
   /// nothing is owed: the visible text and [_query] must never disagree.
   final _search = TextEditingController();
@@ -5959,6 +5980,7 @@ class _DuesPageState extends State<DuesPage> {
     if (oldWidget.scopeId != widget.scopeId) {
       _query = '';
       _search.clear();
+      _band = null;
     }
   }
 
@@ -5991,10 +6013,16 @@ class _DuesPageState extends State<DuesPage> {
     }
 
     final promisedCount = withDue.where(promiseReached).length;
+    final buckets = dueAgeBuckets(
+      customers: withDue,
+      balances: balances,
+      ages: widget.ages,
+    );
     final items = withDue
         .where((customer) =>
             customer.matches(_query) &&
-            (!widget.promisedOnly || promiseReached(customer)))
+            (!widget.promisedOnly || promiseReached(customer)) &&
+            (_band == null || DueAgeBand.of(widget.ages[customer.id]) == _band))
         .toList();
 
     switch (_sort) {
@@ -6062,6 +6090,13 @@ class _DuesPageState extends State<DuesPage> {
           ),
           const SizedBox(height: 14),
           if (withDue.isNotEmpty) ...[
+            _DueAgeingCard(
+              buckets: buckets,
+              selected: _band,
+              onSelected: (band) =>
+                  setState(() => _band = _band == band ? null : band),
+            ),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -6153,7 +6188,10 @@ class _DuesPageState extends State<DuesPage> {
                     action: TextButton.icon(
                       onPressed: () {
                         _search.clear();
-                        setState(() => _query = '');
+                        setState(() {
+                          _query = '';
+                          _band = null;
+                        });
                         widget.onPromisedOnlyChanged?.call(false);
                       },
                       icon: const Icon(Icons.filter_alt_off_outlined),
@@ -6187,6 +6225,280 @@ class _DuesPageState extends State<DuesPage> {
                   );
                 },
               ),
+      ),
+    );
+  }
+}
+
+/// The dues split by how long each has waited for a payment: one stacked bar
+/// for the shape, then a tile per band that narrows the list to it.
+class _DueAgeingCard extends StatelessWidget {
+  const _DueAgeingCard({
+    required this.buckets,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<DueAgeBucket> buckets;
+  final DueAgeBand? selected;
+  final ValueChanged<DueAgeBand> onSelected;
+
+  static String label(AppLocalizations l10n, DueAgeBand band) => switch (band) {
+        DueAgeBand.upTo30 => l10n.designAgeUpTo30,
+        DueAgeBand.upTo60 => l10n.designAgeUpTo60,
+        DueAgeBand.upTo90 => l10n.designAgeUpTo90,
+        DueAgeBand.over90 => l10n.designAgeOver90,
+        DueAgeBand.undated => l10n.designAgeUndated,
+      };
+
+  /// A ramp from calm to urgent. The colour only repeats what each tile's
+  /// label already says.
+  static Color colorOf(BuildContext context, DueAgeBand band) {
+    final palette = context.palette;
+    return switch (band) {
+      DueAgeBand.upTo30 => palette.brand,
+      DueAgeBand.upTo60 => palette.warning,
+      DueAgeBand.upTo90 => Color.lerp(palette.warning, palette.sell, 0.55)!,
+      DueAgeBand.over90 => palette.sell,
+      DueAgeBand.undated => palette.subtle,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final total = sumMoneyAmounts(buckets.map((bucket) => bucket.amount));
+    // The undated band shows only when someone is in it.
+    final shown = [
+      for (final bucket in buckets)
+        if (bucket.band != DueAgeBand.undated || bucket.customers > 0) bucket,
+    ];
+    final summary = [
+      for (final bucket in shown)
+        l10n.designAgeBandSemantics(
+          label(l10n, bucket.band),
+          formatMoney(bucket.amount),
+          l10n.homeCustomerCount(bucket.customers),
+        ),
+    ].join('; ');
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.s4,
+          AppSpace.s4,
+          AppSpace.s4,
+          AppSpace.s4,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.hourglass_bottom_outlined,
+                  size: 18,
+                  color: palette.brand,
+                ),
+                const SizedBox(width: AppSpace.s2),
+                Expanded(
+                  child: Tooltip(
+                    message: l10n.designAgeingSubtitle,
+                    child: Text(
+                      l10n.designAgeingTitle,
+                      style: context.texts.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s3),
+            Semantics(
+              label: l10n.designAgeingBarSemantics(summary),
+              child: ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    height: 8,
+                    child: Row(
+                      children: [
+                        for (final bucket in shown)
+                          if (bucket.amount > 0 && total > 0)
+                            Expanded(
+                              flex: math.max(
+                                1,
+                                (bucket.amount / total * 1000).round(),
+                              ),
+                              child: Container(
+                                margin: const EdgeInsets.only(right: 2),
+                                color: colorOf(context, bucket.band),
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.s3),
+            // One swipeable row, so the list it filters stays in view on a
+            // phone; on a wide screen the bands share the width.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = AppSpace.s2;
+                final fits = constraints.maxWidth >= shown.length * 150;
+                final width = fits
+                    ? (constraints.maxWidth - gap * (shown.length - 1)) /
+                        shown.length
+                    : 146.0;
+                final tiles = [
+                  for (final (index, bucket) in shown.indexed) ...[
+                    if (index > 0) const SizedBox(width: gap),
+                    SizedBox(
+                      width: width,
+                      child: _AgeBandTile(
+                        label: label(l10n, bucket.band),
+                        amount: formatMoney(bucket.amount),
+                        customers: l10n.homeCustomerCount(bucket.customers),
+                        color: colorOf(context, bucket.band),
+                        selected: selected == bucket.band,
+                        onTap: bucket.customers == 0 && selected != bucket.band
+                            ? null
+                            : () => onSelected(bucket.band),
+                      ),
+                    ),
+                  ],
+                ];
+                return fits
+                    ? Row(children: tiles)
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(children: tiles),
+                      );
+              },
+            ),
+            if (selected != null) ...[
+              const SizedBox(height: AppSpace.s2),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => onSelected(selected!),
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                  label: Text(l10n.homeClearFilters),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AgeBandTile extends StatelessWidget {
+  const _AgeBandTile({
+    required this.label,
+    required this.amount,
+    required this.customers,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String amount;
+  final String customers;
+  final Color color;
+  final bool selected;
+
+  /// Null for an empty band, which has nothing to list.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final empty = onTap == null;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: !empty,
+      child: Material(
+        color: selected
+            ? context.colors.primaryContainer.withValues(alpha: 0.55)
+            : palette.canvas,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+          side: BorderSide(
+            color: selected ? palette.brand : palette.hairline,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.s3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.s2),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.texts.bodySmall?.copyWith(
+                            color: palette.subtle,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (selected)
+                        Icon(Icons.check, size: 16, color: palette.brand),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.s1),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      amount,
+                      style: context.texts.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color:
+                            empty ? palette.subtle : context.colors.onSurface,
+                        fontFeatures: _tabularFigures,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    customers,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.texts.bodySmall?.copyWith(
+                      color: palette.subtle,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

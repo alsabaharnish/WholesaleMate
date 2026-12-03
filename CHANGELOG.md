@@ -8,6 +8,11 @@ All notable changes to WholesaleMate are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Due ageing** on the Dues page (2026-12-03): the outstanding due split
+  into 0–30, 31–60, 61–90 and over 90 days since each customer last paid
+  (debts carried from the paper books with no date kept apart), as a bar
+  and a row of bands. Tapping a band lists only those customers
+  (`dueAgeBuckets` in `lib/reports.dart`).
 - **Open sign-up** (2026-12-03). Anyone can choose **Create account**,
   verify their email and enter their business name, name and phone. The
   account opens at once with no store; customers and sales open when a
@@ -57,6 +62,14 @@ All notable changes to WholesaleMate are recorded here. The format follows
   shows one summary card; due cards label Call and Remind. The entries page is
   titled "Entries", as in the navigation. See
   [brand alignment](docs/brand/05-alignment-and-decisions.md).
+- **Harmonised colours** (2026-12-03). Sales are a rose (#be123c) and
+  payments a teal-green (#0f766e) instead of crimson and forest green: they
+  sit with the violet and stay distinct for red-green colour blindness.
+  Neutrals, the canvas and the navigation column take a slight violet tint in
+  place of blue-grey and navy; the dark theme's surfaces follow, and its sale
+  and payment tints are softer. The selected item in the navigation column is
+  a quiet highlight with a violet marker. Every text pairing keeps 4.5:1 and
+  every control edge 3:1 (`docs/brand/tokens.json`).
 - `tool/screenshots/app_screenshots_test.dart` renders the main screens with
   sample data, in light and dark, phone and desktop, for design review
   without Firebase.

@@ -1044,6 +1044,38 @@ class AppLocalizationsBn extends AppLocalizations {
   String get controllerWorkspacePill => 'কন্ট্রোলার ওয়ার্কস্পেস';
 
   @override
+  String designAgeBandSemantics(String band, String amount, String customers) {
+    return '$band: $customers-এর কাছে $amount';
+  }
+
+  @override
+  String get designAgeOver90 => '৯০ দিনের বেশি';
+
+  @override
+  String get designAgeUndated => 'কাগজের খাতা থেকে';
+
+  @override
+  String get designAgeUpTo30 => '০–৩০ দিন';
+
+  @override
+  String get designAgeUpTo60 => '৩১–৬০ দিন';
+
+  @override
+  String get designAgeUpTo90 => '৬১–৯০ দিন';
+
+  @override
+  String designAgeingBarSemantics(String summary) {
+    return 'বাকির বয়স: $summary';
+  }
+
+  @override
+  String get designAgeingSubtitle =>
+      'প্রত্যেক গ্রাহক শেষ কবে টাকা দিয়েছেন। ভাগে চাপ দিলে তাঁদের তালিকা দেখাবে।';
+
+  @override
+  String get designAgeingTitle => 'বাকির বয়স';
+
+  @override
   String get designAllTimeSubtitle => 'এই ভিউয়ের সব এন্ট্রি';
 
   @override

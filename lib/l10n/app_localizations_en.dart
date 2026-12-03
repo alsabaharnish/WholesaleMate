@@ -1061,6 +1061,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllerWorkspacePill => 'Controller workspace';
 
   @override
+  String designAgeBandSemantics(String band, String amount, String customers) {
+    return '$band: $amount from $customers';
+  }
+
+  @override
+  String get designAgeOver90 => 'Over 90 days';
+
+  @override
+  String get designAgeUndated => 'From paper books';
+
+  @override
+  String get designAgeUpTo30 => '0–30 days';
+
+  @override
+  String get designAgeUpTo60 => '31–60 days';
+
+  @override
+  String get designAgeUpTo90 => '61–90 days';
+
+  @override
+  String designAgeingBarSemantics(String summary) {
+    return 'Due ageing: $summary';
+  }
+
+  @override
+  String get designAgeingSubtitle =>
+      'Days since each customer last paid. Tap a band to list them.';
+
+  @override
+  String get designAgeingTitle => 'Due ageing';
+
+  @override
   String get designAllTimeSubtitle => 'Every entry in this view';
 
   @override

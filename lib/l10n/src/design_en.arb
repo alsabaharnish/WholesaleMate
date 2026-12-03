@@ -32,5 +32,34 @@
       }
     }
   },
-  "designRemind": "Remind"
+  "designRemind": "Remind",
+  "designAgeingTitle": "Due ageing",
+  "designAgeingSubtitle": "Days since each customer last paid. Tap a band to list them.",
+  "designAgeUpTo30": "0–30 days",
+  "designAgeUpTo60": "31–60 days",
+  "designAgeUpTo90": "61–90 days",
+  "designAgeOver90": "Over 90 days",
+  "designAgeUndated": "From paper books",
+  "designAgeBandSemantics": "{band}: {amount} from {customers}",
+  "@designAgeBandSemantics": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "customers": {
+        "type": "String"
+      }
+    }
+  },
+  "designAgeingBarSemantics": "Due ageing: {summary}",
+  "@designAgeingBarSemantics": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -1796,6 +1796,60 @@ abstract class AppLocalizations {
   /// **'Controller workspace'**
   String get controllerWorkspacePill;
 
+  /// No description provided for @designAgeBandSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{band}: {amount} from {customers}'**
+  String designAgeBandSemantics(String band, String amount, String customers);
+
+  /// No description provided for @designAgeOver90.
+  ///
+  /// In en, this message translates to:
+  /// **'Over 90 days'**
+  String get designAgeOver90;
+
+  /// No description provided for @designAgeUndated.
+  ///
+  /// In en, this message translates to:
+  /// **'From paper books'**
+  String get designAgeUndated;
+
+  /// No description provided for @designAgeUpTo30.
+  ///
+  /// In en, this message translates to:
+  /// **'0–30 days'**
+  String get designAgeUpTo30;
+
+  /// No description provided for @designAgeUpTo60.
+  ///
+  /// In en, this message translates to:
+  /// **'31–60 days'**
+  String get designAgeUpTo60;
+
+  /// No description provided for @designAgeUpTo90.
+  ///
+  /// In en, this message translates to:
+  /// **'61–90 days'**
+  String get designAgeUpTo90;
+
+  /// No description provided for @designAgeingBarSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Due ageing: {summary}'**
+  String designAgeingBarSemantics(String summary);
+
+  /// No description provided for @designAgeingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Days since each customer last paid. Tap a band to list them.'**
+  String get designAgeingSubtitle;
+
+  /// No description provided for @designAgeingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Due ageing'**
+  String get designAgeingTitle;
+
   /// No description provided for @designAllTimeSubtitle.
   ///
   /// In en, this message translates to:

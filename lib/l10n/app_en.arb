@@ -661,6 +661,35 @@
   "controllerWaitingRegistration": "Waiting for registration",
   "controllerWholesalerAccounts": "Wholesaler accounts",
   "controllerWorkspacePill": "Controller workspace",
+  "designAgeBandSemantics": "{band}: {amount} from {customers}",
+  "@designAgeBandSemantics": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "customers": {
+        "type": "String"
+      }
+    }
+  },
+  "designAgeOver90": "Over 90 days",
+  "designAgeUndated": "From paper books",
+  "designAgeUpTo30": "0–30 days",
+  "designAgeUpTo60": "31–60 days",
+  "designAgeUpTo90": "61–90 days",
+  "designAgeingBarSemantics": "Due ageing: {summary}",
+  "@designAgeingBarSemantics": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "designAgeingSubtitle": "Days since each customer last paid. Tap a band to list them.",
+  "designAgeingTitle": "Due ageing",
   "designAllTimeSubtitle": "Every entry in this view",
   "designAllTimeTitle": "Since the books opened",
   "designDueScope": "Outstanding due · {scope}",
