@@ -1,0 +1,65 @@
+{
+  "designWeekSubtitle": "Sales and collections by day",
+  "designWeekSemantics": "Last 7 days: sales {sales}, collected {collected}",
+  "@designWeekSemantics": {
+    "placeholders": {
+      "sales": {
+        "type": "String"
+      },
+      "collected": {
+        "type": "String"
+      }
+    }
+  },
+  "designAllTimeTitle": "Since the books opened",
+  "designAllTimeSubtitle": "Every entry in this view",
+  "designOpenReports": "Reports",
+  "designDueScope": "Outstanding due · {scope}",
+  "@designDueScope": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "designSeeDues": "See who owes",
+  "designQuickActions": "Quick actions",
+  "designEntriesCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+  "@designEntriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "designRemind": "Remind",
+  "designAgeingTitle": "Due ageing",
+  "designAgeingSubtitle": "Days since each customer last paid. Tap a band to list them.",
+  "designAgeUpTo30": "0–30 days",
+  "designAgeUpTo60": "31–60 days",
+  "designAgeUpTo90": "61–90 days",
+  "designAgeOver90": "Over 90 days",
+  "designAgeUndated": "From paper books",
+  "designAgeBandSemantics": "{band}: {amount} from {customers}",
+  "@designAgeBandSemantics": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "customers": {
+        "type": "String"
+      }
+    }
+  },
+  "designAgeingBarSemantics": "Due ageing: {summary}",
+  "@designAgeingBarSemantics": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  }
+}

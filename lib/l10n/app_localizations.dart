@@ -1796,6 +1796,120 @@ abstract class AppLocalizations {
   /// **'Controller workspace'**
   String get controllerWorkspacePill;
 
+  /// No description provided for @designAgeBandSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{band}: {amount} from {customers}'**
+  String designAgeBandSemantics(String band, String amount, String customers);
+
+  /// No description provided for @designAgeOver90.
+  ///
+  /// In en, this message translates to:
+  /// **'Over 90 days'**
+  String get designAgeOver90;
+
+  /// No description provided for @designAgeUndated.
+  ///
+  /// In en, this message translates to:
+  /// **'From paper books'**
+  String get designAgeUndated;
+
+  /// No description provided for @designAgeUpTo30.
+  ///
+  /// In en, this message translates to:
+  /// **'0–30 days'**
+  String get designAgeUpTo30;
+
+  /// No description provided for @designAgeUpTo60.
+  ///
+  /// In en, this message translates to:
+  /// **'31–60 days'**
+  String get designAgeUpTo60;
+
+  /// No description provided for @designAgeUpTo90.
+  ///
+  /// In en, this message translates to:
+  /// **'61–90 days'**
+  String get designAgeUpTo90;
+
+  /// No description provided for @designAgeingBarSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Due ageing: {summary}'**
+  String designAgeingBarSemantics(String summary);
+
+  /// No description provided for @designAgeingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Days since each customer last paid. Tap a band to list them.'**
+  String get designAgeingSubtitle;
+
+  /// No description provided for @designAgeingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Due ageing'**
+  String get designAgeingTitle;
+
+  /// No description provided for @designAllTimeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Every entry in this view'**
+  String get designAllTimeSubtitle;
+
+  /// No description provided for @designAllTimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Since the books opened'**
+  String get designAllTimeTitle;
+
+  /// No description provided for @designDueScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Outstanding due · {scope}'**
+  String designDueScope(String scope);
+
+  /// No description provided for @designEntriesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry} other{{count} entries}}'**
+  String designEntriesCount(int count);
+
+  /// No description provided for @designOpenReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get designOpenReports;
+
+  /// No description provided for @designQuickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick actions'**
+  String get designQuickActions;
+
+  /// No description provided for @designRemind.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind'**
+  String get designRemind;
+
+  /// No description provided for @designSeeDues.
+  ///
+  /// In en, this message translates to:
+  /// **'See who owes'**
+  String get designSeeDues;
+
+  /// No description provided for @designWeekSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days: sales {sales}, collected {collected}'**
+  String designWeekSemantics(String sales, String collected);
+
+  /// No description provided for @designWeekSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales and collections by day'**
+  String get designWeekSubtitle;
+
   /// No description provided for @dialogAddCustomer.
   ///
   /// In en, this message translates to:
@@ -3522,7 +3636,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeRecentTransactions.
   ///
   /// In en, this message translates to:
-  /// **'Recent transactions'**
+  /// **'Recent entries'**
   String get homeRecentTransactions;
 
   /// No description provided for @homeRecordAPayment.
@@ -3918,13 +4032,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeTransactionsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Unified sales and collection history'**
+  /// **'Every sale and payment, newest first'**
   String get homeTransactionsSubtitle;
 
   /// No description provided for @homeTransactionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Transactions'**
+  /// **'Entries'**
   String get homeTransactionsTitle;
 
   /// No description provided for @homeTryAnotherSearch.

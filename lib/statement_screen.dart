@@ -505,12 +505,12 @@ class StatementPage extends StatelessWidget {
   // The page always prints in the light theme's tokens: ink, subtle,
   // hairline, sell, payment and brand.
   static const _ink = Color(0xFF1C1B1F);
-  static const _muted = Color(0xFF5C6178);
-  static const _rule = Color(0xFFE3E5EF);
-  static const _sale = Color(0xFFB5263A);
-  static const _payment = Color(0xFF006D4E);
+  static const _muted = Color(0xFF5D5B78);
+  static const _rule = Color(0xFFE6E5F0);
+  static const _sale = Color(0xFFBE123C);
+  static const _payment = Color(0xFF0F766E);
   static const _brand = Color(0xFF5648D8);
-  static const _canvas = Color(0xFFF5F6FA);
+  static const _canvas = Color(0xFFF6F6FB);
 
   @override
   Widget build(BuildContext context) {

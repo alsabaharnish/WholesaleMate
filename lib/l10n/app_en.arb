@@ -661,6 +661,70 @@
   "controllerWaitingRegistration": "Waiting for registration",
   "controllerWholesalerAccounts": "Wholesaler accounts",
   "controllerWorkspacePill": "Controller workspace",
+  "designAgeBandSemantics": "{band}: {amount} from {customers}",
+  "@designAgeBandSemantics": {
+    "placeholders": {
+      "band": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "customers": {
+        "type": "String"
+      }
+    }
+  },
+  "designAgeOver90": "Over 90 days",
+  "designAgeUndated": "From paper books",
+  "designAgeUpTo30": "0–30 days",
+  "designAgeUpTo60": "31–60 days",
+  "designAgeUpTo90": "61–90 days",
+  "designAgeingBarSemantics": "Due ageing: {summary}",
+  "@designAgeingBarSemantics": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "designAgeingSubtitle": "Days since each customer last paid. Tap a band to list them.",
+  "designAgeingTitle": "Due ageing",
+  "designAllTimeSubtitle": "Every entry in this view",
+  "designAllTimeTitle": "Since the books opened",
+  "designDueScope": "Outstanding due · {scope}",
+  "@designDueScope": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "designEntriesCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+  "@designEntriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "designOpenReports": "Reports",
+  "designQuickActions": "Quick actions",
+  "designRemind": "Remind",
+  "designSeeDues": "See who owes",
+  "designWeekSemantics": "Last 7 days: sales {sales}, collected {collected}",
+  "@designWeekSemantics": {
+    "placeholders": {
+      "sales": {
+        "type": "String"
+      },
+      "collected": {
+        "type": "String"
+      }
+    }
+  },
+  "designWeekSubtitle": "Sales and collections by day",
   "dialogAddCustomer": "Add customer",
   "dialogAddCustomerSubtitle": "Only the starred fields are required.",
   "dialogAddPayment": "Add payment",
@@ -1658,7 +1722,7 @@
       }
     }
   },
-  "homeRecentTransactions": "Recent transactions",
+  "homeRecentTransactions": "Recent entries",
   "homeRecordAPayment": "Record a payment",
   "homeRecordFirstSale": "Record the first sale",
   "homeRecordPayment": "Record payment",
@@ -1826,8 +1890,8 @@
   "homeTotalOutstandingDue": "Total outstanding due",
   "homeTotalReceived": "Total received",
   "homeTotalSales": "Total sales",
-  "homeTransactionsSubtitle": "Unified sales and collection history",
-  "homeTransactionsTitle": "Transactions",
+  "homeTransactionsSubtitle": "Every sale and payment, newest first",
+  "homeTransactionsTitle": "Entries",
   "homeTryAnotherSearch": "Try another search term or filter.",
   "homeTryDifferentCustomerSearch": "Try a different shop name, owner or number.",
   "homeTryDifferentShopOrOwner": "Try a different shop or owner name.",

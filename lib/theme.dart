@@ -33,6 +33,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.hairline,
     required this.outline,
     required this.canvas,
+    required this.hero,
   });
 
   /// Brand violet for text, icons, links and focus. In light mode it is a
@@ -77,42 +78,49 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Page background behind cards.
   final Color canvas;
 
+  /// The flat Ledger Violet ground of headline cards (the dashboard's due and
+  /// the dues total). White text keeps at least 4.5:1 on it in both themes;
+  /// the dark value is a step deeper so the slab does not glare at night.
+  final Color hero;
+
   static const AppPalette light = AppPalette(
     brand: Color(0xFF5648D8),
     brandSolid: Color(0xFF6559E8),
-    sell: Color(0xFFB5263A),
-    sellContainer: Color(0xFFFFE9EC),
-    payment: Color(0xFF006D4E),
-    paymentContainer: Color(0xFFE1F6EE),
+    sell: Color(0xFFBE123C),
+    sellContainer: Color(0xFFFFE8EC),
+    payment: Color(0xFF0F766E),
+    paymentContainer: Color(0xFFDDF4F0),
     warning: Color(0xFF845700),
     warningContainer: Color(0xFFFFF3D6),
-    navSurface: Color(0xFF171B2D),
+    navSurface: Color(0xFF17142E),
     navSelected: Color(0xFF6559E8),
-    navText: Color(0xFFF3F4F9),
-    navMutedText: Color(0xFF9BA1BC),
-    subtle: Color(0xFF5C6178),
-    hairline: Color(0xFFE3E5EF),
-    outline: Color(0xFF868BA3),
-    canvas: Color(0xFFF5F6FA),
+    navText: Color(0xFFF3F2FA),
+    navMutedText: Color(0xFFA7A3C7),
+    subtle: Color(0xFF5D5B78),
+    hairline: Color(0xFFE6E5F0),
+    outline: Color(0xFF86849F),
+    canvas: Color(0xFFF6F6FB),
+    hero: Color(0xFF6559E8),
   );
 
   static const AppPalette dark = AppPalette(
     brand: Color(0xFF9E93FF),
     brandSolid: Color(0xFF6C5FF0),
-    sell: Color(0xFFFF8D9B),
-    sellContainer: Color(0xFF4A2129),
-    payment: Color(0xFF5FD3A9),
-    paymentContainer: Color(0xFF13382E),
+    sell: Color(0xFFFB8CA3),
+    sellContainer: Color(0xFF4A1D2A),
+    payment: Color(0xFF4FD1C0),
+    paymentContainer: Color(0xFF103A37),
     warning: Color(0xFFF2C069),
     warningContainer: Color(0xFF3D2F12),
-    navSurface: Color(0xFF11141F),
+    navSurface: Color(0xFF0C0B16),
     navSelected: Color(0xFF4A3FC4),
-    navText: Color(0xFFECEDF5),
-    navMutedText: Color(0xFF8A90AB),
-    subtle: Color(0xFFA6ABC2),
-    hairline: Color(0xFF2A2E3F),
-    outline: Color(0xFF6B7190),
-    canvas: Color(0xFF0E1119),
+    navText: Color(0xFFECEBF5),
+    navMutedText: Color(0xFF9893B8),
+    subtle: Color(0xFFA9A6C2),
+    hairline: Color(0xFF2B2940),
+    outline: Color(0xFF6E6A90),
+    canvas: Color(0xFF0E0D16),
+    hero: Color(0xFF4A3FC4),
   );
 
   @override
@@ -133,6 +141,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? hairline,
     Color? outline,
     Color? canvas,
+    Color? hero,
   }) {
     return AppPalette(
       brand: brand ?? this.brand,
@@ -151,6 +160,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       hairline: hairline ?? this.hairline,
       outline: outline ?? this.outline,
       canvas: canvas ?? this.canvas,
+      hero: hero ?? this.hero,
     );
   }
 
@@ -176,6 +186,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       hairline: Color.lerp(hairline, other.hairline, t)!,
       outline: Color.lerp(outline, other.outline, t)!,
       canvas: Color.lerp(canvas, other.canvas, t)!,
+      hero: Color.lerp(hero, other.hero, t)!,
     );
   }
 }
@@ -299,7 +310,7 @@ class AppTheme {
             onPrimaryContainer: const Color(0xFFE4E0FF),
             error: const Color(0xFFFFB4AB),
             errorContainer: const Color(0xFF5B1A18),
-            surface: const Color(0xFF171B26),
+            surface: const Color(0xFF18172A),
           );
     final base = ThemeData(
       useMaterial3: true,

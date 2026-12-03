@@ -105,7 +105,12 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.textContaining('Good '), findsOneWidget);
-    expect(find.text('Live snapshot'), findsOneWidget);
+    expect(
+      find.text('Outstanding due · WholesaleMate Trading'),
+      findsOneWidget,
+    );
+    expect(find.text('Record sale'), findsOneWidget);
+    expect(find.text('Last 7 days'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -158,6 +163,16 @@ void main() {
 
     await tester.tap(find.text('Include inactive (1)'));
     await tester.pumpAndSettle();
+    // The ageing card sits above the list, so the archived card is found by
+    // scrolling the page rather than in the first screenful.
+    await tester.scrollUntilVisible(
+      find.text('Inactive'),
+      300,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
     expect(find.text('Inactive'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

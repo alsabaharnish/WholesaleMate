@@ -1,0 +1,21 @@
+{
+  "designWeekSubtitle": "দিনভিত্তিক বিক্রি ও আদায়",
+  "designWeekSemantics": "গত ৭ দিন: বিক্রি {sales}, আদায় {collected}",
+  "designAllTimeTitle": "খাতা খোলার পর থেকে",
+  "designAllTimeSubtitle": "এই ভিউয়ের সব এন্ট্রি",
+  "designOpenReports": "রিপোর্ট",
+  "designDueScope": "মোট বাকি · {scope}",
+  "designSeeDues": "কার কাছে বাকি দেখুন",
+  "designQuickActions": "দ্রুত কাজ",
+  "designEntriesCount": "{count}টি এন্ট্রি",
+  "designRemind": "তাগাদা",
+  "designAgeingTitle": "বাকির বয়স",
+  "designAgeingSubtitle": "প্রত্যেক গ্রাহক শেষ কবে টাকা দিয়েছেন। ভাগে চাপ দিলে তাঁদের তালিকা দেখাবে।",
+  "designAgeUpTo30": "০–৩০ দিন",
+  "designAgeUpTo60": "৩১–৬০ দিন",
+  "designAgeUpTo90": "৬১–৯০ দিন",
+  "designAgeOver90": "৯০ দিনের বেশি",
+  "designAgeUndated": "কাগজের খাতা থেকে",
+  "designAgeBandSemantics": "{band}: {customers}-এর কাছে {amount}",
+  "designAgeingBarSemantics": "বাকির বয়স: {summary}"
+}

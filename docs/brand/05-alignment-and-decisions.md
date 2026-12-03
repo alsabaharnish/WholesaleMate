@@ -35,6 +35,52 @@ The app, its web pages and the feature graphic now follow the rest of this book 
 - **Words.** "Outstanding due" for "receivables", "Control centre", "Sign-in email", "loses access" for "blocked", "retailers" when explaining who customers are, and the matching Bangla (বাকি, সাইন ইন).
 - **Web pages.** The privacy and account-deletion pages show the lockup (white in the dark theme), keep lines near 70 characters, use the Info notice and primary button styles, and end with the endorsement line and connect@impact-sol.com.
 
+## Done on 3 December 2026: a livelier, still flat, interface
+
+The screens read as "boring": every surface was the same white card. They now
+use the brand's one violet with more confidence, still with no gradients or
+glows (on `release/play-store-1.0.0`).
+
+- **Hero panel.** A new `hero` token (#6559e8 light, #4a3fc4 dark) and
+  `HeroPanel` in `lib/widgets.dart`: flat Ledger Violet with white text, ruled
+  like a ledger page (faint lines and a double margin rule on the right) and
+  the ledger mark watermarked in the corner. It carries the dashboard's
+  outstanding due, the dues total and the controller's header. This replaces
+  the dashboard's white "Live snapshot" card.
+- **Branded ground.** `BrandBackdrop` puts a violet ledger band behind the
+  sign-in, registration and account-state screens; the wide sign-in screen's
+  side panel is Ledger Violet instead of `nav-surface`.
+- **Dashboard.** Hero with today's sales and payments; four quick-action
+  tiles (record sale, record payment, add customer, calculator); a "Last 7
+  days" chart of sales and collections; and a "Since the books opened" card.
+  The duplicated "Outstanding due" stat tile is gone.
+- **Lists.** Customers are one table-like line each on wide screens; entry
+  rows put the store tag on the second line so shop names are not cut; due
+  cards label Call and Remind, and Collect carries the payment arrow.
+- **Ledger.** One summary card (balance, then sales, received and opening due)
+  replaces four separate cards; entry rows keep the amount beside the
+  description on phones.
+- **Words.** The entries page is titled "Entries", matching the navigation,
+  and the dashboard's list is "Recent entries".
+
+## Done on 3 December 2026: harmonised colours
+
+- **Sale and payment.** `sell` is a rose (#be123c light, #fb8ca3 dark) and
+  `payment` a teal-green (#0f766e light, #4fd1c0 dark). Crimson against forest
+  green looked harsh beside the violet, and on the charts the two were hard
+  to tell apart for red-green colour blindness; rose against teal differs in
+  blue as well as in red and green. Their containers follow.
+- **Neutrals.** `canvas`, `hairline`, `outline` and `subtle` take a slight
+  violet tint instead of blue-grey, and `nav-surface` is a violet-black ink
+  (#17142e) instead of navy, so the column shares the brand's hue. The dark
+  theme's canvas and surface move the same way.
+- **Navigation.** The selected item is a soft highlight with a violet marker
+  and icon, not a solid `nav-selected` slab: beside the violet hero and
+  primary button, a third violet block was too much. `nav-selected` is kept
+  as a token but no longer drawn.
+- **Checked.** All text pairings 4.5:1 or more and control edges 3:1 or more
+  in both themes; the figures are in `tokens.json`.
+
 ## Later
 
 1. **Fold spacing onto the 4px scale.** Shared widgets, the sign-in, registration, state and dashboard screens now take their gaps from `AppSpace`. Other screens still use some 6, 10, 14 and 18px gaps and move over as they are touched.

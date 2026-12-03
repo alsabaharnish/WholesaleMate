@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'l10n/l10n.dart';
 import 'models.dart';
 
@@ -585,4 +587,71 @@ class LedgerReport {
     rows.sort((a, b) => b.due.compareTo(a.due));
     return rows.take(10).toList();
   }
+}
+
+/// How long a debt has waited for a payment, in the bands a receivables
+/// ageing report uses.
+enum DueAgeBand {
+  upTo30,
+  upTo60,
+  upTo90,
+  over90,
+
+  /// Never paid, and opened with a due carried in from the paper books, so
+  /// there is no day to count from. Kept apart rather than guessed.
+  undated;
+
+  /// The band for [age]; [undated] when there is nothing to count from.
+  static DueAgeBand of(DueAge? age) {
+    final days = age?.days;
+    if (days == null) return DueAgeBand.undated;
+    if (days <= 30) return DueAgeBand.upTo30;
+    if (days <= 60) return DueAgeBand.upTo60;
+    if (days <= 90) return DueAgeBand.upTo90;
+    return DueAgeBand.over90;
+  }
+}
+
+/// What is owed in one [DueAgeBand], and by how many customers.
+@immutable
+class DueAgeBucket {
+  const DueAgeBucket({
+    required this.band,
+    required this.amount,
+    required this.customers,
+  });
+
+  final DueAgeBand band;
+  final double amount;
+  final int customers;
+}
+
+/// The outstanding due of [customers] split by how long it has waited.
+///
+/// Each customer's whole due goes to the band of their longest-waiting store
+/// debt, the same age the dues list shows beside them, so the bands add up
+/// to the dues total and tapping one lists exactly those customers. Every
+/// band is returned, in order, even when empty.
+List<DueAgeBucket> dueAgeBuckets({
+  required Iterable<Customer> customers,
+  required LedgerBalances balances,
+  required Map<String, DueAge> ages,
+}) {
+  final poisha = {for (final band in DueAgeBand.values) band: 0};
+  final counts = {for (final band in DueAgeBand.values) band: 0};
+  for (final customer in customers) {
+    final due = balances.dueOf(customer.id);
+    if (due <= 0) continue;
+    final band = DueAgeBand.of(ages[customer.id]);
+    poisha[band] = poisha[band]! + _poisha(due);
+    counts[band] = counts[band]! + 1;
+  }
+  return [
+    for (final band in DueAgeBand.values)
+      DueAgeBucket(
+        band: band,
+        amount: _taka(poisha[band]!),
+        customers: counts[band]!,
+      ),
+  ];
 }

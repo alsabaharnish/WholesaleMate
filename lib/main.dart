@@ -755,11 +755,8 @@ class _StateBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A flat canvas: the brand uses no gradients or decorative circles.
-    return ColoredBox(
-      color: context.palette.canvas,
-      child: SafeArea(child: child),
-    );
+    // The flat canvas under the brand's violet ledger band.
+    return BrandBackdrop(child: child);
   }
 }
 

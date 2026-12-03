@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
@@ -301,7 +302,12 @@ class SectionHeader extends StatelessWidget {
         ),
         if (trailing != null) ...[
           const SizedBox(width: 12),
-          Flexible(child: trailing!),
+          // Kept to the right edge. A bare Flexible beside the Expanded title
+          // took half the row and left the action floating in its middle.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: trailing!,
+          ),
         ],
       ],
     );
@@ -926,4 +932,218 @@ Future<bool> confirmAction(
     ),
   );
   return result ?? false;
+}
+
+/// The flat Ledger Violet headline panel: the dashboard's due and the dues
+/// total sit on it in white.
+///
+/// Its only ornament is the brand's own: faint ruled lines and a margin, as on
+/// a ledger page, with the ledger mark watermarked in the corner. Everything
+/// is flat; the brand uses no gradients or glows.
+class HeroPanel extends StatelessWidget {
+  const HeroPanel({
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpace.s6),
+    this.watermark = true,
+    super.key,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  /// Draws the large ledger mark in the bottom corner.
+  final bool watermark;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.hero,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        child: CustomPaint(
+          painter: _LedgerRulesPainter(watermark: watermark),
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+class _LedgerRulesPainter extends CustomPainter {
+  const _LedgerRulesPainter({required this.watermark});
+
+  final bool watermark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rule = Paint()
+      ..color = Colors.white.withValues(alpha: 0.06)
+      ..strokeWidth = 1;
+    // Ruled lines across the right side only, so the figure on the left sits
+    // on a clean ground.
+    final start = size.width * 0.62;
+    for (var y = 28.0; y < size.height; y += 28) {
+      canvas.drawLine(Offset(start, y), Offset(size.width, y), rule);
+    }
+    // The ledger's double margin rule.
+    final margin = Paint()
+      ..color = Colors.white.withValues(alpha: 0.1)
+      ..strokeWidth = 1.5;
+    canvas.drawLine(Offset(start, 0), Offset(start, size.height), margin);
+    canvas.drawLine(
+      Offset(start + 5, 0),
+      Offset(start + 5, size.height),
+      margin,
+    );
+
+    if (!watermark) return;
+    // The mark, large and faint, bleeding off the top-right corner where the
+    // panel's text is shortest.
+    final height = math.min(size.height * 0.8, 150.0);
+    canvas.save();
+    canvas.translate(
+      size.width - height * 44 / 48 * 0.62,
+      -height * 0.28,
+    );
+    _LedgerGlyphPainter(Colors.white.withValues(alpha: 0.07))
+        .paint(canvas, Size(height * 44 / 48, height));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LedgerRulesPainter oldDelegate) =>
+      oldDelegate.watermark != watermark;
+}
+
+/// A square shortcut: an icon on its own soft tint above a short label.
+///
+/// Used in a row for the actions a wholesaler takes many times a day. The
+/// label always names the action; the tint only repeats its meaning.
+class QuickActionTile extends StatelessWidget {
+  const QuickActionTile({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.background,
+    required this.onTap,
+    this.tooltip,
+    super.key,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final Color background;
+
+  /// Null shows the tile disabled.
+  final VoidCallback? onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final enabled = onTap != null;
+    final tile = Card(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.s2,
+            vertical: AppSpace.s4,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: enabled ? background : palette.hairline,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+                ),
+                child: Icon(
+                  icon,
+                  size: 22,
+                  color: enabled ? color : palette.subtle,
+                ),
+              ),
+              const SizedBox(height: AppSpace.s2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.texts.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: enabled ? context.colors.onSurface : palette.subtle,
+                  height: 1.25,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: tooltip == null ? tile : Tooltip(message: tooltip!, child: tile),
+    );
+  }
+}
+
+/// The ground behind the sign-in, registration and account-state screens:
+/// the canvas with a flat Ledger Violet band across the top, ruled like a
+/// ledger page, that the centred card overlaps.
+class BrandBackdrop extends StatelessWidget {
+  const BrandBackdrop({required this.child, this.safeTop = true, super.key});
+
+  final Widget child;
+
+  /// Whether the child keeps clear of the status bar.
+  final bool safeTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final height = math.min(MediaQuery.sizeOf(context).height * 0.34, 300.0);
+    return ColoredBox(
+      color: palette.canvas,
+      child: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: height,
+            child: ExcludeSemantics(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.hero,
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(AppSpace.s8),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(AppSpace.s8),
+                  ),
+                  child: CustomPaint(
+                    painter: const _LedgerRulesPainter(watermark: true),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(child: SafeArea(top: safeTop, child: child)),
+        ],
+      ),
+    );
+  }
 }

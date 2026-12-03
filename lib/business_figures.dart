@@ -6,9 +6,9 @@ import 'models.dart';
 /// The money figures on one wholesaler's card in the controller dashboard.
 ///
 /// They are the same figures a [LedgerView] with `activeOnly: true` gives for
-/// that wholesaler: active stores only, and within them only active store
-/// accounts of active customers, with every entry of anything left out
-/// ignored.
+/// that wholesaler: active stores only, and within them every store account
+/// of an active customer (a deactivated account's debt is still owed), with
+/// every entry of anything left out ignored.
 @immutable
 class BusinessFigures {
   const BusinessFigures({
