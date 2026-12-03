@@ -331,25 +331,25 @@ class _AuthPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A flat canvas: the brand uses no gradients or ambient glows.
-    return ColoredBox(
-      color: context.palette.canvas,
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: wide ? AppSpace.s10 : AppSpace.s4,
-              vertical: wide ? AppSpace.s10 : AppSpace.s6,
-            ),
-            child: ConstrainedBox(
-              // `auth-card`: the sign-in card is at most 420px wide.
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: child,
-            ),
+    // On a phone the card overlaps the brand's violet ledger band; beside
+    // the violet panel on a wide screen, the plain canvas.
+    final content = SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: wide ? AppSpace.s10 : AppSpace.s4,
+            vertical: wide ? AppSpace.s10 : AppSpace.s6,
+          ),
+          child: ConstrainedBox(
+            // `auth-card`: the sign-in card is at most 420px wide.
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: child,
           ),
         ),
       ),
     );
+    if (wide) return ColoredBox(color: context.palette.canvas, child: content);
+    return BrandBackdrop(safeTop: false, child: content);
   }
 }
 
@@ -512,16 +512,16 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
-/// The dark brand column beside the sign-in card on wide screens: flat
-/// `nav-surface` with the white lockup, the nav text colours and the dark
-/// theme's violet and payment tints, which keep 4.5:1 on it.
+/// The brand column beside the sign-in card on wide screens: flat Ledger
+/// Violet, ruled like a ledger page, with the white lockup and white text,
+/// the only colour that keeps 4.5:1 on it.
 class _MarketingPanel extends StatelessWidget {
   const _MarketingPanel();
 
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: context.palette.navSurface,
+      color: context.palette.hero,
       child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -565,36 +565,36 @@ class _MarketingMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           l10n.authMarketingTag,
-          style: context.eyebrowStyle.copyWith(color: AppPalette.dark.brand),
+          style: context.eyebrowStyle.copyWith(color: Colors.white),
         ),
         const SizedBox(height: AppSpace.s3),
         Semantics(
           header: true,
           child: Text(
             l10n.authMarketingHeadline,
-            style: context.texts.displaySmall?.copyWith(color: palette.navText),
+            style: context.texts.displaySmall?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
+            ),
           ),
         ),
         const SizedBox(height: AppSpace.s4),
         Text(
           l10n.authMarketingBody,
-          style: context.texts.bodyLarge?.copyWith(
-            color: palette.navMutedText,
-          ),
+          style: context.texts.bodyLarge?.copyWith(color: Colors.white),
         ),
         const SizedBox(height: AppSpace.s8),
         Container(
           padding: const EdgeInsets.all(AppSpace.s5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
+            color: Colors.white.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(AppTheme.radius),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
           ),
           child: Column(
             children: [
@@ -625,33 +625,30 @@ class _SecurityNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.s4,
         vertical: AppSpace.s3,
       ),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.12),
+        color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
+          const Icon(
             Icons.verified_user_outlined,
-            color: AppPalette.dark.payment,
+            color: Colors.white,
             size: 20,
           ),
           const SizedBox(width: AppSpace.s3),
           Flexible(
             child: Text(
               context.l10n.authSecuredByFirebase,
-              style: context.texts.bodyMedium?.copyWith(
-                color: palette.navMutedText,
-              ),
+              style: context.texts.bodyMedium?.copyWith(color: Colors.white),
             ),
           ),
         ],
@@ -674,17 +671,18 @@ class _FeatureLine extends StatelessWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.08),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           ),
-          child: Icon(icon, size: 20, color: AppPalette.dark.brand),
+          child: Icon(icon, size: 20, color: AppPalette.light.brand),
         ),
         const SizedBox(width: AppSpace.s3),
         Expanded(
           child: Text(
             text,
             style: context.texts.bodyMedium?.copyWith(
-              color: context.palette.navText,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),

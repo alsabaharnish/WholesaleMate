@@ -1,0 +1,12 @@
+{
+  "designWeekSubtitle": "দিনভিত্তিক বিক্রি ও আদায়",
+  "designWeekSemantics": "গত ৭ দিন: বিক্রি {sales}, আদায় {collected}",
+  "designAllTimeTitle": "খাতা খোলার পর থেকে",
+  "designAllTimeSubtitle": "এই ভিউয়ের সব এন্ট্রি",
+  "designOpenReports": "রিপোর্ট",
+  "designDueScope": "মোট বাকি · {scope}",
+  "designSeeDues": "কার কাছে বাকি দেখুন",
+  "designQuickActions": "দ্রুত কাজ",
+  "designEntriesCount": "{count}টি এন্ট্রি",
+  "designRemind": "তাগাদা"
+}

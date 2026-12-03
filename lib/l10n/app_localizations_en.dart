@@ -1061,6 +1061,52 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllerWorkspacePill => 'Controller workspace';
 
   @override
+  String get designAllTimeSubtitle => 'Every entry in this view';
+
+  @override
+  String get designAllTimeTitle => 'Since the books opened';
+
+  @override
+  String designDueScope(String scope) {
+    return 'Outstanding due · $scope';
+  }
+
+  @override
+  String designEntriesCount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString entries',
+      one: '1 entry',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get designOpenReports => 'Reports';
+
+  @override
+  String get designQuickActions => 'Quick actions';
+
+  @override
+  String get designRemind => 'Remind';
+
+  @override
+  String get designSeeDues => 'See who owes';
+
+  @override
+  String designWeekSemantics(String sales, String collected) {
+    return 'Last 7 days: sales $sales, collected $collected';
+  }
+
+  @override
+  String get designWeekSubtitle => 'Sales and collections by day';
+
+  @override
   String get dialogAddCustomer => 'Add customer';
 
   @override
@@ -2245,7 +2291,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeRecentTransactions => 'Recent transactions';
+  String get homeRecentTransactions => 'Recent entries';
 
   @override
   String get homeRecordAPayment => 'Record a payment';
@@ -2480,10 +2526,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeTotalSales => 'Total sales';
 
   @override
-  String get homeTransactionsSubtitle => 'Unified sales and collection history';
+  String get homeTransactionsSubtitle => 'Every sale and payment, newest first';
 
   @override
-  String get homeTransactionsTitle => 'Transactions';
+  String get homeTransactionsTitle => 'Entries';
 
   @override
   String get homeTryAnotherSearch => 'Try another search term or filter.';

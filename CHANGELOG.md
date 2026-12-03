@@ -47,6 +47,19 @@ All notable changes to WholesaleMate are recorded here. The format follows
   (2026-12-01).
 
 ### Changed
+- **A livelier interface** (2026-12-03), still flat and on-brand. A Ledger
+  Violet hero panel, ruled like a ledger page, carries the dashboard's due,
+  the dues total and the controller's header. The dashboard adds quick-action
+  tiles, a "Last 7 days" sales and collections chart and an all-time totals
+  card, replacing the duplicated stat tiles. Sign-in, registration and
+  account-state screens sit on a violet ledger band; the wide sign-in panel is
+  violet. Customers are one line each on wide screens; the customer ledger
+  shows one summary card; due cards label Call and Remind. The entries page is
+  titled "Entries", as in the navigation. See
+  [brand alignment](docs/brand/05-alignment-and-decisions.md).
+- `tool/screenshots/app_screenshots_test.dart` renders the main screens with
+  sample data, in light and dark, phone and desktop, for design review
+  without Firebase.
 - Dependencies updated within their current major versions (2026-12-02):
   cloud_firestore 6.10.2, firebase_auth 6.7.1, firebase_core 4.15.2,
   firebase_crashlytics 5.4.1, url_launcher 6.3.3, local_auth_android 2.3.1.
@@ -80,6 +93,23 @@ All notable changes to WholesaleMate are recorded here. The format follows
   Forest (#194538) on light grounds and Paper (#F7F6EF) on dark ones.
 
 ### Fixed
+- Store performance amounts, "View all" links and other section actions sat
+  in the middle of the card on wide screens instead of at the right edge.
+- The dues list's Collect button lost the Inter typeface.
+- Entry rows in a multi-store view cut the shop's name to a few letters on a
+  phone; an entry without a description began with a stray "•".
+- The business-details form said "This number is too long." about a long
+  business or owner name.
+- The calculator's "Copy result" copied more decimal places than the amount
+  field accepts (1234.5 × 1.075 now copies 1327.09).
+- The reports chart could overflow over a very long custom period.
+- The promised-date picker's last day was computed in hours, not calendar
+  days.
+- The dashboard's outstanding due, its promised-payments card, the shared
+  report summary and the controller's per-wholesaler figures left out debt on
+  a store account that had been unticked for an active customer, so they
+  showed less than the dues list. Such debt is still owed and now counts
+  everywhere; only deactivated customers are left out.
 - A customer who settled their account and bought on credit again is no
   longer listed for follow-up the next day: a debt's age is counted from when
   the current debt began, not from a payment that cleared an earlier one

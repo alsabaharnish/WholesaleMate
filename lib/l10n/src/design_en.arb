@@ -1,0 +1,36 @@
+{
+  "designWeekSubtitle": "Sales and collections by day",
+  "designWeekSemantics": "Last 7 days: sales {sales}, collected {collected}",
+  "@designWeekSemantics": {
+    "placeholders": {
+      "sales": {
+        "type": "String"
+      },
+      "collected": {
+        "type": "String"
+      }
+    }
+  },
+  "designAllTimeTitle": "Since the books opened",
+  "designAllTimeSubtitle": "Every entry in this view",
+  "designOpenReports": "Reports",
+  "designDueScope": "Outstanding due · {scope}",
+  "@designDueScope": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "designSeeDues": "See who owes",
+  "designQuickActions": "Quick actions",
+  "designEntriesCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+  "@designEntriesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "designRemind": "Remind"
+}

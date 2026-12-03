@@ -105,7 +105,12 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.textContaining('Good '), findsOneWidget);
-    expect(find.text('Live snapshot'), findsOneWidget);
+    expect(
+      find.text('Outstanding due · WholesaleMate Trading'),
+      findsOneWidget,
+    );
+    expect(find.text('Record sale'), findsOneWidget);
+    expect(find.text('Last 7 days'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

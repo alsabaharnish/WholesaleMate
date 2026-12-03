@@ -1168,8 +1168,10 @@ class LedgerView {
   /// readable. Passing null combines every *active* store, which is what the
   /// combined dashboard shows.
   ///
-  /// [activeOnly] additionally drops deactivated customers and deactivated
-  /// store accounts, along with every entry belonging to them.
+  /// [activeOnly] additionally drops deactivated customers, along with every
+  /// entry belonging to them. A deactivated store account of an active
+  /// customer stays in: whatever it still owes is owed, and the dues list
+  /// counts it, so every "outstanding due" figure must too.
   factory LedgerView({
     required Iterable<Store> stores,
     required Iterable<Customer> customers,
@@ -1206,7 +1208,6 @@ class LedgerView {
 
     final scopedAccounts = accounts.where((account) {
       if (!storeIds.contains(account.storeId)) return false;
-      if (activeOnly && !account.isActive) return false;
       final customer = customersById[account.customerId];
       if (customer == null) return false;
       return !activeOnly || customer.isActive;
@@ -1246,11 +1247,12 @@ class LedgerView {
     this.excludesInactive,
   ) : balances = LedgerBalances(accounts, transactions);
 
-  /// Whether deactivated customers and store accounts are already filtered out.
+  /// Whether deactivated customers are already filtered out.
   final bool excludesInactive;
 
-  /// The same scope with deactivated customers and store accounts removed,
-  /// along with every entry belonging to them.
+  /// The same scope with deactivated customers removed, along with every
+  /// entry belonging to them. Their active customers' deactivated store
+  /// accounts stay, so a debt left on one is still counted as owed.
   ///
   /// This is what the dashboard counts, so its totals, its customer count and
   /// its recent activity can never disagree with one another.

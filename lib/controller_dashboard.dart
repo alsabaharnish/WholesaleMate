@@ -1030,66 +1030,96 @@ class _ControllerHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final l10n = context.l10n;
     final compact = MediaQuery.sizeOf(context).width < 520;
 
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(compact ? AppSpace.s5 : AppSpace.s6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+    // The shared Ledger Violet panel: white text and white-ground tags, the
+    // only combinations that keep 4.5:1 on it.
+    const white = Colors.white;
+    final light = AppPalette.light;
+    Widget pill(String label, {IconData? icon, Color? color}) => _FitPill(
+          child: StatusPill(
+            label: label,
+            color: color ?? light.brand,
+            background: white,
+            icon: icon,
+          ),
+        );
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.controllerHeroTitle,
+            style: (compact
+                    ? context.texts.headlineSmall
+                    : context.texts.headlineMedium)
+                ?.copyWith(color: white, fontWeight: FontWeight.w900),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s1),
+        Text(
+          l10n.controllerHeroSubtitle,
+          style: context.texts.bodyMedium?.copyWith(color: white),
+        ),
+      ],
+    );
+    final action = showPrimaryAction
+        ? FilledButton.icon(
+            onPressed: onAdd,
+            style: FilledButton.styleFrom(
+              backgroundColor: white,
+              foregroundColor: light.brand,
+            ),
+            icon: const Icon(Icons.mark_email_unread_outlined, size: 18),
+            label: Text(l10n.controllerInviteWholesaler),
+          )
+        : null;
+
+    return HeroPanel(
+      padding: EdgeInsets.all(compact ? AppSpace.s5 : AppSpace.s6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              pill(
+                l10n.controllerWorkspacePill,
+                icon: Icons.admin_panel_settings_outlined,
+              ),
+              pill(
+                l10n.controllerAccountCountPill(accountCount),
+                color: light.subtle,
+              ),
+              if (pendingCount > 0)
+                pill(
+                  l10n.controllerAwaitingApprovalPill(pendingCount),
+                  icon: Icons.schedule_outlined,
+                  color: light.warning,
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.s5),
+          if (action == null || compact)
+            heading
+          else
+            Row(
               children: [
-                _FitPill(
-                  child: StatusPill(
-                    label: l10n.controllerWorkspacePill,
-                    color: palette.brand,
-                    background: context.colors.primaryContainer,
-                    icon: Icons.admin_panel_settings_outlined,
-                  ),
-                ),
-                _FitPill(
-                  child: StatusPill(
-                    label: l10n.controllerAccountCountPill(accountCount),
-                    color: palette.subtle,
-                    background: palette.canvas,
-                  ),
-                ),
-                if (pendingCount > 0)
-                  _FitPill(
-                    child: StatusPill(
-                      label: l10n.controllerAwaitingApprovalPill(pendingCount),
-                      color: palette.warning,
-                      background: palette.warningContainer,
-                      icon: Icons.schedule_outlined,
-                    ),
-                  ),
+                Expanded(child: heading),
+                const SizedBox(width: AppSpace.s5),
+                action,
               ],
             ),
-            const SizedBox(height: AppSpace.s5),
-            PageHeader(
-              title: l10n.controllerHeroTitle,
-              subtitle: l10n.controllerHeroSubtitle,
-              actions: showPrimaryAction
-                  ? [
-                      FilledButton.icon(
-                        onPressed: onAdd,
-                        icon: const Icon(
-                          Icons.mark_email_unread_outlined,
-                          size: 18,
-                        ),
-                        label: Text(l10n.controllerInviteWholesaler),
-                      ),
-                    ]
-                  : const [],
-            ),
+          if (action != null && compact) ...[
+            const SizedBox(height: AppSpace.s4),
+            Align(alignment: Alignment.centerLeft, child: action),
           ],
-        ),
+        ],
       ),
     );
   }

@@ -100,6 +100,12 @@ class AccountingCalculator {
     if (_error != null) return null;
     final current = value;
     if (current == 0) return '0';
+    // A result such as 1234.5 × 1.075 = 1327.0875 has more places than money
+    // does, and the amount field refuses it; copy it rounded to the poisha.
+    final poisha = (current * 100).round();
+    if (poisha != current * 100) {
+      return _plainDecimal.format(poisha / 100);
+    }
     if (_entry.toLowerCase().contains('e')) {
       return _plainDecimal.format(current);
     }

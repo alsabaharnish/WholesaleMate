@@ -1044,6 +1044,46 @@ class AppLocalizationsBn extends AppLocalizations {
   String get controllerWorkspacePill => 'কন্ট্রোলার ওয়ার্কস্পেস';
 
   @override
+  String get designAllTimeSubtitle => 'এই ভিউয়ের সব এন্ট্রি';
+
+  @override
+  String get designAllTimeTitle => 'খাতা খোলার পর থেকে';
+
+  @override
+  String designDueScope(String scope) {
+    return 'মোট বাকি · $scope';
+  }
+
+  @override
+  String designEntriesCount(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countStringটি এন্ট্রি';
+  }
+
+  @override
+  String get designOpenReports => 'রিপোর্ট';
+
+  @override
+  String get designQuickActions => 'দ্রুত কাজ';
+
+  @override
+  String get designRemind => 'তাগাদা';
+
+  @override
+  String get designSeeDues => 'কার কাছে বাকি দেখুন';
+
+  @override
+  String designWeekSemantics(String sales, String collected) {
+    return 'গত ৭ দিন: বিক্রি $sales, আদায় $collected';
+  }
+
+  @override
+  String get designWeekSubtitle => 'দিনভিত্তিক বিক্রি ও আদায়';
+
+  @override
   String get dialogAddCustomer => 'গ্রাহক যোগ করুন';
 
   @override

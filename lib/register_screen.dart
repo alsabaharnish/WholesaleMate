@@ -6,6 +6,7 @@ import 'l10n/l10n.dart';
 import 'services.dart';
 import 'privacy_screen.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({required this.registrationService, super.key});
@@ -376,11 +377,8 @@ class _RegistrationBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A flat canvas: the brand uses no gradients or ambient glows.
-    return ColoredBox(
-      color: context.palette.canvas,
-      child: SafeArea(top: false, child: child),
-    );
+    // The flat canvas under the brand's violet ledger band.
+    return BrandBackdrop(safeTop: false, child: child);
   }
 }
 
@@ -567,10 +565,14 @@ class _BusinessDetailsScreenState extends State<BusinessDetailsScreen> {
     }
   }
 
-  String? _required(String? value, String message, int max) {
+  /// [label] names the field in the too-long message; the old text said
+  /// "This number is too long." about a business or owner name.
+  String? _required(String? value, String message, int max, String label) {
     final text = value?.trim() ?? '';
     if (text.isEmpty) return message;
-    if (text.length > max) return context.l10n.dialogNumberTooLong;
+    if (ruleLength(text) > max) {
+      return context.l10n.dialogFieldTooLong(label, max);
+    }
     return null;
   }
 
@@ -654,6 +656,7 @@ class _BusinessDetailsScreenState extends State<BusinessDetailsScreen> {
                                 value,
                                 l10n.authEnterBusinessName,
                                 160,
+                                l10n.authBusinessName,
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -670,8 +673,12 @@ class _BusinessDetailsScreenState extends State<BusinessDetailsScreen> {
                                   size: 19,
                                 ),
                               ),
-                              validator: (value) =>
-                                  _required(value, l10n.authEnterYourName, 120),
+                              validator: (value) => _required(
+                                value,
+                                l10n.authEnterYourName,
+                                120,
+                                l10n.authYourName,
+                              ),
                             ),
                             const SizedBox(height: 14),
                             TextFormField(

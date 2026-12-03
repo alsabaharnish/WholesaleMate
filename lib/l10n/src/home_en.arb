@@ -215,7 +215,7 @@
   "@homeReceivedAmount": {"placeholders": {"amount": {"type": "String", "description": "Formatted money."}}},
   "homeSuspendedTag": "suspended",
 
-  "homeRecentTransactions": "Recent transactions",
+  "homeRecentTransactions": "Recent entries",
   "homeLatestActivity": "Latest ledger activity",
   "homeViewAll": "View all",
   "homeNoTransactionsYet": "No transactions yet.",
@@ -263,8 +263,8 @@
 
   "homeAnyDate": "Any date",
   "homeShowEntriesDated": "Show entries dated",
-  "homeTransactionsTitle": "Transactions",
-  "homeTransactionsSubtitle": "Unified sales and collection history",
+  "homeTransactionsTitle": "Entries",
+  "homeTransactionsSubtitle": "Every sale and payment, newest first",
   "homeSearchEntries": "Search entries",
   "homeSearchEntriesHint": "Search shop, description or method",
   "homeAll": "All",

@@ -2465,117 +2465,89 @@ class LedgerDialog extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: balanceColor.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(AppTheme.radius),
-                        border: Border.all(
-                            color: balanceColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isDue
-                                ? l10n.dialogOutstandingDue
-                                : isAdvance
-                                    ? l10n.dialogAdvancePaid
-                                    : l10n.dialogFullySettled,
-                            style: context.texts.bodySmall
-                                ?.copyWith(color: palette.subtle),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            formatMoney(balance.abs()),
-                            style: TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1,
-                              color: balanceColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    AdaptiveCardGrid(
-                      minItemWidth: 190,
-                      children: [
-                        _LedgerInfo(
-                          label: l10n.dialogTotalSales,
-                          value: formatMoney(sales),
-                          icon: Icons.trending_up,
-                          color: palette.sell,
-                        ),
-                        _LedgerInfo(
-                          label: l10n.dialogTotalReceived,
-                          value: formatMoney(payments),
-                          icon: Icons.savings_outlined,
-                          color: palette.payment,
-                        ),
-                        _LedgerInfo(
-                          label: l10n.dialogOpeningDue,
-                          value: formatMoney(openingBalance),
-                          icon: Icons.history,
-                          color: palette.brand,
-                        ),
-                        _LedgerInfo(
-                          label: l10n.dialogMobile,
-                          value: customer.phone.isEmpty ? '—' : customer.phone,
-                          icon: Icons.call_outlined,
-                          color: palette.brand,
-                        ),
-                      ],
-                    ),
-                    // Terms can be changed wherever an entry can be recorded.
-                    // On a read-only ledger they are shown only if set.
-                    if (canRecord ||
-                        creditLimit > 0 ||
-                        promiseDate != null) ...[
-                      const SizedBox(height: 14),
-                      _TermsCard(
-                        creditLimit: creditLimit,
-                        promiseDate: promiseDate,
-                        due: isDue ? balance : 0,
-                        today: now?.call() ?? DateTime.now(),
-                        onEdit: canRecord
-                            ? () => Navigator.pop(
-                                  context,
-                                  const LedgerActionTerms(),
-                                )
-                            : null,
-                      ),
-                    ],
-                    if (customer.location.isNotEmpty ||
-                        customer.notes.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (customer.location.isNotEmpty)
-                                _DetailRow(
-                                  icon: Icons.place_outlined,
-                                  text: customer.location,
+                    // One summary: the balance in its colour and word, and
+                    // the three figures it is made of beneath it.
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.s5),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    isDue
+                                        ? l10n.dialogOutstandingDue
+                                        : isAdvance
+                                            ? l10n.dialogAdvancePaid
+                                            : l10n.dialogFullySettled,
+                                    style: context.texts.bodyMedium?.copyWith(
+                                      color: palette.subtle,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
-                              if (customer.notes.isNotEmpty) ...[
-                                if (customer.location.isNotEmpty)
-                                  const SizedBox(height: 8),
-                                _DetailRow(
-                                  icon: Icons.sticky_note_2_outlined,
-                                  text: customer.notes,
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 170),
+                                  child: StatusPill(
+                                    label: storeName,
+                                    icon: Icons.storefront_outlined,
+                                    color: palette.brand,
+                                    background: context.colors.primaryContainer
+                                        .withValues(alpha: 0.6),
+                                  ),
                                 ),
                               ],
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: AppSpace.s1),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                formatMoney(balance.abs()),
+                                style: context.texts.displaySmall?.copyWith(
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w900,
+                                  color: balanceColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.s4),
+                            Divider(color: palette.hairline),
+                            const SizedBox(height: AppSpace.s3),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _LedgerFigure(
+                                    label: l10n.dialogTotalSales,
+                                    value: formatMoney(sales),
+                                    color: palette.sell,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _LedgerFigure(
+                                    label: l10n.dialogTotalReceived,
+                                    value: formatMoney(payments),
+                                    color: palette.payment,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _LedgerFigure(
+                                    label: l10n.dialogOpeningDue,
+                                    value: formatMoney(openingBalance),
+                                    color: context.colors.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 18),
+                    ),
+                    const SizedBox(height: AppSpace.s4),
                     if (canRecord)
                       LayoutBuilder(
                         builder: (context, constraints) {
@@ -2587,9 +2559,9 @@ class LedgerDialog extends StatelessWidget {
                             style: FilledButton.styleFrom(
                               backgroundColor: palette.sell,
                               foregroundColor: onAccent(palette.sell),
-                              minimumSize: const Size(48, 50),
+                              minimumSize: const Size(48, 52),
                             ),
-                            icon: const Icon(Icons.trending_up, size: 18),
+                            icon: const Icon(Icons.north_east, size: 18),
                             label: Text(l10n.dialogAddSale),
                           );
                           final paymentButton = FilledButton.icon(
@@ -2600,9 +2572,9 @@ class LedgerDialog extends StatelessWidget {
                             style: FilledButton.styleFrom(
                               backgroundColor: palette.payment,
                               foregroundColor: onAccent(palette.payment),
-                              minimumSize: const Size(48, 50),
+                              minimumSize: const Size(48, 52),
                             ),
-                            icon: const Icon(Icons.payments_outlined, size: 18),
+                            icon: const Icon(Icons.south_west, size: 18),
                             label: Text(l10n.dialogAddPayment),
                           );
                           if (constraints.maxWidth < 360) {
@@ -2647,6 +2619,60 @@ class LedgerDialog extends StatelessWidget {
                           ],
                         ),
                       ),
+                    // Terms can be changed wherever an entry can be recorded.
+                    // On a read-only ledger they are shown only if set.
+                    if (canRecord ||
+                        creditLimit > 0 ||
+                        promiseDate != null) ...[
+                      const SizedBox(height: 14),
+                      _TermsCard(
+                        creditLimit: creditLimit,
+                        promiseDate: promiseDate,
+                        due: isDue ? balance : 0,
+                        today: now?.call() ?? DateTime.now(),
+                        onEdit: canRecord
+                            ? () => Navigator.pop(
+                                  context,
+                                  const LedgerActionTerms(),
+                                )
+                            : null,
+                      ),
+                    ],
+                    if (customer.phone.isNotEmpty ||
+                        customer.location.isNotEmpty ||
+                        customer.notes.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final (index, row) in [
+                                if (customer.phone.isNotEmpty)
+                                  _DetailRow(
+                                    icon: Icons.call_outlined,
+                                    text: customer.phone,
+                                  ),
+                                if (customer.location.isNotEmpty)
+                                  _DetailRow(
+                                    icon: Icons.place_outlined,
+                                    text: customer.location,
+                                  ),
+                                if (customer.notes.isNotEmpty)
+                                  _DetailRow(
+                                    icon: Icons.sticky_note_2_outlined,
+                                    text: customer.notes,
+                                  ),
+                              ].indexed) ...[
+                                if (index > 0) const SizedBox(height: 10),
+                                row,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     Wrap(
                       spacing: 8,
@@ -2778,7 +2804,12 @@ class _LedgerRow extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Text(
             signedAmount,
-            style: TextStyle(color: color, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
         const SizedBox(height: 2),
@@ -2834,7 +2865,7 @@ class _LedgerRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stack = constraints.maxWidth < 420 ||
+          final stack = constraints.maxWidth < 330 ||
               MediaQuery.textScalerOf(context).scale(14) >= 21;
           if (stack) {
             return Column(
@@ -2849,16 +2880,11 @@ class _LedgerRow extends StatelessWidget {
                     if (editButton != null) editButton,
                   ],
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.07),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-                  ),
+                const SizedBox(height: 6),
+                // Under the description, lined up with it, in the same
+                // right-hand column the wide layout uses.
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 53),
                   child: amounts,
                 ),
               ],
@@ -2871,7 +2897,9 @@ class _LedgerRow extends StatelessWidget {
               Expanded(child: description),
               const SizedBox(width: 10),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth < 420 ? 120 : 180,
+                ),
                 child: amounts,
               ),
               if (editButton != null) editButton,
@@ -2883,60 +2911,49 @@ class _LedgerRow extends StatelessWidget {
   }
 }
 
-class _LedgerInfo extends StatelessWidget {
-  const _LedgerInfo({
+/// One of the figures under a ledger's balance: a small label and the amount
+/// in its colour.
+class _LedgerFigure extends StatelessWidget {
+  const _LedgerFigure({
     required this.label,
     required this.value,
-    required this.icon,
     required this.color,
   });
 
   final String label;
   final String value;
-  final IconData icon;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 17, color: color),
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpace.s2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.texts.bodySmall?.copyWith(
+              color: context.palette.subtle,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: context.texts.bodySmall
-                        ?.copyWith(color: palette.subtle, fontSize: 11.5),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                ],
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: context.texts.titleMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w800,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -3123,7 +3140,7 @@ class _AccountTermsDialogState extends State<AccountTermsDialog> {
       // opens on it rather than asserting.
       initialDate: current ?? today,
       firstDate: current != null && current.isBefore(today) ? current : today,
-      lastDate: today.add(_horizon),
+      lastDate: DateUtils.addDaysToDate(today, _horizon.inDays),
       helpText: context.l10n.termsPromiseChoose,
     );
     if (picked == null || !mounted) return;

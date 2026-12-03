@@ -4,9 +4,9 @@ How the brand is applied today, and how to apply it to new material. The picture
 
 ## The app
 
-- **Sign-in card.** A white card (`radius-lg`) on `canvas`, centred, at most 420px wide (`auth-card`). The 56px logo tile with its violet glow sits beside the name, then an eyebrow, the "Sign in" heading, the fields, a full-width primary button, and the invitation route as a secondary button. The endorsement line closes the card.
+- **Sign-in card.** A white card (`radius-lg`) on `canvas` overlapping a Ledger Violet ledger band (`BrandBackdrop`) on phones, beside a Ledger Violet panel on wide screens; centred, at most 420px wide (`auth-card`). The 56px logo tile with its violet glow sits beside the name, then an eyebrow, the "Sign in" heading, the fields, a full-width primary button, and the invitation route as a secondary button. The endorsement line closes the card.
 - **Navigation.** Phones use a white bottom bar (72px) with a `brand-container` indicator. Tablets use a navigation rail. Desktops use the dark `nav-surface` column, with the 38px tile and the name in white at the top and the selected item filled with `nav-selected`.
-- **Dashboard.** White cards on `canvas`. The headline due figure uses `display` with tabular figures. Sales use `sell`, payments `payment`, each with its word.
+- **Dashboard.** The headline due sits on the flat Ledger Violet hero panel (`hero`), in white `display` with tabular figures, with today's sales and payments beneath it. Below it, white cards on `canvas`: quick actions, the last seven days and the all-time totals. Sales use `sell`, payments `payment`, each with its word.
 - **Ledger.** Each row reads: date, what happened (Sale or Payment), amount, running due. Amounts align right in tabular figures.
 - **Store switcher.** "All stores" for the combined view, or one store by name. A suspended store shows a `warning` tag and stays readable.
 - **Dark theme.** Follows the device. Every token has a dark value; check both themes for every new screen.

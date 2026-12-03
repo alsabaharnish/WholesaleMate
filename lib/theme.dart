@@ -33,6 +33,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.hairline,
     required this.outline,
     required this.canvas,
+    required this.hero,
   });
 
   /// Brand violet for text, icons, links and focus. In light mode it is a
@@ -77,6 +78,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Page background behind cards.
   final Color canvas;
 
+  /// The flat Ledger Violet ground of headline cards (the dashboard's due and
+  /// the dues total). White text keeps at least 4.5:1 on it in both themes;
+  /// the dark value is a step deeper so the slab does not glare at night.
+  final Color hero;
+
   static const AppPalette light = AppPalette(
     brand: Color(0xFF5648D8),
     brandSolid: Color(0xFF6559E8),
@@ -94,6 +100,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     hairline: Color(0xFFE3E5EF),
     outline: Color(0xFF868BA3),
     canvas: Color(0xFFF5F6FA),
+    hero: Color(0xFF6559E8),
   );
 
   static const AppPalette dark = AppPalette(
@@ -113,6 +120,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     hairline: Color(0xFF2A2E3F),
     outline: Color(0xFF6B7190),
     canvas: Color(0xFF0E1119),
+    hero: Color(0xFF4A3FC4),
   );
 
   @override
@@ -133,6 +141,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? hairline,
     Color? outline,
     Color? canvas,
+    Color? hero,
   }) {
     return AppPalette(
       brand: brand ?? this.brand,
@@ -151,6 +160,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       hairline: hairline ?? this.hairline,
       outline: outline ?? this.outline,
       canvas: canvas ?? this.canvas,
+      hero: hero ?? this.hero,
     );
   }
 
@@ -176,6 +186,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       hairline: Color.lerp(hairline, other.hairline, t)!,
       outline: Color.lerp(outline, other.outline, t)!,
       canvas: Color.lerp(canvas, other.canvas, t)!,
+      hero: Color.lerp(hero, other.hero, t)!,
     );
   }
 }

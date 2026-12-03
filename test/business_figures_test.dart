@@ -212,7 +212,8 @@ void main() {
           // c2 has paid more than they bought: an advance, so a due of zero.
           _entry('s1', 'c2', 200),
           _entry('s1', 'c2', 700, payment: true),
-          // Deactivated customer, deactivated account, suspended store.
+          // Deactivated customer, deactivated account (still owed), suspended
+          // store.
           _entry('s1', 'c3', 4000),
           _entry('s1', 'c4', 800),
           _entry('s3', 'c5', 600),
@@ -235,20 +236,26 @@ void main() {
 
     _expectSameFigures(figures, _previousFigures('w1', stores, data));
     expect(data.calls, isNot(contains('transactions')));
-    // In scope: c1 at s1 and s2, and c2 at s1. Nothing else is queried.
+    // In scope: c1 at s1 and s2, c2 at s1, and c4's deactivated account at
+    // s1, whose debt is still owed. Nothing else is queried.
     expect(
       data.calls.where((call) => call.startsWith('totals:')),
-      unorderedEquals(['totals:s1_c1', 'totals:s2_c1', 'totals:s1_c2']),
+      unorderedEquals([
+        'totals:s1_c1',
+        'totals:s2_c1',
+        'totals:s1_c2',
+        'totals:s1_c4',
+      ]),
     );
     expect(figures.activeStoreIds, {'s1', 's2'});
-    expect(figures.customerCount, 2);
+    expect(figures.customerCount, 3);
     // 500 + 1200 - 300 + 0.1 + 0.2 - 0.3 + 40 x 1.25 at s1, -350 at s2
-    // (clamped), -500 for c2 (clamped).
-    expect(figures.totalDue, 1450);
+    // (clamped), -500 for c2 (clamped), 300 + 800 for c4.
+    expect(figures.totalDue, 2550);
   });
 
   test('a short history is fetched instead, with the same figures', () async {
-    // Five entries for three accounts in scope: cheaper to fetch than six
+    // Five entries for four accounts in scope: cheaper to fetch than eight
     // aggregate queries.
     final full = tenantData();
     final data = _FakeSource(
@@ -290,12 +297,12 @@ void main() {
       ownerId: 'w1',
       stores: stores,
     );
-    // 5 customers + 6 accounts + count + 2 aggregates x 3 accounts.
-    expect(short.documentReads, 5 + 6 + 1 + 6);
+    // 5 customers + 6 accounts + count + 2 aggregates x 4 accounts.
+    expect(short.documentReads, 5 + 6 + 1 + 8);
     // Only what is counted grows, one read per started 1,000 entries: the
     // wholesaler-wide count (5,013 entries) and c1's account at s1 (5,005
     // entries, 2 of them payments).
-    expect(long.documentReads, 5 + 6 + 6 + (6 + 1) + 2 + 2);
+    expect(long.documentReads, 5 + 6 + 6 + (8 + 1) + 2 + 2);
     expect(long.transactionCount, short.transactionCount + 4960);
 
     // A fetch is cheaper for a short history and is charged per document.

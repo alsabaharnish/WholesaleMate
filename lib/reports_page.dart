@@ -461,7 +461,9 @@ class _TrendChartState extends State<_TrendChart> {
                 // custom period on a small phone leaves under 5px a slot,
                 // so the gap and bars shrink with it instead of overflowing.
                 final gap = math.min(2.0, slot * 0.2);
-                final bar = ((slot - gap) * 0.36).clamp(0.5, 12.0);
+                // No minimum width: over a very long custom period a slot
+                // can be under a pixel, and two bars must still fit in it.
+                final bar = math.min(12.0, math.max(0.0, (slot - gap) * 0.36));
                 return DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border(
