@@ -1,5 +1,94 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'formatting.dart' show asciiDigits;
+
+/// Sums stored decimal amounts without binary floating-point remainders.
+/// Existing records with more than two decimal places retain their value;
+/// new writes are separately validated to use at most two decimal places.
+double sumMoneyAmounts(Iterable<num> amounts) => amounts
+    .fold<_DecimalAmount>(
+      _DecimalAmount.zero,
+      (total, amount) => total + _DecimalAmount.from(amount),
+    )
+    .toDouble();
+
+/// Decimal coefficients keep both whole poisha and legacy fractional poisha
+/// exact while accumulating. Convert to double only at the display boundary.
+class _DecimalAmount {
+  const _DecimalAmount._(this.units, this.scale);
+
+  static final zero = _DecimalAmount._(BigInt.zero, 0);
+  static final _ten = BigInt.from(10);
+
+  factory _DecimalAmount.from(num amount) {
+    if (!amount.isFinite) {
+      throw ArgumentError.value(amount, 'amount', 'Must be finite.');
+    }
+    final parts = amount.toString().toLowerCase().split('e');
+    final mantissa = parts.first;
+    final exponent = parts.length == 1 ? 0 : int.parse(parts[1]);
+    final point = mantissa.indexOf('.');
+    final decimals = point < 0 ? 0 : mantissa.length - point - 1;
+    var units = BigInt.parse(mantissa.replaceAll('.', ''));
+    var scale = decimals - exponent;
+    if (scale < 0) {
+      units *= _ten.pow(-scale);
+      scale = 0;
+    }
+    return _DecimalAmount._(units, scale);
+  }
+
+  final BigInt units;
+  final int scale;
+
+  bool get isPositive => units > BigInt.zero;
+  bool get isNegative => units.isNegative;
+  _DecimalAmount get positive => isNegative ? zero : this;
+  _DecimalAmount operator -() => _DecimalAmount._(-units, scale);
+
+  _DecimalAmount operator +(_DecimalAmount other) {
+    final common = scale > other.scale ? scale : other.scale;
+    return _DecimalAmount._(
+      units * _ten.pow(common - scale) +
+          other.units * _ten.pow(common - other.scale),
+      common,
+    );
+  }
+
+  double toDouble() => double.parse('${units}e-$scale');
+}
+
+// Readers for stored fields. A document written by an older version, by hand
+// in the console or by a migration script can hold a field of an unexpected
+// type; one such document must not throw inside a snapshot listener and take
+// the whole ledger, dashboard or controller console down with it.
+String? _textOrNull(Object? value) => value is String ? value : null;
+
+String _text(Object? value) =>
+    _textOrNull(value) ?? (value is num ? '$value' : '');
+
+bool? _flag(Object? value) => value is bool ? value : null;
+
+DateTime? _time(Object? value) => value is Timestamp ? value.toDate() : null;
+
+/// A stored amount, or 0 when it is missing or unusable. Non-finite values
+/// would otherwise throw while every balance in scope is being summed.
+double _amount(Object? value) {
+  final number = value is num
+      ? value.toDouble()
+      : value is String
+          ? double.tryParse(value.trim())
+          : null;
+  return number != null && number.isFinite ? number : 0;
+}
+
+/// A stored amount that only means something above zero, such as a credit
+/// limit: anything else reads as "not set".
+double _positiveAmount(Object? value) {
+  final amount = _amount(value);
+  return amount > 0 ? amount : 0;
+}
+
 enum TransactionType { sell, payment }
 
 enum AccountRole { controller, wholesaler }
@@ -47,19 +136,19 @@ class AppUserProfile {
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
-    final active = data['active'] as bool? ?? false;
+    final active = _flag(data['active']) ?? false;
     return AppUserProfile(
       uid: doc.id,
-      email: data['email'] as String? ?? '',
-      displayName: data['displayName'] as String? ?? '',
+      email: _text(data['email']),
+      displayName: _text(data['displayName']),
       role: data['role'] == 'controller'
           ? AccountRole.controller
           : AccountRole.wholesaler,
       active: active,
-      status: data['status'] as String? ?? (active ? 'active' : 'suspended'),
-      businessId: data['businessId'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      status: _textOrNull(data['status']) ?? (active ? 'active' : 'suspended'),
+      businessId: _text(data['businessId']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 }
@@ -94,15 +183,17 @@ class BusinessAccount {
   /// [query] is expected to be trimmed and lower-cased by the caller.
   bool matches(String query) {
     if (query.isEmpty) return true;
+    // The query arrives with ASCII digits; a phone saved with Bangla digits
+    // must be compared the same way or it can never be found.
     return [businessName, ownerName, email, phone]
-        .any((value) => value.toLowerCase().contains(query));
+        .any((value) => asciiDigits(value).toLowerCase().contains(query));
   }
 
   factory BusinessAccount.fromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
-    final rawStatus = data['status'] as String? ?? 'active';
+    final rawStatus = _textOrNull(data['status']) ?? 'active';
     final status = switch (rawStatus) {
       'active' => BusinessStatus.active,
       'suspended' => BusinessStatus.suspended,
@@ -110,14 +201,14 @@ class BusinessAccount {
     };
     return BusinessAccount(
       id: doc.id,
-      businessName: data['businessName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      email: data['email'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
+      businessName: _text(data['businessName']),
+      ownerName: _text(data['ownerName']),
+      email: _text(data['email']),
+      phone: _text(data['phone']),
       status: status,
-      createdBy: data['createdBy'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      createdBy: _text(data['createdBy']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 }
@@ -157,16 +248,16 @@ class WholesalerInvite {
     final data = doc.data() ?? <String, dynamic>{};
     return WholesalerInvite(
       id: doc.id,
-      businessName: data['businessName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      email: data['email'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      status: data['status'] as String? ?? 'invited',
-      createdBy: data['createdBy'] as String? ?? '',
-      claimedBy: data['claimedBy'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
-      registeredAt: (data['registeredAt'] as Timestamp?)?.toDate(),
+      businessName: _text(data['businessName']),
+      ownerName: _text(data['ownerName']),
+      email: _text(data['email']),
+      phone: _text(data['phone']),
+      status: _textOrNull(data['status']) ?? 'invited',
+      createdBy: _text(data['createdBy']),
+      claimedBy: _text(data['claimedBy']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
+      registeredAt: _time(data['registeredAt']),
     );
   }
 }
@@ -220,7 +311,7 @@ class Store {
   bool matches(String query) {
     if (query.isEmpty) return true;
     return [storeName, ownerName, location, phone]
-        .any((value) => value.toLowerCase().contains(query));
+        .any((value) => asciiDigits(value).toLowerCase().contains(query));
   }
 
   static StoreStatus statusFrom(String? raw) => switch (raw) {
@@ -238,17 +329,17 @@ class Store {
   }) {
     return Store(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      storeName: data['storeName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      location: data['location'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      notes: data['notes'] as String? ?? '',
-      status: statusFrom(data['status'] as String?),
-      createdBy: data['createdBy'] as String? ?? '',
-      approvedBy: data['approvedBy'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      ownerId: _text(data['ownerId']),
+      storeName: _text(data['storeName']),
+      ownerName: _text(data['ownerName']),
+      location: _text(data['location']),
+      phone: _text(data['phone']),
+      notes: _text(data['notes']),
+      status: statusFrom(_textOrNull(data['status'])),
+      createdBy: _text(data['createdBy']),
+      approvedBy: _text(data['approvedBy']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -362,23 +453,23 @@ class StoreRequest {
   }) {
     return StoreRequest(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      storeName: data['storeName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      location: data['location'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      notes: data['notes'] as String? ?? '',
-      status: switch (data['status'] as String?) {
+      ownerId: _text(data['ownerId']),
+      storeName: _text(data['storeName']),
+      ownerName: _text(data['ownerName']),
+      location: _text(data['location']),
+      phone: _text(data['phone']),
+      notes: _text(data['notes']),
+      status: switch (_textOrNull(data['status'])) {
         'approved' => StoreRequestStatus.approved,
         'rejected' => StoreRequestStatus.rejected,
         _ => StoreRequestStatus.pending,
       },
-      rejectionReason: data['rejectionReason'] as String? ?? '',
-      reviewedBy: data['reviewedBy'] as String? ?? '',
-      storeId: data['storeId'] as String? ?? '',
-      reviewedAt: (data['reviewedAt'] as Timestamp?)?.toDate(),
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      rejectionReason: _text(data['rejectionReason']),
+      reviewedBy: _text(data['reviewedBy']),
+      storeId: _text(data['storeId']),
+      reviewedAt: _time(data['reviewedAt']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -425,6 +516,8 @@ class StoreCustomer {
     this.openingBalance = 0,
     this.notes = '',
     this.active = true,
+    this.creditLimit = 0,
+    this.promiseDate,
     this.createdAt,
     this.updatedAt,
   });
@@ -435,6 +528,17 @@ class StoreCustomer {
 
   /// What the customer already owed this store when it started tracking them.
   final double openingBalance;
+
+  /// The most this store lets the customer owe, or 0 when no limit is set.
+  /// A sale that takes the due past it is warned about, never refused: the
+  /// wholesaler decides whom to trust.
+  final double creditLimit;
+
+  /// The day the customer said they would pay this store, or null. Only the
+  /// calendar day matters. It is ignored once the account owes nothing.
+  final DateTime? promiseDate;
+
+  bool get hasCreditLimit => creditLimit > 0;
 
   /// Notes that apply only to this store's relationship with the customer.
   final String notes;
@@ -459,17 +563,24 @@ class StoreCustomer {
 
   factory StoreCustomer.fromMap(Map<String, dynamic> data) {
     return StoreCustomer(
-      ownerId: data['ownerId'] as String? ?? '',
-      storeId: data['storeId'] as String? ?? '',
-      customerId: data['customerId'] as String? ?? '',
-      openingBalance: (data['openingBalance'] as num?)?.toDouble() ?? 0,
-      notes: data['notes'] as String? ?? '',
-      active: data['active'] as bool? ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      ownerId: _text(data['ownerId']),
+      storeId: _text(data['storeId']),
+      customerId: _text(data['customerId']),
+      openingBalance: _amount(data['openingBalance']),
+      notes: _text(data['notes']),
+      active: _flag(data['active']) ?? true,
+      // Both are absent on accounts saved before account terms existed, and
+      // a negative limit written by hand means no limit rather than "owes
+      // nothing allowed".
+      creditLimit: _positiveAmount(data['creditLimit']),
+      promiseDate: _time(data['promiseDate']),
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
+  /// The account terms are left out: a new account has none, and omitting
+  /// them keeps the document acceptable to rules deployed before they existed.
   Map<String, dynamic> toCreateMap({required String ownerId}) => {
         'ownerId': ownerId,
         'storeId': storeId,
@@ -483,12 +594,50 @@ class StoreCustomer {
 
   /// The store link is the document's identity, so neither end of it — nor the
   /// owning wholesaler — can be rewritten by an edit.
+  ///
+  /// The credit limit and promised date are deliberately absent too: they
+  /// have their own write ([toTermsMap]), so saving the customer form on one
+  /// phone cannot undo terms agreed on another.
   Map<String, dynamic> toUpdateMap() => {
         'openingBalance': openingBalance,
         'notes': notes.trim(),
         'active': active,
         'updatedAt': FieldValue.serverTimestamp(),
       };
+
+  /// The credit limit and the promised payment date, written on their own.
+  /// The promised day is stored at local midnight, like an entry's date.
+  Map<String, dynamic> toTermsMap() {
+    final promised = promiseDate;
+    return {
+      'creditLimit': creditLimit,
+      'promiseDate': promised == null
+          ? null
+          : Timestamp.fromDate(
+              DateTime(promised.year, promised.month, promised.day),
+            ),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  /// [promiseDate] is replaced even by null, so a promise can be cleared;
+  /// pass the current value to keep it.
+  StoreCustomer withTerms({
+    required double creditLimit,
+    required DateTime? promiseDate,
+  }) =>
+      StoreCustomer(
+        ownerId: ownerId,
+        storeId: storeId,
+        customerId: customerId,
+        openingBalance: openingBalance,
+        notes: notes,
+        active: active,
+        creditLimit: creditLimit,
+        promiseDate: promiseDate,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
 
   StoreCustomer copyWith({
     double? openingBalance,
@@ -502,6 +651,8 @@ class StoreCustomer {
         openingBalance: openingBalance ?? this.openingBalance,
         notes: notes ?? this.notes,
         active: active ?? this.active,
+        creditLimit: creditLimit,
+        promiseDate: promiseDate,
         createdAt: createdAt,
         updatedAt: updatedAt,
       );
@@ -544,7 +695,8 @@ class Customer {
   bool get isActive => active;
 
   /// Case-insensitive match used by the customer and due search fields.
-  /// [query] is expected to be trimmed and lower-cased by the caller.
+  /// [query] is expected to be trimmed, lower-cased and written with ASCII
+  /// digits by the caller (see `normalizeSearchQuery`).
   ///
   /// Covers the shop and owner name, every stored contact number, the
   /// location, the notes/description and the ID number, so one search box
@@ -562,13 +714,22 @@ class Customer {
       bkashNumber,
       notes,
       nid,
-    ].any((value) => value.toLowerCase().contains(query));
+      // The query arrives with ASCII digits, so "রোড ৫" must be compared as
+      // "রোড 5" or it can never be found.
+    ].any((value) => asciiDigits(value).toLowerCase().contains(query));
     if (matchedText) return true;
 
+    // The separator-free number match is only for a query that is itself a
+    // number. "Road 5" or "Store 2" would otherwise fall back to the digit
+    // "5" or "2" and match almost every customer's phone.
+    if (!RegExp(r'^[\d\s+\-().]+$').hasMatch(query)) return false;
     final digits = query.replaceAll(RegExp(r'\D'), '');
     if (digits.isEmpty) return false;
+    // Numbers saved before Bangla digits were converted on entry still hold
+    // ০–৯, which `\D` would strip.
     return [phone, whatsappNumber, bkashNumber].any(
-      (value) => value.replaceAll(RegExp(r'\D'), '').contains(digits),
+      (value) =>
+          asciiDigits(value).replaceAll(RegExp(r'\D'), '').contains(digits),
     );
   }
 
@@ -588,18 +749,18 @@ class Customer {
   }) {
     return Customer(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      shopName: data['shopName'] as String? ?? '',
-      ownerName: data['ownerName'] as String? ?? '',
-      location: data['location'] as String? ?? '',
-      phone: data['phone'] as String? ?? '',
-      nid: data['nid'] as String? ?? '',
-      bkashNumber: data['bkashNumber'] as String? ?? '',
-      whatsappNumber: data['whatsappNumber'] as String? ?? '',
-      notes: data['notes'] as String? ?? '',
-      active: data['active'] as bool? ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      ownerId: _text(data['ownerId']),
+      shopName: _text(data['shopName']),
+      ownerName: _text(data['ownerName']),
+      location: _text(data['location']),
+      phone: _text(data['phone']),
+      nid: _text(data['nid']),
+      bkashNumber: _text(data['bkashNumber']),
+      whatsappNumber: _text(data['whatsappNumber']),
+      notes: _text(data['notes']),
+      active: _flag(data['active']) ?? true,
+      createdAt: _time(data['createdAt']),
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -618,6 +779,11 @@ class Customer {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
+  /// The profile fields the edit form changes.
+  ///
+  /// `active` is deliberately absent: the form never changes it, and the
+  /// status has its own write. Copying the value the form opened with would
+  /// silently undo a status change made on another device in the meantime.
   Map<String, dynamic> toUpdateMap() => {
         'shopName': shopName.trim(),
         'ownerName': ownerName.trim(),
@@ -627,7 +793,6 @@ class Customer {
         'bkashNumber': bkashNumber.trim(),
         'whatsappNumber': whatsappNumber.trim(),
         'notes': notes.trim(),
-        'active': active,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -716,27 +881,38 @@ class LedgerTransaction {
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data() ?? <String, dynamic>{};
-    return LedgerTransaction.fromMap(id: doc.id, data: data);
+    return LedgerTransaction.fromMap(
+      id: doc.id,
+      data: data,
+      // An entry saved offline has no server createdAt yet. It is the newest
+      // write on this device, so estimate it locally instead of sorting it
+      // with legacy entries that never had a write time.
+      pendingWriteTime: doc.metadata.hasPendingWrites ? DateTime.now() : null,
+    );
   }
 
   factory LedgerTransaction.fromMap({
     required String id,
     required Map<String, dynamic> data,
+    DateTime? pendingWriteTime,
   }) {
+    final createdAt = _time(data['createdAt']) ?? pendingWriteTime;
     return LedgerTransaction(
       id: id,
-      ownerId: data['ownerId'] as String? ?? '',
-      storeId: data['storeId'] as String? ?? '',
-      customerId: data['customerId'] as String? ?? '',
+      ownerId: _text(data['ownerId']),
+      storeId: _text(data['storeId']),
+      customerId: _text(data['customerId']),
       type: data['type'] == 'payment'
           ? TransactionType.payment
           : TransactionType.sell,
-      description: data['description'] as String? ?? '',
-      amount: (data['amount'] as num?)?.toDouble() ?? 0,
-      date: (data['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      paymentMethod: data['paymentMethod'] as String? ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      description: _text(data['description']),
+      amount: _amount(data['amount']),
+      // An entry without a business date falls back to when it was written,
+      // not to "now", which would move it to today on every rebuild.
+      date: _time(data['date']) ?? createdAt ?? DateTime.now(),
+      paymentMethod: _text(data['paymentMethod']),
+      createdAt: createdAt,
+      updatedAt: _time(data['updatedAt']),
     );
   }
 
@@ -759,12 +935,18 @@ class LedgerTransaction {
   /// omitted so an edit cannot move an entry to another business or store, or
   /// rewrite its origin. Correcting which store an entry belongs to means
   /// reversing it and re-recording it, which is what an audit would expect.
+  ///
+  /// [date] is written exactly as given, not re-read as midnight on this
+  /// device. The entry form passes a date the wholesaler did not change back
+  /// as it was stored, so an edit made on a device in another time zone than
+  /// the one the entry was recorded in cannot move it to a different day.
+  /// A newly chosen day arrives already at local midnight.
   Map<String, dynamic> toUpdateMap() => {
         'customerId': customerId,
         'type': type.name,
         'description': description.trim(),
         'amount': amount,
-        'date': Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
+        'date': Timestamp.fromDate(date),
         'paymentMethod': paymentMethod.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
@@ -803,8 +985,8 @@ double storeAccountBalance(
       .where((item) =>
           item.storeId == account.storeId &&
           item.customerId == account.customerId)
-      .fold<double>(0, (total, item) => total + item.signedAmount);
-  return account.openingBalance + movement;
+      .map((item) => item.signedAmount);
+  return sumMoneyAmounts([account.openingBalance, ...movement]);
 }
 
 /// The outstanding due shown in the UI. Advance payments never render as a
@@ -851,11 +1033,12 @@ class LedgerBalances {
     Iterable<LedgerTransaction> transactions,
   ) {
     for (final account in accounts) {
-      _balances[account.id] = account.openingBalance;
+      _balances[account.id] = _DecimalAmount.from(account.openingBalance);
       _accountIdsByCustomer
           .putIfAbsent(account.customerId, () => <String>[])
           .add(account.id);
       _storeIdByAccount[account.id] = account.storeId;
+      if (account.openingBalance > 0) _openingDueAccounts.add(account.id);
     }
     for (final item in transactions) {
       final key = StoreCustomer.idFor(item.storeId, item.customerId);
@@ -863,67 +1046,95 @@ class LedgerBalances {
       // Entries with no matching account — a customer removed from the store,
       // or a store outside this scope — are ignored, so the totals always match
       // the accounts actually on screen.
-      if (current != null) _balances[key] = current + item.signedAmount;
+      if (current != null) {
+        _balances[key] = current + _DecimalAmount.from(item.signedAmount);
+      }
     }
   }
 
-  final Map<String, double> _balances = {};
+  final Map<String, _DecimalAmount> _balances = {};
   final Map<String, List<String>> _accountIdsByCustomer = {};
   final Map<String, String> _storeIdByAccount = {};
+  final Set<String> _openingDueAccounts = {};
 
-  static double _clamp(double balance) => balance < 0 ? 0 : balance;
+  /// Whether the customer's account at [storeId] was opened with a due
+  /// carried in from before WholesaleMate. That debt is older than any entry.
+  bool hasOpeningDue(String storeId, String customerId) =>
+      _openingDueAccounts.contains(StoreCustomer.idFor(storeId, customerId));
 
   /// Signed balance of one customer at one store.
   double balanceOfAccount(String storeId, String customerId) =>
-      _balances[StoreCustomer.idFor(storeId, customerId)] ?? 0;
+      (_balances[StoreCustomer.idFor(storeId, customerId)] ??
+              _DecimalAmount.zero)
+          .toDouble();
 
   /// Outstanding due of one customer at one store, never negative.
   double dueOfAccount(String storeId, String customerId) =>
-      _clamp(balanceOfAccount(storeId, customerId));
+      (_balances[StoreCustomer.idFor(storeId, customerId)] ??
+              _DecimalAmount.zero)
+          .positive
+          .toDouble();
+
+  /// Stores in scope where [customerId] holds an account.
+  Iterable<String> storeIdsOf(String customerId) =>
+      (_accountIdsByCustomer[customerId] ?? const <String>[])
+          .map((accountId) => _storeIdByAccount[accountId]!);
 
   /// Signed balance of a customer across every store in scope.
   ///
   /// This one *does* net advances against dues, because it answers "what is our
   /// overall position with this customer". Use [dueOf] for money owed.
-  double balanceOf(String customerId) =>
+  double balanceOf(String customerId) => _sumForCustomer(customerId).toDouble();
+
+  _DecimalAmount _sumForCustomer(String customerId,
+          {bool due = false, bool advance = false}) =>
       (_accountIdsByCustomer[customerId] ?? const <String>[])
-          .fold<double>(0, (total, id) => total + (_balances[id] ?? 0));
+          .fold<_DecimalAmount>(
+        _DecimalAmount.zero,
+        (total, id) {
+          final amount = _balances[id] ?? _DecimalAmount.zero;
+          return total +
+              (due
+                  ? amount.positive
+                  : advance
+                      ? (-amount).positive
+                      : amount);
+        },
+      );
 
   /// What a customer owes across every store in scope, clamped per store first.
   double dueOf(String customerId) =>
-      (_accountIdsByCustomer[customerId] ?? const <String>[])
-          .fold<double>(0, (total, id) => total + _clamp(_balances[id] ?? 0));
+      _sumForCustomer(customerId, due: true).toDouble();
 
   /// Credit a customer holds across every store in scope.
   double advanceOf(String customerId) =>
-      (_accountIdsByCustomer[customerId] ?? const <String>[]).fold<double>(
-          0, (total, id) => total + _clamp(-(_balances[id] ?? 0)));
+      _sumForCustomer(customerId, advance: true).toDouble();
 
   /// What one store is owed in total.
-  double dueOfStore(String storeId) =>
-      _balances.entries.fold<double>(0, (total, entry) {
-        if (_storeIdByAccount[entry.key] != storeId) return total;
-        return total + _clamp(entry.value);
-      });
+  double dueOfStore(String storeId) => _balances.entries
+      .fold<_DecimalAmount>(
+        _DecimalAmount.zero,
+        (total, entry) => _storeIdByAccount[entry.key] == storeId
+            ? total + entry.value.positive
+            : total,
+      )
+      .toDouble();
 
-  /// Sum of the outstanding dues, clamped per store account so neither one
-  /// shop's advance nor one store's credit can mask another's debt.
-  double get totalDue =>
-      _balances.values.fold<double>(0, (total, b) => total + _clamp(b));
+  /// Sum of outstanding dues, clamped per store account so neither one shop's
+  /// advance nor one store's credit can mask another's debt.
+  double get totalDue => _balances.values
+      .fold<_DecimalAmount>(
+        _DecimalAmount.zero,
+        (total, amount) => total + amount.positive,
+      )
+      .toDouble();
 
-  /// Store accounts currently owing money. A customer buying from two stores
-  /// and owing both counts twice — this counts accounts, not people.
-  int get accountsWithDue => _balances.values.where((b) => b > 0).length;
+  /// Store accounts owing money, counting a customer at two stores twice.
+  int get accountsWithDue => _balances.values.where((b) => b.isPositive).length;
 
   /// Distinct customers owing money anywhere in scope.
   int get customersWithDue =>
       _accountIdsByCustomer.keys.where((id) => dueOf(id) > 0).length;
-
-  /// Dues keyed by customer id, for widgets that take a plain map.
-  Map<String, double> get duesById => {
-        for (final customerId in _accountIdsByCustomer.keys)
-          customerId: dueOf(customerId),
-      };
 
   /// Highest due first.
   int compareByDueDescending(Customer a, Customer b) =>
@@ -1005,13 +1216,15 @@ class LedgerView {
     final scopedCustomerIds = {
       for (final account in scopedAccounts) account.customerId,
     };
+    // Keep the order the customers arrived in (newest first), not the order
+    // of their store links, which Firestore returns by document id. Lists
+    // sorted by "recently added" rely on it.
     final scopedCustomers = [
-      for (final id in scopedCustomerIds)
-        if (customersById[id] != null) customersById[id]!,
+      for (final customer in customersById.values)
+        if (scopedCustomerIds.contains(customer.id)) customer,
     ];
     final scopedTransactions = transactions
-        .where((item) =>
-            accountKeys.contains(
+        .where((item) => accountKeys.contains(
               StoreCustomer.idFor(item.storeId, item.customerId),
             ))
         .toList();
@@ -1054,25 +1267,24 @@ class LedgerView {
   final List<LedgerTransaction> transactions;
   final LedgerBalances balances;
 
-  bool get isCombined => stores.length != 1;
+  double get totalSales => sumMoneyAmounts(
+      transactions.where((item) => item.isSell).map((item) => item.amount));
 
-  double get totalSales => transactions
-      .where((item) => item.isSell)
-      .fold<double>(0, (total, item) => total + item.amount);
-
-  double get totalPayments => transactions
-      .where((item) => !item.isSell)
-      .fold<double>(0, (total, item) => total + item.amount);
+  double get totalPayments => sumMoneyAmounts(
+      transactions.where((item) => !item.isSell).map((item) => item.amount));
 
   /// Per-store rollups, computed in one pass, ordered by highest due first.
   List<StorePerformance> get storePerformance {
-    final sales = <String, double>{};
-    final payments = <String, double>{};
+    final sales = <String, _DecimalAmount>{};
+    final payments = <String, _DecimalAmount>{};
     for (final item in transactions) {
       if (item.isSell) {
-        sales[item.storeId] = (sales[item.storeId] ?? 0) + item.amount;
+        sales[item.storeId] = (sales[item.storeId] ?? _DecimalAmount.zero) +
+            _DecimalAmount.from(item.amount);
       } else {
-        payments[item.storeId] = (payments[item.storeId] ?? 0) + item.amount;
+        payments[item.storeId] =
+            (payments[item.storeId] ?? _DecimalAmount.zero) +
+                _DecimalAmount.from(item.amount);
       }
     }
     final customerCounts = <String, int>{};
@@ -1085,8 +1297,8 @@ class LedgerView {
         StorePerformance(
           store: store,
           customerCount: customerCounts[store.id] ?? 0,
-          sales: sales[store.id] ?? 0,
-          payments: payments[store.id] ?? 0,
+          sales: sales[store.id]?.toDouble() ?? 0,
+          payments: payments[store.id]?.toDouble() ?? 0,
           due: balances.dueOfStore(store.id),
         ),
     ]..sort((a, b) => b.due.compareTo(a.due));

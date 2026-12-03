@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'dialogs.dart';
+import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'services.dart';
+import 'privacy_screen.dart';
 import 'theme.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({required this.registrationService, super.key});
 
-  final InvitationRegistrationService registrationService;
+  final RegistrationService registrationService;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -52,6 +56,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     // which rebuilds the widget tree underneath this route.
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+
+    void returnToVerification(String message) {
+      navigator.pop();
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+          content: Text(message),
+        ),
+      );
+    }
 
     try {
       await widget.registrationService.register(
@@ -59,19 +75,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
         password: _password.text,
       );
       if (!mounted) return;
-      navigator.pop();
-      messenger.showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 6),
-          content: Text(
-            'Account created. Verify the email we sent, then return to finish '
-            'the invitation.',
-          ),
-        ),
-      );
+      returnToVerification(l10n.authAccountCreatedVerify);
+    } on VerificationEmailNotSent catch (error) {
+      // The account exists and is signed in; staying here would only invite a
+      // second attempt that fails because the email is now taken. The
+      // verification screen underneath offers the resend.
+      if (mounted) returnToVerification(error.message);
     } on RegistrationFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = l10n.authRegistrationFailed);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,6 +94,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   ({double value, String label, Color color}) _strength(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final password = _password.text;
     var score = 0;
     if (password.length >= 8) score++;
@@ -93,20 +109,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (password.isEmpty) {
       return (value: 0, label: '', color: palette.hairline);
     }
-    if (score <= 2) return (value: 0.33, label: 'Weak', color: palette.sell);
-    if (score == 3 || score == 4) {
-      return (value: 0.66, label: 'Good', color: palette.warning);
+    if (score <= 2) {
+      return (value: 0.33, label: l10n.authStrengthWeak, color: palette.sell);
     }
-    return (value: 1, label: 'Strong', color: palette.payment);
+    if (score == 3 || score == 4) {
+      return (
+        value: 0.66,
+        label: l10n.authStrengthGood,
+        color: palette.warning
+      );
+    }
+    return (value: 1, label: l10n.authStrengthStrong, color: palette.payment);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        // Hidden while the account is being created: that ends by closing
+        // the top route, which must be this form and not a sheet or page
+        // opened over it in the meantime.
+        actions: _busy ? null : const [LanguageButton(), PrivacyMenuButton()],
         toolbarHeight: 64,
-        title: const Text(
-          'Complete wholesaler invitation',
+        title: Text(
+          context.l10n.authCompleteInvitation,
           maxLines: 2,
         ),
       ),
@@ -134,11 +160,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget _buildRegistrationCard(BuildContext context, bool roomy) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final strength = _strength(context);
 
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        side: BorderSide(color: palette.hairline),
+      ),
       child: Padding(
-        padding: EdgeInsets.all(roomy ? 36 : 24),
+        padding: EdgeInsets.all(roomy ? AppSpace.s8 : AppSpace.s6),
         child: AutofillGroup(
           child: Form(
             key: _formKey,
@@ -146,44 +177,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Center(child: _InvitationGlyph()),
-                const SizedBox(height: 18),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.brand.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: palette.brand.withValues(alpha: 0.15),
-                      ),
-                    ),
-                    child: Text(
-                      'INVITATION-ONLY ACCESS',
-                      textAlign: TextAlign.center,
-                      style: context.texts.labelSmall?.copyWith(
-                        color: palette.brand,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: AppSpace.s5),
+                Text(
+                  l10n.authInvitationOnly,
+                  textAlign: TextAlign.center,
+                  style: context.eyebrowStyle,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpace.s2),
                 Semantics(
                   header: true,
                   child: Text(
-                    'Create your wholesaler login',
+                    l10n.authCreateLoginTitle,
                     textAlign: TextAlign.center,
                     style: context.texts.headlineSmall,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Use the exact email address the system controller invited. '
-                  'You choose your own password — nobody else can see it.',
+                  l10n.authCreateLoginBody,
                   textAlign: TextAlign.center,
                   style: context.texts.bodySmall?.copyWith(
                     color: palette.subtle,
@@ -200,15 +211,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     AutofillHints.username,
                     AutofillHints.email,
                   ],
-                  decoration: const InputDecoration(
-                    labelText: 'Invited email',
-                    prefixIcon: Icon(Icons.mail_outline, size: 19),
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: l10n.authInvitedEmail,
+                    prefixIcon: const Icon(Icons.mail_outline, size: 19),
                   ),
                   validator: (value) {
                     final email = value?.trim() ?? '';
-                    if (email.isEmpty) return 'Enter your invited email.';
+                    if (email.isEmpty) return l10n.authEnterInvitedEmail;
                     if (!email.contains('@') || email.contains('/')) {
-                      return 'Enter a valid email address.';
+                      return l10n.authEnterValidEmailAddress;
                     }
                     return null;
                   },
@@ -223,7 +236,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   enableSuggestions: false,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: 'Create password',
+                    labelText: l10n.authCreatePassword,
                     prefixIcon: const Icon(Icons.key_outlined, size: 19),
                     suffixIcon: IconButton(
                       onPressed: _busy
@@ -231,8 +244,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           : () => setState(
                                 () => _obscurePassword = !_obscurePassword,
                               ),
-                      tooltip:
-                          _obscurePassword ? 'Show password' : 'Hide password',
+                      tooltip: _obscurePassword
+                          ? l10n.authShowPassword
+                          : l10n.authHidePassword,
                       icon: Icon(
                         _obscurePassword
                             ? Icons.visibility_outlined
@@ -242,14 +256,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   validator: (value) => value == null || value.length < 8
-                      ? 'Use at least 8 characters.'
+                      ? l10n.authPasswordTooShort
                       : null,
                 ),
                 if (_password.text.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Semantics(
                     liveRegion: true,
-                    label: 'Password strength: ${strength.label}',
+                    label: l10n.authPasswordStrength(strength.label),
                     child: ExcludeSemantics(
                       child: Row(
                         children: [
@@ -291,7 +305,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
-                    labelText: 'Confirm password',
+                    labelText: l10n.authConfirmPassword,
                     prefixIcon: const Icon(Icons.lock_outline, size: 19),
                     suffixIcon: IconButton(
                       onPressed: _busy
@@ -301,8 +315,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     !_obscureConfirmation,
                               ),
                       tooltip: _obscureConfirmation
-                          ? 'Show confirmation password'
-                          : 'Hide confirmation password',
+                          ? l10n.authShowConfirmation
+                          : l10n.authHideConfirmation,
                       icon: Icon(
                         _obscureConfirmation
                             ? Icons.visibility_outlined
@@ -312,7 +326,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   validator: (value) => value != _password.text
-                      ? 'Passwords do not match.'
+                      ? l10n.authPasswordsDoNotMatch
                       : null,
                 ),
                 if (_error != null) ...[
@@ -325,7 +339,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   icon: _busy
                       ? Semantics(
                           liveRegion: true,
-                          label: 'Creating account. Please wait.',
+                          label: l10n.authCreatingAccountSemantics,
                           child: ExcludeSemantics(
                             child: SizedBox.square(
                               dimension: 18,
@@ -341,7 +355,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           size: 18,
                         ),
                   label: Text(
-                    _busy ? 'Creating account…' : 'Create account',
+                    _busy ? l10n.authCreatingAccount : l10n.authCreateAccount,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -362,84 +376,10 @@ class _RegistrationBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tintedCanvas = Color.alphaBlend(
-      palette.brand.withValues(alpha: dark ? 0.075 : 0.04),
-      palette.canvas,
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tintedCanvas, palette.canvas],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -180,
-                    right: -120,
-                    child: _RegistrationOrb(
-                      size: 390,
-                      color: palette.brand,
-                      opacity: dark ? 0.13 : 0.085,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -220,
-                    left: -150,
-                    child: _RegistrationOrb(
-                      size: 430,
-                      color: palette.payment,
-                      opacity: dark ? 0.08 : 0.05,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(top: false, child: child),
-        ],
-      ),
-    );
-  }
-}
-
-class _RegistrationOrb extends StatelessWidget {
-  const _RegistrationOrb({
-    required this.size,
-    required this.color,
-    required this.opacity,
-  });
-
-  final double size;
-  final Color color;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: opacity),
-              color.withValues(alpha: 0),
-            ],
-          ),
-        ),
-      ),
+    // A flat canvas: the brand uses no gradients or ambient glows.
+    return ColoredBox(
+      color: context.palette.canvas,
+      child: SafeArea(top: false, child: child),
     );
   }
 }
@@ -454,13 +394,12 @@ class _InvitationGlyph extends StatelessWidget {
       width: 64,
       height: 64,
       decoration: BoxDecoration(
-        color: palette.brand.withValues(alpha: 0.11),
+        color: context.colors.primaryContainer,
         shape: BoxShape.circle,
-        border: Border.all(color: palette.brand.withValues(alpha: 0.16)),
       ),
       child: Icon(
         Icons.mark_email_read_outlined,
-        size: 29,
+        size: 28,
         color: palette.brand,
       ),
     );
@@ -474,29 +413,30 @@ class _RegistrationErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    // The error Notice: error-container ground, error icon and text.
+    final colors = context.colors;
     return Semantics(
       container: true,
       liveRegion: true,
-      label: 'Registration error: $message',
+      label: context.l10n.authRegistrationErrorSemantics(message),
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpace.s4),
           decoration: BoxDecoration(
-            color: palette.sellContainer,
+            color: colors.errorContainer,
             borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-            border: Border.all(color: palette.sell.withValues(alpha: 0.35)),
+            border: Border.all(color: colors.error.withValues(alpha: 0.35)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 19, color: palette.sell),
-              const SizedBox(width: 10),
+              Icon(Icons.error_outline, size: 20, color: colors.error),
+              const SizedBox(width: AppSpace.s3),
               Expanded(
                 child: Text(
                   message,
                   style: TextStyle(
-                    color: palette.sell,
+                    color: colors.error,
                     fontSize: 13,
                     height: 1.4,
                   ),
@@ -537,8 +477,7 @@ class _ActivationNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'First verify the invited email address. After that, the '
-              'controller activates your account before business data opens.',
+              context.l10n.authActivationNote,
               style: context.texts.bodySmall?.copyWith(
                 color: palette.subtle,
                 height: 1.5,
@@ -546,6 +485,271 @@ class _ActivationNote extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The last step of an uninvited sign-up: the business behind the account.
+///
+/// Shown after the email is verified and no invitation waits for it. The
+/// account it creates is active but has no store, so the workspace that opens
+/// next asks for a store request.
+class BusinessDetailsScreen extends StatefulWidget {
+  const BusinessDetailsScreen({
+    required this.email,
+    required this.authService,
+    required this.registrationService,
+    super.key,
+  });
+
+  final String email;
+  final AuthService authService;
+  final RegistrationService registrationService;
+
+  @override
+  State<BusinessDetailsScreen> createState() => _BusinessDetailsScreenState();
+}
+
+class _BusinessDetailsScreenState extends State<BusinessDetailsScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _business = TextEditingController();
+  final _owner = TextEditingController();
+  final _phone = TextEditingController();
+  bool _busy = false;
+  bool _signingOut = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _business.dispose();
+    _owner.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || _signingOut) return;
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // Success needs no navigation: the new profile reaches the auth gate,
+      // which replaces this screen with the workspace.
+      await widget.registrationService.completeSelfRegistration(
+        businessName: _business.text,
+        ownerName: _owner.text,
+        phone: _phone.text,
+      );
+    } on RegistrationFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = context.l10n.svcSignUpFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await widget.authService.signOut();
+    } catch (_) {
+      if (mounted) setState(() => _error = context.l10n.authSignOutFailed);
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  String? _required(String? value, String message, int max) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return message;
+    if (text.length > max) return context.l10n.dialogNumberTooLong;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 64,
+        automaticallyImplyLeading: false,
+        title: Text(l10n.authCompleteInvitation, maxLines: 2),
+        actions: const [LanguageButton(), PrivacyMenuButton()],
+      ),
+      body: _RegistrationBackdrop(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final roomy = constraints.maxWidth >= 600;
+            return Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: roomy ? 28 : 16,
+                  vertical: roomy ? 36 : 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Card(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+                      side: BorderSide(color: palette.hairline),
+                    ),
+                    child: Padding(
+                      padding:
+                          EdgeInsets.all(roomy ? AppSpace.s8 : AppSpace.s6),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.authBusinessDetailsEyebrow,
+                              textAlign: TextAlign.center,
+                              style: context.eyebrowStyle,
+                            ),
+                            const SizedBox(height: AppSpace.s2),
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                l10n.authBusinessDetailsTitle,
+                                textAlign: TextAlign.center,
+                                style: context.texts.headlineSmall,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.authBusinessDetailsBody,
+                              textAlign: TextAlign.center,
+                              style: context.texts.bodySmall?.copyWith(
+                                color: palette.subtle,
+                                height: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 28),
+                            TextFormField(
+                              controller: _business,
+                              enabled: !_busy,
+                              autofocus: true,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [
+                                AutofillHints.organizationName,
+                              ],
+                              decoration: InputDecoration(
+                                labelText: l10n.authBusinessName,
+                                prefixIcon: const Icon(
+                                  Icons.storefront_outlined,
+                                  size: 19,
+                                ),
+                              ),
+                              validator: (value) => _required(
+                                value,
+                                l10n.authEnterBusinessName,
+                                160,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _owner,
+                              enabled: !_busy,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                              decoration: InputDecoration(
+                                labelText: l10n.authYourName,
+                                prefixIcon: const Icon(
+                                  Icons.person_outline,
+                                  size: 19,
+                                ),
+                              ),
+                              validator: (value) =>
+                                  _required(value, l10n.authEnterYourName, 120),
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _phone,
+                              enabled: !_busy,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumber,
+                              ],
+                              inputFormatters: [DigitInputFormatter.phone],
+                              onFieldSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: l10n.authBusinessPhone,
+                                prefixIcon: const Icon(
+                                  Icons.call_outlined,
+                                  size: 19,
+                                ),
+                              ),
+                              validator: (value) {
+                                if ((value?.trim().length ?? 0) > 32) {
+                                  return l10n.dialogNumberTooLong;
+                                }
+                                return phoneNumberError(
+                                  l10n,
+                                  value,
+                                  minDigits: 7,
+                                );
+                              },
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 16),
+                              _RegistrationErrorBanner(message: _error!),
+                            ],
+                            const SizedBox(height: 20),
+                            FilledButton.icon(
+                              onPressed: _busy || _signingOut ? null : _submit,
+                              icon: _busy
+                                  ? SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: context.colors.onPrimary,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.add_business_outlined,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                _busy
+                                    ? l10n.authCreatingWorkspace
+                                    : l10n.authCreateWorkspace,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: _signingOut ? null : _signOut,
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              child: Text(
+                                _signingOut
+                                    ? l10n.authSigningOut
+                                    : l10n.authUseDifferentAccount,
+                              ),
+                            ),
+                            PrivacyLinks(accountEmail: widget.email),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

@@ -1,106 +1,107 @@
-# WholesaleMate Free Multi-Tenant Controller
+# WholesaleMate
 
-WholesaleMate is a Flutter and Firebase wholesale ledger with two separated roles:
+A wholesale customer ledger for Bangladeshi wholesalers, built with Flutter and
+Firebase. **A product of Impact Sol.**
 
-- **System controller**: operates the software service, invites wholesalers, edits profiles, approves or suspends access, approves new stores, monitors usage and sends password-reset emails.
-- **Wholesaler**: runs one or more stores under a single account, managing each
-  store's retailer customers, editable sales and payments, ledgers, dues,
-  inactive customer records and an in-app accounting calculator.
+Wholesalers record sales and payments for their retail customers across one or
+more stores, see who owes what, share statements and reminders, and run
+reports, in English or Bangla. Anyone can sign up; an Impact Sol controller
+approves every store before its books open.
 
-## Multi-store model
+| | |
+| --- | --- |
+| Version | 1.0.0 (build 1) — in preparation for Google Play ([readiness](docs/release/play-store-readiness.md)) |
+| Android package | `com.impact_sol.wholesalemate` |
+| Web | https://wholesalemate-24327.web.app |
+| Backend | Firebase Spark plan: Auth, Firestore, Hosting, Crashlytics — no server ([why](docs/adr/0002-firebase-spark-plan-without-cloud-functions.md)) |
+| Languages | English, Bangla |
+| Contact | connect@impact-sol.com |
 
-A wholesaler account is an umbrella that owns one or more stores:
+## Features
+
+**Wholesaler**
+- Several stores under one account; the same retailer can have a separate account at each store
+- Sales and payments with safe corrections; dues and due ageing
+- Credit limit per customer with a warning before a sale goes past it
+- Promised payment dates, with today's collections on the dashboard and the dues list
+- Amounts spelled out in words (English and Bangla, lakh and crore) while an entry is typed
+- Reports with date filters, trends, store comparison and follow-up lists; share a period's summary as text
+- Customer statements as PDF, text or WhatsApp; CSV export; receipts and SMS/WhatsApp reminders
+- Built-in accounting calculator
+- Works offline and says honestly whether a change has synced
+- App lock, dark mode, Bangla
+
+**Controller (Impact Sol)**
+- Invite, activate, suspend and edit wholesalers; send password-reset emails
+- Approve or reject store requests; suspend stores
+- Service-wide figures
+
+## How it fits together
 
 ```text
-Khan Trade                    the wholesaler account (businesses/{uid})
- ├── Khan Glass               a store, with its own books
- ├── Khan Cosmetics
- └── Khan Musical
+Flutter app (Android, web) ──► Firebase Auth
+                           └─► Cloud Firestore ◄── firestore.rules  (all authorisation lives here)
+GitHub Actions ──► Firebase Hosting (web app + privacy/deletion pages)
 ```
 
-A retailer such as Bondon Store is **one** customer profile — name, owner,
-phone, address, NID — that can be assigned to several stores. Everything
-financial stays separate per store: opening balance, current due, sales,
-payments, transactions, ledger and store-specific notes. Bondon Store can owe
-Khan Glass ৳20,000 and Khan Musical ৳8,000, and those figures never mix.
+```text
+Khan Trade                    a wholesaler account     businesses/{uid}
+ ├── Khan Glass               a store, its own books   stores/{id}
+ └── Khan Musical
+Bondon Store                  one customer identity    customers/{id}
+ ├── account at Khan Glass    due ৳20,000              storeCustomers/{storeId}_{customerId}
+ └── account at Khan Musical  due ৳8,000               + transactions (storeId on each)
+```
 
-The store switcher moves between **All stores** (a combined dashboard with
-store-wise performance) and any single store.
+Details: [architecture](docs/architecture/overview.md) ·
+[data model](docs/architecture/data-model.md) ·
+[security model](docs/security/security-model.md).
 
-### Opening a new store
+## Quick start
 
-A wholesaler cannot open a store themselves. They submit a request from the
-store switcher; the controller reviews the details and approves or rejects it,
-optionally with a reason. Only approval creates the store, and Firestore rules
-allow nobody but a controller to create one.
-
-A controller can also suspend an individual store. A suspended store stays
-**readable** — the wholesaler still needs to see who owes it money — but accepts
-no writes, and is excluded from combined totals.
-
-This edition is designed for the Firebase **Spark plan** and does not use Cloud Functions.
-
-## Free-plan controller workflow
-
-1. The controller creates an invitation with business name, owner name, login email and phone.
-2. The wholesaler opens the public app and selects **Complete wholesaler invitation**.
-3. The wholesaler creates their own password using the exact invited email.
-4. Firebase sends a verification link to that inbox; the wholesaler must verify it before the invitation can be claimed.
-5. The account starts as `pending`.
-6. The controller activates the account from the control center.
-7. The controller can later edit the business profile, suspend/reactivate access, monitor business totals and send a Firebase password-reset email.
-
-The controller cannot directly choose another user's password on the Spark plan. Password changes use Firebase's secure email reset flow.
-
-## Local validation
+Requires Flutter 3.44.9 (stable). Full instructions, including Android and the
+rules test suite: [development setup](docs/development/setup.md).
 
 ```bash
-flutterfire configure --project=wholesalemate-24327 --platforms=web
-flutter clean
 flutter pub get
 flutter analyze
 flutter test
-flutter build web --release
+flutter run -d chrome
 ```
 
-## Deploy free services
+Firestore rules tests (Node 22+, Java 21+):
 
 ```bash
-firebase use wholesalemate-24327
-firebase deploy --only firestore:rules,firestore:indexes
-flutter build web --release
-firebase deploy --only hosting
+npm ci --prefix tool/security-tests
+npx firebase-tools@15.25.1 emulators:exec --config firebase.test.json \
+  --only firestore --project demo-wholesalemate 'npm test --prefix tool/security-tests'
 ```
 
-## Main collections
+## Repository layout
 
 ```text
-users
-businesses                            the wholesaler umbrella
-wholesalerInvites
-stores                                one document per store
-storeRequests                         applications awaiting approval
-customers                             shared identity, holds no money
-storeCustomers/{storeId}_{customerId} the per-store account and balance
-transactions                          + storeId
+lib/          app source              test/      Dart tests
+tool/         scripts + rules tests   web/       web host + public privacy pages
+android/      Android host app        docs/      documentation
+release-assets/  Play Store graphics and release notes
+firestore.rules, firestore.indexes.json, firebase.json
 ```
 
-`ownerId` identifies the owning wholesaler on every document, and `storeId`
-identifies the store whose books an entry belongs to. A `storeCustomers`
-document id is derived from its own `storeId` and `customerId`, so a customer
-cannot be linked to one store twice and membership is a single existence check.
+More: [repository structure](docs/development/repository-structure.md).
 
-Owner, store and creation time are immutable after a write: an entry can be
-corrected but never moved to another store's books. Deletes are disabled on
-financial records — removing a customer from a store deactivates the link and
-keeps its history. Firestore rules enforce tenant isolation, per-store
-scoping and controller-only administration.
+## Documentation
 
-## Migrating an existing single-store database
+Everything is indexed in **[docs/README.md](docs/README.md)**, including the
+formal requirements, design, test, user and operations documents.
 
-`tool/migrate_multistore.js` converts the old shape. Order matters and is
-documented in the script header — briefly: run the additive migration, deploy
-the rules, deploy the app, then strip the legacy `openingBalance`. Use
-`tool/verify_migration.js` (`npm run verify`) to confirm no balance moved.
+| | |
+| --- | --- |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Release process | [docs/release/release-process.md](docs/release/release-process.md) |
+| Running the service | [docs/operations/controller-administration.md](docs/operations/controller-administration.md) |
+| Changes | [CHANGELOG.md](CHANGELOG.md) |
+| Security reports | [SECURITY.md](SECURITY.md) |
 
-Read `FREE_SPARK_SETUP.md` for the exact setup order.
+## Licence
+
+Proprietary. © 2026 Impact Sol. All rights reserved. Not for redistribution.

@@ -8,11 +8,15 @@
 build/
 coverage/
 firebase-debug.log
+firestore-debug.log
 *.iml
 .idea/
 .vscode/
 android/local.properties
+android/.kotlin/
 android/key.properties
+*.jks
+*.keystore
 ios/Pods/
 ios/.symlinks/
 macos/Pods/
@@ -23,3 +27,14 @@ node_modules/
 tool/*serviceAccount*.json
 # Migration backups contain real customer records.
 tool/backup-*.json
+
+# --- Added 1 December 2026 (repository hygiene) ---
+# macOS Finder metadata.
+.DS_Store
+# Emulator and tool logs.
+*.log
+# AI agent skills are installed locally from skills-lock.json; commit the lock,
+# not the installed copies. Personal agent settings never belong in Git.
+.agents/
+.claude/skills/
+.claude/settings.local.json

@@ -5,7 +5,7 @@
   "display": "standalone",
   "background_color": "#F5F6FA",
   "theme_color": "#6559E8",
-  "description": "Wholesale customer ledger: customers, credit sales, collections and outstanding dues.",
+  "description": "Your wholesale ledger, store by store. Customers · Sales · Payments · Dues.",
   "orientation": "any",
   "prefer_related_applications": false,
   "icons": [

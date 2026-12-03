@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wholesalemate/dialogs.dart';
@@ -105,6 +106,83 @@ void main() {
     expect(result!.amount, 900.25);
   });
 
+  testWidgets('an edit that keeps the day writes the stored date back exactly',
+      (tester) async {
+    // Dhaka midnight on 3 August read on a device set to UTC: 2 August,
+    // 18:00. Re-reading it as this device's midnight would save it as
+    // 2 August and move the entry a day in Dhaka.
+    final stored = DateTime(2026, 8, 2, 18);
+    final original = LedgerTransaction(
+      id: 'entry-tz',
+      ownerId: 'owner-1',
+      storeId: 'store-1',
+      customerId: _activeCustomer.id,
+      type: TransactionType.sell,
+      description: 'Rice',
+      amount: 500,
+      date: stored,
+    );
+    LedgerTransaction? result;
+
+    await tester.pumpWidget(
+      _launcher(
+        onOpen: (context) async {
+          result = await showDialog<LedgerTransaction>(
+            context: context,
+            builder: (_) => TransactionFormDialog(
+              customers: const [_activeCustomer],
+              initialType: TransactionType.sell,
+              storeId: 'store-1',
+              storeName: 'Khan Glass',
+              initialCustomer: _activeCustomer,
+              transaction: original,
+            ),
+          );
+        },
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(_fieldWithText('500'), '650');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(result, isNotNull);
+    expect(result!.amount, 650);
+    expect(result!.date, stored);
+    expect(result!.toUpdateMap()['date'], Timestamp.fromDate(stored));
+  });
+
+  testWidgets('a new entry is dated at local midnight', (tester) async {
+    LedgerTransaction? result;
+    await tester.pumpWidget(
+      _launcher(
+        onOpen: (context) async {
+          result = await showDialog<LedgerTransaction>(
+            context: context,
+            builder: (_) => const TransactionFormDialog(
+              customers: [_activeCustomer],
+              initialType: TransactionType.sell,
+              storeId: 'store-1',
+              storeName: 'Khan Glass',
+              initialCustomer: _activeCustomer,
+            ),
+          );
+        },
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), '120');
+    await tester.tap(find.text('Record sale'));
+    await tester.pumpAndSettle();
+
+    expect(result, isNotNull);
+    expect(result!.date, DateUtils.dateOnly(DateTime.now()));
+  });
+
   testWidgets('editing a customer cannot silently reactivate it',
       (tester) async {
     CustomerFormResult? result;
@@ -174,4 +252,47 @@ void main() {
     expect(find.text('Use no more than 2 decimal places.'), findsOneWidget);
     expect(find.text('Record a sale'), findsOneWidget);
   });
+  for (final date in [
+    DateTime(2019, 8, 1),
+    DateTime.now().add(const Duration(days: 365))
+  ]) {
+    testWidgets('date picker preserves an existing out-of-range entry: $date',
+        (tester) async {
+      final original = LedgerTransaction(
+        id: 'legacy-date',
+        storeId: 'store-1',
+        customerId: _activeCustomer.id,
+        type: TransactionType.sell,
+        description: 'Historical goods',
+        amount: 100,
+        date: date,
+      );
+      await tester.pumpWidget(
+        _launcher(
+          onOpen: (context) async {
+            await showDialog<LedgerTransaction>(
+              context: context,
+              builder: (_) => TransactionFormDialog(
+                customers: const [_activeCustomer],
+                initialType: TransactionType.sell,
+                storeId: 'store-1',
+                storeName: 'Khan Glass',
+                transaction: original,
+              ),
+            );
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final dateButton = find.byIcon(Icons.edit_calendar_outlined);
+      await tester.ensureVisible(dateButton);
+      await tester.tap(dateButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

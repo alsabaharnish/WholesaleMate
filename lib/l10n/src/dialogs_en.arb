@@ -1,0 +1,291 @@
+{
+  "dialogCloseDialog": "Close dialog",
+  "dialogFieldRequired": "{field} is required.",
+  "@dialogFieldRequired": {
+    "description": "Validation error; field is a translated field name.",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogFieldTooLong": "{field} must be under {max} characters.",
+  "@dialogFieldTooLong": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogTextTooLong": "This must be under {max} characters.",
+  "@dialogTextTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogFixHighlightedFields": "Please fix the highlighted fields.",
+  "dialogStoreRequestTitle": "Request a new store",
+  "dialogStoreRequestSubtitle": "Your controller reviews this before the store opens.",
+  "dialogSendRequest": "Send request",
+  "dialogStoreRequestUmbrella": "This store will sit under {business} and keep its own customers, ledger and dues.",
+  "@dialogStoreRequestUmbrella": {
+    "description": "business is the wholesaler's own business name.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogStoreRequestDetails": "Store details",
+  "@dialogStoreRequestDetails": {
+    "description": "Section title in the new-store request form."
+  },
+  "dialogStoreRequestDetailsSubtitle": "What the controller needs to approve the store.",
+  "dialogStoreName": "Store name",
+  "@dialogStoreName": {
+    "description": "Field name; also used inside validation messages."
+  },
+  "dialogPersonInCharge": "Person in charge",
+  "dialogStoreLocation": "Store location",
+  "dialogStoreMobileNumber": "Store mobile number",
+  "dialogInvalidMobileNumber": "Enter a valid mobile number.",
+  "dialogNumberTooLong": "This number is too long.",
+  "dialogStoreRequestNotes": "Anything the controller should know (optional)",
+  "dialogChooseStoreForCustomer": "Choose at least one store for this customer.",
+  "dialogOpeningDueAt": "Opening due at {store}",
+  "@dialogOpeningDueAt": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOpeningDueEditHelper": "Changing this shifts the balance at {store} only.",
+  "@dialogOpeningDueEditHelper": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOpeningDueSuspendedHelper": "{store} is suspended, so this balance is read-only.",
+  "@dialogOpeningDueSuspendedHelper": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOpeningDueNewHelper": "Balance carried over from before WholesaleMate. Applies to {store} only.",
+  "@dialogOpeningDueNewHelper": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogInvalidAmount": "Enter a valid amount.",
+  "dialogAmountTooLarge": "That amount looks too large.",
+  "dialogTooManyDecimals": "Use no more than 2 decimal places.",
+  "dialogStoresSection": "Stores",
+  "dialogStoresSectionSubtitle": "Which of your stores does this customer buy from? Each store keeps its own ledger, dues and history.",
+  "dialogChooseStore": "Choose at least one store.",
+  "dialogStoreSuspendedPaused": "Suspended — assignments are paused",
+  "dialogStoreNotLinked": "Not linked yet",
+  "dialogStoreRemovedEarlier": "Removed earlier — tick to restore",
+  "dialogStoreAlreadyCustomer": "Already a customer here",
+  "dialogEditCustomer": "Edit customer",
+  "dialogAddCustomer": "Add customer",
+  "dialogEditCustomerSubtitle": "Update the customer profile. The ledger history stays intact.",
+  "dialogAddCustomerSubtitle": "Only the starred fields are required.",
+  "dialogSaveChanges": "Save changes",
+  "dialogCustomerDetailsSection": "Store details",
+  "@dialogCustomerDetailsSection": {
+    "description": "Section title in the customer form: the customer's own shop."
+  },
+  "dialogCustomerDetailsSubtitle": "Customer identity, location and primary contact.",
+  "dialogShopName": "Shop name",
+  "dialogOwnerName": "Owner name",
+  "dialogBusinessLocation": "Business location",
+  "dialogMobileNumber": "Mobile number",
+  "dialogPaymentContacts": "Payment contacts",
+  "dialogPaymentContactsSubtitle": "Optional numbers used for payment and reminders.",
+  "dialogBkashNumber": "bKash number",
+  "dialogSameAsPrimaryNumber": "Same as the primary mobile number",
+  "dialogDifferentBkashNumber": "Different bKash number",
+  "dialogWhatsappNumber": "WhatsApp number",
+  "dialogDifferentWhatsappNumber": "Different WhatsApp number",
+  "dialogOtherInformation": "Other information",
+  "dialogOtherInformationSubtitle": "Starting balance and optional reference details.",
+  "dialogNidOptional": "NID or other ID (optional)",
+  "dialogNotesOptional": "Additional notes (optional)",
+  "dialogPaymentReceived": "Payment received",
+  "@dialogPaymentReceived": {
+    "description": "Default description prefilled for a new payment; the user can edit it and it is saved as typed."
+  },
+  "dialogEntryDate": "Entry date",
+  "dialogEditSale": "Edit sale",
+  "dialogEditPayment": "Edit payment",
+  "dialogRecordSaleTitle": "Record a sale",
+  "dialogRecordPaymentTitle": "Record a payment",
+  "dialogEditEntrySubtitle": "Correct this entry in {store}. Totals and balances update automatically.",
+  "@dialogEditEntrySubtitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogRecordSaleSubtitle": "Adds the amount to the balance at {store}.",
+  "@dialogRecordSaleSubtitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogRecordPaymentSubtitle": "Reduces the balance at {store}.",
+  "@dialogRecordPaymentSubtitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogRecordSale": "Record sale",
+  "dialogRecordPayment": "Record payment",
+  "dialogEntryDetails": "Entry details",
+  "dialogEntryDetailsSubtitle": "Choose the entry type, customer and amount.",
+  "dialogEntryType": "Entry type",
+  "dialogCurrentDue": "Current due {amount}",
+  "@dialogCurrentDue": {
+    "description": "amount is already formatted money, e.g. ৳1,200.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogPayFullDue": "Pay full due",
+  "dialogAmount": "Amount",
+  "dialogAmountAboveZero": "Enter an amount greater than zero.",
+  "dialogQuickAdd": "Quick add",
+  "dialogDescriptionAndDate": "Description and date",
+  "dialogDescriptionAndDateSubtitle": "Add a clear reference and confirm when it happened.",
+  "dialogProductDescription": "Product description",
+  "dialogDescription": "Description",
+  "dialogProductDescriptionHint": "Example: RFL mug × 20",
+  "dialogPaymentMethod": "Payment method",
+  "dialogLegacyPaymentMethodHelper": "This saved method will be kept unless you choose another.",
+  "dialogPaymentMethodCash": "Cash",
+  "@dialogPaymentMethodCash": {
+    "description": "Display label only; the stored value stays 'Cash'."
+  },
+  "dialogPaymentMethodBankTransfer": "Bank transfer",
+  "@dialogPaymentMethodBankTransfer": {
+    "description": "Display label only; the stored value stays 'Bank transfer'."
+  },
+  "dialogPaymentMethodCheque": "Cheque",
+  "@dialogPaymentMethodCheque": {
+    "description": "Display label only; the stored value stays 'Cheque'."
+  },
+  "dialogPaymentMethodOther": "Other",
+  "@dialogPaymentMethodOther": {
+    "description": "Display label only; the stored value stays 'Other'."
+  },
+  "dialogEntryDateSemantics": "Entry date, {date}, {day}. Change date.",
+  "@dialogEntryDateSemantics": {
+    "description": "Screen reader label for the date button.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogChangeEntryDate": "Change entry date",
+  "dialogCustomerOrShop": "Customer / shop",
+  "dialogSelectShop": "Select a customer",
+  "dialogSelectCustomer": "Select a customer.",
+  "dialogInactiveCustomer": "{name} (Inactive)",
+  "@dialogInactiveCustomer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogPickStoreMessage": "This customer buys from {count} of your stores. Each store keeps its own ledger.",
+  "@dialogPickStoreMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogDueAmount": "Due {amount}",
+  "@dialogDueAmount": {
+    "description": "amount is already formatted money.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogStoreSuspendedReadOnly": "Suspended • read only",
+  "dialogCustomerActions": "Customer actions",
+  "dialogShareStatement": "Share statement",
+  "dialogCallCustomer": "Call customer",
+  "dialogCall": "Call",
+  "dialogOutstandingDue": "Outstanding due",
+  "dialogAdvancePaid": "Advance paid",
+  "dialogFullySettled": "Fully settled",
+  "dialogTotalSales": "Total sales",
+  "dialogTotalReceived": "Total received",
+  "dialogOpeningDue": "Opening due",
+  "dialogMobile": "Mobile",
+  "dialogAddSale": "Add sale",
+  "dialogAddPayment": "Add payment",
+  "dialogLedgerReadOnly": "New entries are not available for this ledger right now.",
+  "dialogTransactionHistory": "Transaction history",
+  "dialogNoTransactionsTitle": "No transactions yet",
+  "dialogNoTransactionsMessage": "Sales and payments recorded for this customer appear here with a running due.",
+  "dialogAdvanceAmount": "Advance {amount}",
+  "@dialogAdvanceAmount": {
+    "description": "amount is already formatted money.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogEditEntry": "Edit entry",
+  "widgetClearSearch": "Clear search",
+  "widgetErrorNoAccessTitle": "You do not have access to this data",
+  "widgetErrorOfflineTitle": "No connection to Firebase",
+  "widgetErrorLoadTitle": "Could not load business data",
+  "widgetErrorNoAccessMessage": "Your account cannot open this information right now. Sign in again or ask your controller to check the account access.",
+  "widgetErrorOfflineMessage": "Check the internet connection. The ledger reloads automatically once the connection returns.",
+  "widgetErrorLoadMessage": "The business data could not be loaded. Please try again. If the problem continues, contact support.",
+  "widgetLoading": "Loading",
+  "@widgetLoading": {
+    "description": "Screen reader label for the loading skeleton."
+  },
+  "dialogSaleDefaultDescription": "Goods sold",
+  "@dialogSaleDefaultDescription": {
+    "description": "Saved as a sale's description when the field is left blank."
+  },
+  "dialogEntryActions": "Entry actions",
+  "dialogSendReminder": "Send reminder",
+  "dialogStoreNameHint": "Khan Glass",
+  "@dialogStoreNameHint": {
+    "description": "Example store name shown as a placeholder in the store request form."
+  }
+}

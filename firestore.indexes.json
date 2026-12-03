@@ -15,6 +15,16 @@
         {"fieldPath": "ownerId", "order": "ASCENDING"},
         {"fieldPath": "createdAt", "order": "DESCENDING"}
       ]
+    },
+    {
+      "collectionGroup": "transactions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "ownerId", "order": "ASCENDING"},
+        {"fieldPath": "storeId", "order": "ASCENDING"},
+        {"fieldPath": "customerId", "order": "ASCENDING"},
+        {"fieldPath": "type", "order": "ASCENDING"}
+      ]
     }
   ],
   "fieldOverrides": []

@@ -31,15 +31,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.navMutedText,
     required this.subtle,
     required this.hairline,
+    required this.outline,
     required this.canvas,
   });
 
-  /// Primary brand violet. In dark mode this is a light tint so it stays
-  /// readable as text and icons on dark surfaces.
+  /// Brand violet for text, icons, links and focus. In light mode it is a
+  /// step deeper than the logo's Ledger Violet so it keeps 4.5:1 on white,
+  /// the canvas and its own soft tints; in dark mode it is a light tint.
+  /// Fills use [brandSolid].
   final Color brand;
 
-  /// Saturated violet for the filled logo tile. [brand] is too light in dark
-  /// mode to carry a white glyph, so the logo uses this in both themes.
+  /// Ledger Violet for fills: the logo tile, primary buttons in light mode and
+  /// the floating action button. [brand] is too light in dark mode to carry a
+  /// white glyph, so the logo uses this in both themes.
   final Color brandSolid;
 
   /// Sales / receivable increases.
@@ -66,17 +70,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Hairline borders and dividers.
   final Color hairline;
 
+  /// Resting border of inputs. At least 3:1 against the surface and the
+  /// canvas, so a field's edge is visible without relying on its fill.
+  final Color outline;
+
   /// Page background behind cards.
   final Color canvas;
 
   static const AppPalette light = AppPalette(
-    brand: Color(0xFF6559E8),
+    brand: Color(0xFF5648D8),
     brandSolid: Color(0xFF6559E8),
-    sell: Color(0xFFD03B4C),
+    sell: Color(0xFFB5263A),
     sellContainer: Color(0xFFFFE9EC),
-    payment: Color(0xFF13835F),
+    payment: Color(0xFF006D4E),
     paymentContainer: Color(0xFFE1F6EE),
-    warning: Color(0xFF8A5B00),
+    warning: Color(0xFF845700),
     warningContainer: Color(0xFFFFF3D6),
     navSurface: Color(0xFF171B2D),
     navSelected: Color(0xFF6559E8),
@@ -84,6 +92,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     navMutedText: Color(0xFF9BA1BC),
     subtle: Color(0xFF5C6178),
     hairline: Color(0xFFE3E5EF),
+    outline: Color(0xFF868BA3),
     canvas: Color(0xFFF5F6FA),
   );
 
@@ -102,6 +111,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     navMutedText: Color(0xFF8A90AB),
     subtle: Color(0xFFA6ABC2),
     hairline: Color(0xFF2A2E3F),
+    outline: Color(0xFF6B7190),
     canvas: Color(0xFF0E1119),
   );
 
@@ -121,6 +131,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? navMutedText,
     Color? subtle,
     Color? hairline,
+    Color? outline,
     Color? canvas,
   }) {
     return AppPalette(
@@ -138,6 +149,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       navMutedText: navMutedText ?? this.navMutedText,
       subtle: subtle ?? this.subtle,
       hairline: hairline ?? this.hairline,
+      outline: outline ?? this.outline,
       canvas: canvas ?? this.canvas,
     );
   }
@@ -162,6 +174,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       navMutedText: Color.lerp(navMutedText, other.navMutedText, t)!,
       subtle: Color.lerp(subtle, other.subtle, t)!,
       hairline: Color.lerp(hairline, other.hairline, t)!,
+      outline: Color.lerp(outline, other.outline, t)!,
       canvas: Color.lerp(canvas, other.canvas, t)!,
     );
   }
@@ -184,6 +197,56 @@ extension AppThemeContext on BuildContext {
   ColorScheme get colors => Theme.of(this).colorScheme;
   TextTheme get texts => Theme.of(this).textTheme;
   bool get isCompact => MediaQuery.sizeOf(this).width < Breakpoints.compact;
+
+  /// True when the device asks for reduced motion. The brand stops motion
+  /// then, so animated widgets take [motion] and [motionFast] from here.
+  bool get reduceMotion => MediaQuery.maybeDisableAnimationsOf(this) ?? false;
+
+  /// `motion` (220ms), or no animation when the device asks for less motion.
+  Duration get motion => reduceMotion ? Duration.zero : AppTheme.motion;
+
+  /// `motion-fast` (120ms), or no animation when the device asks for less
+  /// motion.
+  Duration get motionFast => reduceMotion ? Duration.zero : AppTheme.motionFast;
+
+  /// The `eyebrow` style: a small sentence-case label above a title, in
+  /// brand violet.
+  TextStyle get eyebrowStyle => TextStyle(
+        fontSize: 12,
+        height: 1.33,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.6,
+        color: palette.brand,
+      );
+
+  /// The `caps-label` style for table headers and small data labels only.
+  /// Type the text in sentence case and pass it through [capsLabel].
+  TextStyle get capsLabelStyle => TextStyle(
+        fontSize: 11,
+        height: 1.45,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.6,
+        color: palette.subtle,
+      );
+}
+
+/// Sets a small data label in capitals for display. The strings stay in
+/// sentence case, so screen readers and translations are unaffected; Bangla
+/// has no case and passes through unchanged.
+String capsLabel(String text) => text.toUpperCase();
+
+/// The brand's 4px spacing scale (`space-1` to `space-10`).
+class AppSpace {
+  const AppSpace._();
+
+  static const double s1 = 4;
+  static const double s2 = 8;
+  static const double s3 = 12;
+  static const double s4 = 16;
+  static const double s5 = 20;
+  static const double s6 = 24;
+  static const double s8 = 32;
+  static const double s10 = 40;
 }
 
 class AppTheme {
@@ -195,6 +258,15 @@ class AppTheme {
   static const double radiusControl = 14;
   static const double radius = 18;
   static const double radiusLarge = 24;
+
+  /// Chips, pill filters and status tags (`radius-chip`).
+  static const double radiusChip = 20;
+
+  /// The logo tile's corner, as a share of its side (`radius-tile`).
+  static const double radiusTileRatio = 0.29;
+
+  /// The brand typeface, bundled from `assets/fonts`.
+  static const String fontFamily = 'Inter';
   static const double maxContentWidth = 1360;
   static const Duration motionFast = Duration(milliseconds: 120);
   static const Duration motion = Duration(milliseconds: 220);
@@ -223,7 +295,7 @@ class AppTheme {
         : seeded.copyWith(
             primary: palette.brand,
             onPrimary: const Color(0xFF14103A),
-            primaryContainer: const Color(0xFF352C86),
+            primaryContainer: const Color(0xFF30287C),
             onPrimaryContainer: const Color(0xFFE4E0FF),
             error: const Color(0xFFFFB4AB),
             errorContainer: const Color(0xFF5B1A18),
@@ -233,8 +305,26 @@ class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
+      fontFamily: fontFamily,
     );
     final borderRadius = BorderRadius.circular(radiusControl);
+
+    // A visible keyboard focus ring on every button: 3px of brand violet,
+    // drawn 2px outside the control (strokeAlign past 1 pushes the stroke
+    // off the edge), so it reads clearly even around a violet fill.
+    final focusRing = BorderSide(
+      color: palette.brand,
+      width: 3,
+      strokeAlign: 7 / 3,
+    );
+    BorderSide? ringWhenFocused(Set<WidgetState> states) =>
+        states.contains(WidgetState.focused) ? focusRing : null;
+    const buttonLabel = TextStyle(
+      fontFamily: fontFamily,
+      fontWeight: FontWeight.w700,
+      fontSize: 14,
+      letterSpacing: 0.05,
+    );
 
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
           borderRadius: borderRadius,
@@ -244,7 +334,9 @@ class AppTheme {
     return base.copyWith(
       extensions: <ThemeExtension<dynamic>>[palette],
       scaffoldBackgroundColor: palette.canvas,
-      splashFactory: InkSparkle.splashFactory,
+      // No splash override: Material 3 already picks the sparkle on Android
+      // and the cheaper ripple on the web and desktop, where the sparkle's
+      // shader is unsupported or costly.
       visualDensity: VisualDensity.standard,
       dividerTheme: DividerThemeData(
         color: palette.hairline,
@@ -287,8 +379,8 @@ class AppTheme {
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        border: border(palette.hairline, 1),
-        enabledBorder: border(palette.hairline, 1),
+        border: border(palette.outline, 1),
+        enabledBorder: border(palette.outline, 1),
         focusedBorder: border(scheme.primary, 1.6),
         errorBorder: border(scheme.error, 1),
         focusedErrorBorder: border(scheme.error, 1.6),
@@ -300,33 +392,57 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          // Light mode fills with Ledger Violet itself, matching the logo;
+          // dark mode keeps the scheme's light tint with a dark label.
+          backgroundColor:
+              brightness == Brightness.light ? palette.brandSolid : null,
+          foregroundColor: brightness == Brightness.light ? Colors.white : null,
+          // Disabled: a hairline fill with subtle text.
+          disabledBackgroundColor: palette.hairline,
+          disabledForegroundColor: palette.subtle,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-        ),
+          textStyle: buttonLabel,
+        ).copyWith(side: WidgetStateProperty.resolveWith(ringWhenFocused)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundColor: palette.brand,
+          disabledForegroundColor: palette.subtle,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          side: BorderSide(color: palette.hairline),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          textStyle: buttonLabel,
+        ).copyWith(
+          // Secondary: a hairline border at rest, brand on hover, and the
+          // focus ring for keyboard users. The label marks it as a button.
+          side: WidgetStateProperty.resolveWith(
+            (states) =>
+                ringWhenFocused(states) ??
+                BorderSide(
+                  color: states.contains(WidgetState.hovered) &&
+                          !states.contains(WidgetState.disabled)
+                      ? palette.brand
+                      : palette.hairline,
+                ),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          foregroundColor: palette.brand,
+          disabledForegroundColor: palette.subtle,
           minimumSize: const Size(44, 44),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSmall),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-        ),
+          textStyle: buttonLabel,
+        ).copyWith(side: WidgetStateProperty.resolveWith(ringWhenFocused)),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
@@ -334,11 +450,13 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusSmall),
           ),
-        ),
+        ).copyWith(side: WidgetStateProperty.resolveWith(ringWhenFocused)),
       ),
       chipTheme: base.chipTheme.copyWith(
         side: BorderSide(color: palette.hairline),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusChip),
+        ),
         labelStyle: base.textTheme.labelMedium?.copyWith(
           fontWeight: FontWeight.w700,
         ),
@@ -352,6 +470,7 @@ class AppTheme {
         height: 72,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
+            fontFamily: fontFamily,
             fontSize: 12,
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
@@ -363,10 +482,14 @@ class AppTheme {
         backgroundColor: scheme.surface,
         indicatorColor: scheme.primaryContainer,
         selectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
           fontWeight: FontWeight.w700,
           color: scheme.onSurface,
         ),
-        unselectedLabelTextStyle: TextStyle(color: palette.subtle),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: palette.subtle,
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -418,9 +541,13 @@ class AppTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: palette.navSurface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(radiusSmall),
         ),
-        textStyle: const TextStyle(color: Colors.white, fontSize: 12),
+        textStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: palette.navText,
+          fontSize: 12,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         elevation: 5,

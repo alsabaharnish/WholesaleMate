@@ -84,14 +84,15 @@ void main() {
       );
     });
 
-    test('create and update maps persist status without mutable ownership', () {
+    test('create map persists status; update map leaves status and ownership',
+        () {
       final customer = _customer.copyWith(active: false);
 
       final create = customer.toCreateMap(ownerId: customer.ownerId);
       final update = customer.toUpdateMap();
 
       expect(create['active'], isFalse);
-      expect(update['active'], isFalse);
+      expect(update, isNot(contains('active')));
       expect(update, isNot(contains('ownerId')));
       expect(update, isNot(contains('createdAt')));
       expect(update['updatedAt'], isA<FieldValue>());

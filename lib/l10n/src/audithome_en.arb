@@ -1,0 +1,6 @@
+{
+  "@@locale": "en",
+  "audithomeStoreSwitcherTooltip": "Switch store (showing {store})",
+  "@audithomeStoreSwitcherTooltip": {"description": "Tooltip on the icon-only store switcher in the navigation rail.", "placeholders": {"store": {"type": "String", "description": "Store name, or 'All stores'."}}},
+  "audithomeSearchEntriesHint": "Search shop, description, method or amount"
+}

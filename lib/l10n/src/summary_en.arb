@@ -1,0 +1,45 @@
+{
+  "@@locale": "en",
+  "summaryShare": "Share summary",
+  "@summaryShare": {
+    "description": "Button on the reports screen that shares the period's figures as text."
+  },
+  "summaryHeading": "{business} · {scope}",
+  "@summaryHeading": {
+    "description": "First line of a shared summary: the business name and the store in view or 'All stores'.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryLine": "{label}: {value}",
+  "@summaryLine": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryLineWithCount": "{label}: {value} ({count})",
+  "@summaryLineWithCount": {
+    "description": "count is a phrase such as '3 payments'.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  }
+}

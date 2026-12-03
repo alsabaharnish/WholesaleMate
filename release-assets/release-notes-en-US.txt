@@ -1,0 +1,5 @@
+First release of WholesaleMate.
+
+Manage wholesale customers, store-wise sales and payments, ledger history and dues. Includes reports with follow-up lists, shareable customer statements (PDF, text or WhatsApp), CSV export, Bangla and English, and an optional app lock.
+
+Access requires a controller invitation, email verification and account approval.

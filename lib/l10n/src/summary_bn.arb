@@ -1,0 +1,7 @@
+{
+  "@@locale": "bn",
+  "summaryShare": "সারাংশ শেয়ার করুন",
+  "summaryHeading": "{business} · {scope}",
+  "summaryLine": "{label}: {value}",
+  "summaryLineWithCount": "{label}: {value} ({count})"
+}

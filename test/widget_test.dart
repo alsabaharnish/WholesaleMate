@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wholesalemate/login_screen.dart';
@@ -209,19 +210,19 @@ void main() {
   group('DeveloperCredit', () {
     test('carries the exact contact address', () {
       // Pinned so a stray edit cannot silently break the mailto link.
-      expect(DeveloperCredit.developerName, 'AL SABAH ARNISH');
-      expect(DeveloperCredit.developerEmail, 'arnish.cse.sdcs@gmail.com');
+      expect(DeveloperCredit.developerName, 'Impact Sol');
+      expect(DeveloperCredit.developerEmail, 'connect@impact-sol.com');
     });
 
     testWidgets('shows the credit with a tappable name', (tester) async {
       await tester.pumpWidget(_host(const DeveloperCredit()));
 
-      expect(find.textContaining('Designed & developed by'), findsOneWidget);
-      expect(find.text('AL SABAH ARNISH'), findsOneWidget);
+      expect(find.textContaining('A product of'), findsOneWidget);
+      expect(find.text('Impact Sol'), findsOneWidget);
 
       // The name is the tap target that opens the mail client.
       final tappable = find.ancestor(
-        of: find.text('AL SABAH ARNISH'),
+        of: find.text('Impact Sol'),
         matching: find.byType(InkWell),
       );
       expect(tappable, findsOneWidget);
@@ -230,7 +231,7 @@ void main() {
       // The address is discoverable on hover/long-press without leaving it
       // permanently on screen.
       expect(
-        find.byTooltip('arnish.cse.sdcs@gmail.com'),
+        find.byTooltip('connect@impact-sol.com'),
         findsOneWidget,
       );
     });
@@ -312,6 +313,32 @@ void main() {
 
       final items = [legacy, timestamped]..sort(LedgerTransaction.byNewest);
       expect(items.map((item) => item.id), ['timestamped', 'legacy']);
+    });
+
+    test('an entry saved offline sorts as the newest of its day', () {
+      final synced = LedgerTransaction(
+        id: 'synced',
+        storeId: 's1',
+        customerId: 'c1',
+        type: TransactionType.sell,
+        description: 'Synced',
+        amount: 100,
+        date: DateTime(2026, 8, 1),
+        createdAt: DateTime(2026, 8, 1, 17),
+      );
+      final pending = LedgerTransaction.fromMap(
+        id: 'pending',
+        data: {
+          'type': 'sell',
+          'amount': 50,
+          'date': Timestamp.fromDate(DateTime(2026, 8, 1)),
+          'createdAt': null,
+        },
+        pendingWriteTime: DateTime(2026, 8, 2, 9),
+      );
+
+      final items = [synced, pending]..sort(LedgerTransaction.byNewest);
+      expect(items.map((item) => item.id), ['pending', 'synced']);
     });
   });
 }

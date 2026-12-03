@@ -1,9 +1,11 @@
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import 'formatting.dart';
+import 'l10n/l10n.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -18,12 +20,14 @@ extension CalculatorOperationLabel on CalculatorOperation {
       };
 
   String get semanticLabel => switch (this) {
-        CalculatorOperation.add => 'Add',
-        CalculatorOperation.subtract => 'Subtract',
-        CalculatorOperation.multiply => 'Multiply',
-        CalculatorOperation.divide => 'Divide',
+        CalculatorOperation.add => L10n.current.calcAdd,
+        CalculatorOperation.subtract => L10n.current.calcSubtract,
+        CalculatorOperation.multiply => L10n.current.calcMultiply,
+        CalculatorOperation.divide => L10n.current.calcDivide,
       };
 }
+
+enum _CalculatorError { tooLarge, divideByZero }
 
 @immutable
 class CalculatorHistoryEntry {
@@ -48,8 +52,13 @@ class AccountingCalculator {
 
   static const int maxInputDigits = 15;
   static final NumberFormat _groupedWhole = NumberFormat('#,##0', 'en');
-  static final NumberFormat _groupedDecimal =
-      NumberFormat('#,##0.##########', 'en');
+
+  /// Grouped formats indexed by the most fraction digits they show (0–10).
+  static final List<NumberFormat> _groupedDecimal = List.unmodifiable([
+    for (var digits = 0; digits <= 10; digits++)
+      NumberFormat('#,##0', 'en')..maximumFractionDigits = digits,
+  ]);
+  static final NumberFormat _plainDecimal = NumberFormat('0.##########', 'en');
 
   final int historyLimit;
   final List<CalculatorHistoryEntry> _history = [];
@@ -59,35 +68,63 @@ class AccountingCalculator {
   CalculatorOperation? _pendingOperation;
   bool _awaitingOperand = false;
   bool _completed = false;
-  String? _errorMessage;
+
+  /// The expression behind a completed result, shown above it.
+  String? _completedExpression;
+
+  /// The entry holds a computed value (after `%`, or `±` on a result) rather
+  /// than typed digits, so the next digit starts a new number instead of
+  /// being appended to it.
+  bool _entryIsResult = false;
+  _CalculatorError? _error;
 
   double get value => double.tryParse(_entry) ?? 0;
   String get rawEntry => _entry;
   CalculatorOperation? get pendingOperation => _pendingOperation;
   bool get isAwaitingOperand => _awaitingOperand;
-  bool get hasError => _errorMessage != null;
-  String? get errorMessage => _errorMessage;
+  bool get hasError => _error != null;
+
+  /// The current error in the app language, so it follows a language change.
+  String? get errorMessage => switch (_error) {
+        null => null,
+        _CalculatorError.tooLarge => L10n.current.calcTooLarge,
+        _CalculatorError.divideByZero => L10n.current.calcDivideByZero,
+      };
   UnmodifiableListView<CalculatorHistoryEntry> get history =>
       UnmodifiableListView(_history);
 
+  /// The current amount as plain ASCII digits with no grouping, ready to
+  /// paste into an amount field (which drops commas but not `e+15`). Null
+  /// while an error is showing, when there is nothing to copy.
+  String? get copyText {
+    if (_error != null) return null;
+    final current = value;
+    if (current == 0) return '0';
+    if (_entry.toLowerCase().contains('e')) {
+      return _plainDecimal.format(current);
+    }
+    // "12." is still being typed; the point on its own means nothing.
+    return _entry.endsWith('.')
+        ? _entry.substring(0, _entry.length - 1)
+        : _entry;
+  }
+
   String get displayText {
-    final error = _errorMessage;
+    final error = errorMessage;
     if (error != null) return error;
     return '$taka${_formatEditableEntry(_entry)}';
   }
 
   String get expressionText {
-    final error = _errorMessage;
-    if (error != null) return 'Calculation error';
+    if (_error != null) return L10n.current.calcError;
     final operation = _pendingOperation;
     final accumulator = _accumulator;
     if (operation != null && accumulator != null) {
       return '${formatNumber(accumulator)} ${operation.symbol}';
     }
-    if (_completed && _history.isNotEmpty) {
-      return '${_history.first.expression} =';
-    }
-    return 'Current amount';
+    final completed = _completedExpression;
+    if (_completed && completed != null) return '$completed =';
+    return L10n.current.calcCurrentAmount;
   }
 
   void inputDigit(String digit) {
@@ -114,11 +151,12 @@ class AccountingCalculator {
   }
 
   void toggleSign() {
-    if (_errorMessage != null) clear();
+    if (_error != null) clear();
     if (_completed) {
       _completed = false;
       _accumulator = null;
       _pendingOperation = null;
+      _entryIsResult = true;
     }
     if (_awaitingOperand) {
       _entry = '-0';
@@ -129,7 +167,7 @@ class AccountingCalculator {
   }
 
   void applyPercent() {
-    if (_errorMessage != null) return;
+    if (_error != null) return;
     if (_completed) {
       _completed = false;
       _accumulator = null;
@@ -143,16 +181,27 @@ class AccountingCalculator {
     final current = value;
     final operation = _pendingOperation;
     final accumulator = _accumulator;
-    final percentage = accumulator != null &&
-            (operation == CalculatorOperation.add ||
-                operation == CalculatorOperation.subtract)
-        ? accumulator * current / 100
-        : current / 100;
-    _entry = _rawResult(_normalise(percentage));
+    final ofAccumulator = accumulator != null &&
+        (operation == CalculatorOperation.add ||
+            operation == CalculatorOperation.subtract);
+    final percentage =
+        ofAccumulator ? accumulator * current / 100 : current / 100;
+    if (!percentage.isFinite) {
+      _setError(_CalculatorError.tooLarge);
+      return;
+    }
+    // Dividing by 100 adds exactly two decimal places to the operands'.
+    final places = ofAccumulator
+        ? _sumPlaces(_decimalPlaces(accumulator), _decimalPlaces(current))
+        : _decimalPlaces(current);
+    _entry = _rawResult(
+      _roundTo(percentage, places == null ? null : places + 2),
+    );
+    _entryIsResult = true;
   }
 
   void chooseOperation(CalculatorOperation operation) {
-    if (_errorMessage != null) return;
+    if (_error != null) return;
 
     final pending = _pendingOperation;
     if (pending != null && _awaitingOperand) {
@@ -177,12 +226,11 @@ class AccountingCalculator {
     _pendingOperation = operation;
     _awaitingOperand = true;
     _completed = false;
+    _entryIsResult = false;
   }
 
   void calculate() {
-    if (_errorMessage != null ||
-        _pendingOperation == null ||
-        _awaitingOperand) {
+    if (_error != null || _pendingOperation == null || _awaitingOperand) {
       return;
     }
 
@@ -192,16 +240,17 @@ class AccountingCalculator {
     final result = _apply(left, operation, right);
     if (result == null) return;
 
-    _record(left, operation, right, result);
+    _completedExpression = _record(left, operation, right, result);
     _entry = _rawResult(result);
     _accumulator = null;
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = true;
+    _entryIsResult = false;
   }
 
   void backspace() {
-    if (_errorMessage != null) {
+    if (_error != null) {
       clear();
       return;
     }
@@ -211,7 +260,15 @@ class AccountingCalculator {
       _accumulator = null;
       _pendingOperation = null;
     }
+    // Editing a computed value makes it the user's own entry again.
+    _entryIsResult = false;
 
+    // Scientific notation is a formatted result, not editable input. Cutting
+    // an exponent digit could turn 1e-14 into 1e-1. Start a fresh entry instead.
+    if (_entry.toLowerCase().contains('e')) {
+      _entry = '0';
+      return;
+    }
     if (_entry.length <= 1 || (_entry.startsWith('-') && _entry.length == 2)) {
       _entry = '0';
       return;
@@ -227,7 +284,9 @@ class AccountingCalculator {
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = false;
-    _errorMessage = null;
+    _completedExpression = null;
+    _entryIsResult = false;
+    _error = null;
   }
 
   void clearHistory() => _history.clear();
@@ -236,6 +295,8 @@ class AccountingCalculator {
     clear();
     _entry = _rawResult(entry.result);
     _completed = true;
+    // Show the chosen calculation, not whichever one happens to be newest.
+    _completedExpression = entry.expression;
   }
 
   double? _apply(
@@ -244,7 +305,7 @@ class AccountingCalculator {
     double right,
   ) {
     if (operation == CalculatorOperation.divide && right == 0) {
-      _setError('Cannot divide by zero');
+      _setError(_CalculatorError.divideByZero);
       return null;
     }
 
@@ -255,69 +316,114 @@ class AccountingCalculator {
       CalculatorOperation.divide => left / right,
     };
     if (!raw.isFinite) {
-      _setError('Result is too large');
+      _setError(_CalculatorError.tooLarge);
       return null;
     }
-    return _normalise(raw);
+    // Binary floating point turns 1050.3 − 1000.1 into 50.19999999999993.
+    // A sum or difference has no more decimal places than its operands, and a
+    // product no more than both together, so rounding to that count gives the
+    // exact decimal answer. A quotient has no such bound.
+    final leftPlaces = _decimalPlaces(left);
+    final rightPlaces = _decimalPlaces(right);
+    final places = switch (operation) {
+      CalculatorOperation.add ||
+      CalculatorOperation.subtract =>
+        leftPlaces == null || rightPlaces == null
+            ? null
+            : (leftPlaces > rightPlaces ? leftPlaces : rightPlaces),
+      CalculatorOperation.multiply => _sumPlaces(leftPlaces, rightPlaces),
+      CalculatorOperation.divide => null,
+    };
+    return _roundTo(raw, places);
   }
 
-  void _record(
+  /// Decimal places in [value]'s shortest exact representation, or null for
+  /// values only written in scientific notation.
+  static int? _decimalPlaces(double value) {
+    final text = value.abs().toString();
+    if (text.contains('e')) return null;
+    final point = text.indexOf('.');
+    if (point < 0) return 0;
+    final fraction = text.substring(point + 1);
+    return fraction == '0' ? 0 : fraction.length;
+  }
+
+  static int? _sumPlaces(int? a, int? b) =>
+      a == null || b == null ? null : a + b;
+
+  /// Rounds [value] to [places] decimals when that is meaningful, and falls
+  /// back to [_normalise] otherwise.
+  static double _roundTo(double value, int? places) {
+    if (places == null || places > 15) return _normalise(value);
+    final rounded = double.parse(value.toStringAsFixed(places));
+    return rounded == 0 ? 0 : rounded;
+  }
+
+  String _record(
     double left,
     CalculatorOperation operation,
     double right,
     double result,
   ) {
+    final expression =
+        '${formatNumber(left)} ${operation.symbol} ${formatNumber(right)}';
     _history.insert(
       0,
-      CalculatorHistoryEntry(
-        expression:
-            '${formatNumber(left)} ${operation.symbol} ${formatNumber(right)}',
-        result: result,
-      ),
+      CalculatorHistoryEntry(expression: expression, result: result),
     );
     if (_history.length > historyLimit) _history.removeLast();
+    return expression;
   }
 
   void _prepareForInput() {
-    if (_errorMessage != null) clear();
+    if (_error != null) clear();
     if (_completed) {
       _entry = '0';
       _accumulator = null;
       _pendingOperation = null;
       _completed = false;
     }
-    if (_awaitingOperand) {
+    if (_awaitingOperand ||
+        _entryIsResult ||
+        _entry.toLowerCase().contains('e')) {
       _entry = '0';
       _awaitingOperand = false;
+      _entryIsResult = false;
     }
   }
 
-  void _setError(String message) {
+  void _setError(_CalculatorError error) {
     _entry = '0';
     _accumulator = null;
     _pendingOperation = null;
     _awaitingOperand = false;
     _completed = false;
-    _errorMessage = message;
+    _completedExpression = null;
+    _entryIsResult = false;
+    _error = error;
   }
 
   static int _digitCount(String value) =>
       value.codeUnits.where((unit) => unit >= 48 && unit <= 57).length;
 
   static double _normalise(double value) {
-    if (value.abs() < 1e-12) return 0;
-    return double.parse(value.toStringAsPrecision(12));
+    if (value == 0) return 0;
+    // Keep all accepted input digits and exact integer results. Rounding to
+    // 12 significant digits silently changed large amounts even for × 1.
+    if (value == value.roundToDouble()) return value;
+    return double.parse(value.toStringAsPrecision(16));
   }
 
   static String _rawResult(double value) {
     if (value == 0) return '0';
     final magnitude = value.abs();
     if (magnitude >= 1e15 || magnitude < 1e-10) {
-      return value.toStringAsExponential(10);
+      return value.toStringAsExponential();
     }
-    var result = value.toStringAsFixed(10);
-    result = result.replaceFirst(RegExp(r'\.?0+$'), '');
-    return result == '-0' ? '0' : result;
+    final result = value.toString();
+    return result.endsWith('.0')
+        ? result.substring(0, result.length - 2)
+        : result;
   }
 
   static String _formatEditableEntry(String raw) {
@@ -346,7 +452,13 @@ class AccountingCalculator {
           );
       return _replaceMinus(formatted);
     }
-    return _replaceMinus(_groupedDecimal.format(value));
+    // A double holds about 15 significant digits. Fraction digits beyond what
+    // the whole part leaves of those print the binary error instead of the
+    // amount: 1,234,568.1 read as 1,234,568.1000000001 in the history.
+    final wholeDigits =
+        magnitude < 1 ? 0 : magnitude.truncate().toString().length;
+    final fractionDigits = (15 - wholeDigits).clamp(0, 10);
+    return _replaceMinus(_groupedDecimal[fractionDigits].format(value));
   }
 
   static String formatAccounting(double value) =>
@@ -391,20 +503,9 @@ class _AccountingCalculatorPageState extends State<AccountingCalculatorPage> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tintedCanvas = Color.alphaBlend(
-      palette.brand.withValues(alpha: dark ? 0.045 : 0.025),
-      palette.canvas,
-    );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tintedCanvas, palette.canvas],
-        ),
-      ),
+    return ColoredBox(
+      color: palette.canvas,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 620;
@@ -463,9 +564,9 @@ class _AccountingCalculatorPageState extends State<AccountingCalculatorPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const PageHeader(
-                      title: 'Accounting calculator',
-                      subtitle: 'Quick totals without leaving your ledger',
+                    PageHeader(
+                      title: context.l10n.calcTitle,
+                      subtitle: context.l10n.calcSubtitle,
                     ),
                     SizedBox(height: compact ? 16 : 22),
                     Expanded(
@@ -501,6 +602,7 @@ class _CalculatorPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final scheme = context.colors;
+    final l10n = context.l10n;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Card(
       child: LayoutBuilder(
@@ -508,13 +610,10 @@ class _CalculatorPanel extends StatelessWidget {
           final compact = constraints.maxWidth < 380;
           final panelInset = compact ? 12.0 : 20.0;
           final keyGap = compact ? 8.0 : 10.0;
-          final displayStart = Color.alphaBlend(
-            palette.brand.withValues(alpha: dark ? 0.1 : 0.07),
+          // A flat, softly violet display; the brand uses no gradients.
+          final displayFill = Color.alphaBlend(
+            palette.brand.withValues(alpha: dark ? 0.08 : 0.05),
             scheme.surface,
-          );
-          final displayEnd = Color.alphaBlend(
-            palette.brand.withValues(alpha: dark ? 0.025 : 0.018),
-            palette.canvas,
           );
 
           return Padding(
@@ -523,99 +622,106 @@ class _CalculatorPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label:
-                      '${calculator.expressionText}. ${calculator.displayText}',
-                  child: ExcludeSemantics(
-                    child: AnimatedContainer(
-                      duration: AppTheme.motionFast,
-                      constraints: BoxConstraints(
-                        minHeight: compact ? 102 : 116,
-                      ),
-                      padding: EdgeInsets.fromLTRB(
-                        compact ? 14 : 18,
-                        compact ? 14 : 16,
-                        compact ? 14 : 18,
-                        compact ? 13 : 15,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [displayStart, displayEnd],
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          AppTheme.radiusControl,
-                        ),
-                        border: Border.all(
-                          color: calculator.hasError
-                              ? palette.sell.withValues(alpha: 0.58)
-                              : palette.brand.withValues(
-                                  alpha: dark ? 0.18 : 0.13,
-                                ),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: dark ? 0.12 : 0.035,
+                AnimatedContainer(
+                  duration: context.motionFast,
+                  constraints: BoxConstraints(
+                    minHeight: compact ? 102 : 116,
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 14 : 18,
+                    compact ? 14 : 16,
+                    compact ? 14 : 18,
+                    compact ? 13 : 15,
+                  ),
+                  decoration: BoxDecoration(
+                    color: displayFill,
+                    borderRadius: BorderRadius.circular(
+                      AppTheme.radiusControl,
+                    ),
+                    border: Border.all(
+                      color: calculator.hasError
+                          ? palette.sell.withValues(alpha: 0.58)
+                          : palette.brand.withValues(
+                              alpha: dark ? 0.18 : 0.13,
                             ),
-                            blurRadius: 16,
-                            offset: const Offset(0, 7),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (!calculator.hasError)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 4),
+                          child: IconButton(
+                            onPressed: () => _copyResult(context),
+                            tooltip: l10n.calcCopyResult,
+                            color: palette.subtle,
+                            icon: const Icon(Icons.copy_outlined, size: 18),
                           ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                calculator.hasError
-                                    ? Icons.error_outline
-                                    : Icons.account_balance_wallet_outlined,
-                                size: 15,
-                                color: calculator.hasError
-                                    ? palette.sell
-                                    : palette.brand,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  calculator.expressionText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.end,
-                                  style: context.texts.bodySmall?.copyWith(
-                                    color: calculator.hasError
-                                        ? palette.sell
-                                        : palette.subtle,
-                                    fontWeight: FontWeight.w600,
+                        ),
+                      Expanded(
+                        child: Semantics(
+                          container: true,
+                          liveRegion: true,
+                          label: '${calculator.expressionText}. '
+                              '${calculator.displayText}',
+                          child: ExcludeSemantics(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      calculator.hasError
+                                          ? Icons.error_outline
+                                          : Icons
+                                              .account_balance_wallet_outlined,
+                                      size: 15,
+                                      color: calculator.hasError
+                                          ? palette.sell
+                                          : palette.brand,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        calculator.expressionText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.end,
+                                        style:
+                                            context.texts.bodySmall?.copyWith(
+                                          color: calculator.hasError
+                                              ? palette.sell
+                                              : palette.subtle,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    calculator.displayText,
+                                    key: const ValueKey('calculator-display'),
+                                    style: context.texts.displaySmall?.copyWith(
+                                      color: calculator.hasError
+                                          ? palette.sell
+                                          : null,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -1,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              calculator.displayText,
-                              key: const ValueKey('calculator-display'),
-                              style: context.texts.displaySmall?.copyWith(
-                                color:
-                                    calculator.hasError ? palette.sell : null,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -1,
-                              ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -623,25 +729,25 @@ class _CalculatorPanel extends StatelessWidget {
                   [
                     _CalculatorKey.text(
                       'AC',
-                      semanticLabel: 'Clear calculation',
+                      semanticLabel: l10n.calcClearCalculation,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.clear),
                     ),
                     _CalculatorKey.text(
                       '±',
-                      semanticLabel: 'Toggle positive or negative',
+                      semanticLabel: l10n.calcToggleSign,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.toggleSign),
                     ),
                     _CalculatorKey.text(
                       '%',
-                      semanticLabel: 'Percent',
+                      semanticLabel: l10n.calcPercent,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.applyPercent),
                     ),
                     _CalculatorKey.icon(
                       Icons.backspace_outlined,
-                      semanticLabel: 'Backspace',
+                      semanticLabel: l10n.calcBackspace,
                       kind: _CalculatorKeyKind.function,
                       onPressed: () => onChanged(calculator.backspace),
                     ),
@@ -674,12 +780,12 @@ class _CalculatorPanel extends StatelessWidget {
                   _digit('0'),
                   _CalculatorKey.text(
                     '.',
-                    semanticLabel: 'Decimal point',
+                    semanticLabel: l10n.calcDecimalPoint,
                     onPressed: () => onChanged(calculator.inputDecimal),
                   ),
                   _CalculatorKey.text(
                     '=',
-                    semanticLabel: 'Calculate result',
+                    semanticLabel: l10n.calcEquals,
                     kind: _CalculatorKeyKind.equals,
                     onPressed: () => onChanged(calculator.calculate),
                   ),
@@ -691,6 +797,16 @@ class _CalculatorPanel extends StatelessWidget {
         },
       ),
     );
+  }
+
+  /// Copies the amount on screen so it can be pasted into a sale or payment.
+  Future<void> _copyResult(BuildContext context) async {
+    final text = calculator.copyText;
+    if (text == null) return;
+    final message = context.l10n.calcResultCopied(calculator.displayText);
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    showAppMessage(context, message, tone: MessageTone.success);
   }
 
   _CalculatorKey _digit(String digit) => _CalculatorKey.text(
@@ -782,7 +898,7 @@ class _CalculatorKey extends StatelessWidget {
       selected: selected,
       label: semanticLabel,
       child: Material(
-        animationDuration: AppTheme.motionFast,
+        animationDuration: context.motionFast,
         color: background,
         elevation: kind == _CalculatorKeyKind.equals || selected ? 1.5 : 0,
         shadowColor: palette.brandSolid.withValues(alpha: 0.22),
@@ -840,6 +956,7 @@ class _HistoryPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final l10n = context.l10n;
     final list = entries.isEmpty
         ? Center(
             child: Padding(
@@ -858,21 +975,21 @@ class _HistoryPanel extends StatelessWidget {
                       ),
                     ),
                     child: Icon(
-                      Icons.history_rounded,
+                      Icons.history,
                       size: 22,
                       color: palette.brand,
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'No calculations yet',
+                    l10n.calcHistoryEmptyTitle,
                     style: context.texts.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    'Completed calculations stay here during this session.',
+                    l10n.calcHistoryEmptyMessage,
                     textAlign: TextAlign.center,
                     style: context.texts.bodySmall?.copyWith(
                       color: palette.subtle,
@@ -902,7 +1019,7 @@ class _HistoryPanel extends StatelessWidget {
               );
               return Semantics(
                 button: true,
-                label: 'Use ${entry.expression}, result $result',
+                label: l10n.calcUseHistory(entry.expression, result),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   onTap: () => onUse(entry),
@@ -951,7 +1068,7 @@ class _HistoryPanel extends StatelessWidget {
                             ),
                           ),
                           child: Icon(
-                            Icons.north_west_rounded,
+                            Icons.north_west,
                             size: 15,
                             color: palette.brand,
                           ),
@@ -972,16 +1089,16 @@ class _HistoryPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 10, 12),
             child: SectionHeader(
-              title: 'Recent calculations',
+              title: l10n.calcHistoryTitle,
               subtitle: entries.isEmpty
-                  ? 'Saved only for this session'
-                  : '${entries.length} saved this session',
-              icon: Icons.history_rounded,
+                  ? l10n.calcHistorySessionOnly
+                  : l10n.calcHistorySavedCount(formatCount(entries.length)),
+              icon: Icons.history,
               trailing: entries.isEmpty
                   ? null
                   : TextButton(
                       onPressed: onClear,
-                      child: const Text('Clear'),
+                      child: Text(l10n.calcClear),
                     ),
             ),
           ),
@@ -1009,7 +1126,7 @@ class _HistoryPanel extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Tap a result to use it again',
+                        l10n.calcTapToReuse,
                         style: context.texts.bodySmall?.copyWith(
                           color: palette.subtle,
                           fontSize: 11.5,

@@ -1,0 +1,14 @@
+{
+  "auditAuthStillConnecting": "এখনও সংযোগ হচ্ছে… ইন্টারনেট সংযোগ দেখে নিন। লোড হলেই আপনার অ্যাকাউন্ট খুলবে, অথবা সাইন আউট করে পরে চেষ্টা করতে পারেন।",
+  "auditAuthSendingReset": "রিসেট ইমেইল পাঠানো হচ্ছে…",
+  "auditAuthChangeQueued": "সার্ভার থেকে এখনও সাড়া আসেনি। পরিবর্তনটি এই ফোনে রাখা আছে, সংযোগ ফিরলে শেষ হবে। আবার চেষ্টা করার আগে তালিকাটি দেখে নিন।",
+  "auditAuthLateRefused": "আগের একটি পরিবর্তন সার্ভার গ্রহণ করেনি। তালিকাটি দেখে আবার চেষ্টা করুন।",
+  "auditAuthActionFailed": "কাজটি হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
+  "auditAuthAlreadyChanged": "{name} আগেই পরিবর্তন করা হয়েছে, হয়তো অন্য কোনো ফোন থেকে। তালিকায় এর বর্তমান অবস্থা দেখানো আছে।",
+  "auditAuthClearFilters": "খোঁজ ও ফিল্টার মুছুন",
+  "auditAuthSuspendStoreNamed": "{store} স্থগিত করুন",
+  "auditAuthReactivateStoreNamed": "{store} আবার চালু করুন",
+  "auditAuthSending": "পাঠানো হচ্ছে…",
+  "auditAuthSaving": "সংরক্ষণ হচ্ছে…",
+  "auditAuthRequestsUnavailable": "স্টোরের আবেদনগুলো লোড করা যায়নি, তাই কিছু আবেদন অপেক্ষায় থাকতে পারে।"
+}

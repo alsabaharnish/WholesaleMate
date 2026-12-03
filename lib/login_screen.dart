@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'l10n/l10n.dart';
 import 'register_screen.dart';
+import 'privacy_screen.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -15,7 +17,7 @@ class LoginScreen extends StatefulWidget {
   });
 
   final AuthService authService;
-  final InvitationRegistrationService registrationService;
+  final RegistrationService registrationService;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -27,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
   bool _busy = false;
+  bool _sendingReset = false;
   bool _obscure = true;
   String? _error;
 
@@ -39,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _sendingReset) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     setState(() {
@@ -51,90 +54,50 @@ class _LoginScreenState extends State<LoginScreen> {
       // On success the auth stream swaps this screen out; nothing to do here.
     } on AuthFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = context.l10n.authSignInFailed);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _forgotPassword() async {
-    final controller = TextEditingController(text: _username.text.trim());
-    final formKey = GlobalKey<FormState>();
+    if (_busy || _sendingReset) return;
+    // Usernames map to addresses nobody reads, so only a real email address
+    // is offered as the starting value.
+    final typed = _username.text.trim();
     final email = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: const Text('Reset your password'),
-        content: AutofillGroup(
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Firebase sends a secure reset link to the account email. '
-                  'The link expires after a short time.',
-                  style: dialogContext.texts.bodySmall?.copyWith(
-                    color: dialogContext.palette.subtle,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: controller,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.email],
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Account email',
-                    prefixIcon: Icon(Icons.mail_outline, size: 19),
-                  ),
-                  validator: (value) {
-                    final email = value?.trim() ?? '';
-                    if (email.isEmpty) return 'Enter the account email.';
-                    if (!email.contains('@')) return 'Enter a valid email.';
-                    return null;
-                  },
-                  onFieldSubmitted: (_) {
-                    if (formKey.currentState!.validate()) {
-                      Navigator.pop(dialogContext, controller.text.trim());
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(dialogContext, controller.text.trim());
-              }
-            },
-            child: const Text('Send reset email'),
-          ),
-        ],
+      builder: (_) => _PasswordResetDialog(
+        initialEmail: typed.contains('@') ? typed : '',
       ),
     );
-    controller.dispose();
-    if (email == null || email.isEmpty || !mounted) return;
+    if (email == null || email.isEmpty || !mounted || _sendingReset) return;
+    // A second request while the first is on its way would send two emails,
+    // and Firebase throttles the address after a few.
+    setState(() => _sendingReset = true);
     try {
       await widget.authService.sendPasswordReset(email);
       if (!mounted) return;
       showAppMessage(
         context,
-        'Reset email sent to $email. Check the inbox and spam folder.',
+        context.l10n.authResetSent(email),
         tone: MessageTone.success,
       );
     } on AuthFailure catch (error) {
       if (!mounted) return;
       showAppMessage(context, error.message, tone: MessageTone.danger);
+    } catch (_) {
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        context.l10n.authResetFailed,
+        tone: MessageTone.danger,
+      );
+    } finally {
+      if (mounted) setState(() => _sendingReset = false);
     }
   }
 
@@ -171,11 +134,21 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildForm(BuildContext context, bool wide) {
     final palette = context.palette;
-    final cardPadding = wide ? 36.0 : 24.0;
+    final l10n = context.l10n;
+    final cardPadding = wide ? AppSpace.s8 : AppSpace.s6;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: LanguageButton(),
+        ),
+        // The sign-in card: the standard card with `radius-lg` corners.
         Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: palette.hairline),
+          ),
           child: Padding(
             padding: EdgeInsets.all(cardPadding),
             child: AutofillGroup(
@@ -186,32 +159,25 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     if (!wide) ...[
                       const Center(child: BrandLockup()),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: AppSpace.s6),
                     ],
-                    Text(
-                      'SECURE WORKSPACE',
-                      style: context.texts.labelSmall?.copyWith(
-                        color: palette.brand,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
+                    Text(l10n.authSecureWorkspace, style: context.eyebrowStyle),
                     const SizedBox(height: 8),
                     Semantics(
                       header: true,
                       child: Text(
-                        'Sign in',
+                        l10n.authSignIn,
                         style: context.texts.headlineMedium,
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Use your controller or wholesaler credentials.',
+                      l10n.authSignInSubtitle,
                       style: context.texts.bodyMedium?.copyWith(
                         color: palette.subtle,
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    const SizedBox(height: AppSpace.s6),
                     TextFormField(
                       controller: _username,
                       textInputAction: TextInputAction.next,
@@ -221,33 +187,43 @@ class _LoginScreenState extends State<LoginScreen> {
                         AutofillHints.email,
                       ],
                       enabled: !_busy,
-                      decoration: const InputDecoration(
-                        labelText: 'Username or email',
-                        prefixIcon: Icon(Icons.person_outline, size: 19),
+                      // Keyboard corrections would quietly change a login
+                      // name or address into a different one.
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: InputDecoration(
+                        labelText: l10n.authUsernameOrEmail,
+                        prefixIcon: const Icon(Icons.person_outline, size: 19),
                       ),
                       onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
-                              ? 'Enter your username or email.'
+                              ? l10n.authEnterUsername
                               : null,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: AppSpace.s4),
                     TextFormField(
                       controller: _password,
                       focusNode: _passwordFocus,
                       obscureText: _obscure,
                       enabled: !_busy,
                       autofillHints: const [AutofillHints.password],
+                      // With "Show password" on, the keyboard would otherwise
+                      // autocorrect the password into a wrong one.
+                      autocorrect: false,
+                      enableSuggestions: false,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: l10n.authPassword,
                         prefixIcon: const Icon(Icons.key_outlined, size: 19),
                         suffixIcon: IconButton(
                           onPressed: _busy
                               ? null
                               : () => setState(() => _obscure = !_obscure),
-                          tooltip: _obscure ? 'Show password' : 'Hide password',
+                          tooltip: _obscure
+                              ? l10n.authShowPassword
+                              : l10n.authHidePassword,
                           icon: Icon(
                             _obscure
                                 ? Icons.visibility_outlined
@@ -257,27 +233,32 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       validator: (value) => value == null || value.isEmpty
-                          ? 'Enter your password.'
+                          ? l10n.authEnterPassword
                           : null,
                     ),
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: _busy ? null : _forgotPassword,
-                        child: const Text('Forgot password?'),
+                        onPressed:
+                            _busy || _sendingReset ? null : _forgotPassword,
+                        child: Text(
+                          _sendingReset
+                              ? l10n.auditAuthSendingReset
+                              : l10n.authForgotPassword,
+                        ),
                       ),
                     ),
                     if (_error != null) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: AppSpace.s2),
                       _ErrorBanner(message: _error!),
                     ],
-                    const SizedBox(height: 18),
+                    const SizedBox(height: AppSpace.s5),
                     FilledButton(
-                      onPressed: _busy ? null : _submit,
+                      onPressed: _busy || _sendingReset ? null : _submit,
                       child: _busy
                           ? Semantics(
                               liveRegion: true,
-                              label: 'Signing in. Please wait.',
+                              label: l10n.authSigningInSemantics,
                               child: ExcludeSemantics(
                                 child: SizedBox.square(
                                   dimension: 20,
@@ -288,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                             )
-                          : const Text('Sign in'),
+                          : Text(l10n.authSignIn),
                     ),
                     const SizedBox(height: 24),
                     Row(
@@ -299,7 +280,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Text(
-                              'Invited by a controller?',
+                              l10n.authInvitedByController,
                               textAlign: TextAlign.center,
                               style: context.texts.bodySmall?.copyWith(
                                 color: palette.subtle,
@@ -313,27 +294,29 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     OutlinedButton(
                       onPressed: _busy ? null : _openRegistration,
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.mark_email_read_outlined, size: 18),
-                          SizedBox(width: 10),
+                          const Icon(Icons.person_add_alt_1_outlined, size: 20),
+                          const SizedBox(width: AppSpace.s2),
                           Flexible(
                             child: Text(
-                              'Complete wholesaler invitation',
+                              l10n.authCompleteInvitation,
                               textAlign: TextAlign.center,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    const PrivacyLinks(),
                   ],
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.s3),
         const DeveloperCredit(),
       ],
     );
@@ -348,94 +331,21 @@ class _AuthPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tintedCanvas = Color.alphaBlend(
-      palette.brand.withValues(alpha: dark ? 0.08 : 0.045),
-      palette.canvas,
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tintedCanvas, palette.canvas],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -150,
-                    right: -120,
-                    child: _AmbientOrb(
-                      size: wide ? 360 : 300,
-                      color: palette.brand,
-                      opacity: dark ? 0.13 : 0.09,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -190,
-                    left: -130,
-                    child: _AmbientOrb(
-                      size: 390,
-                      color: palette.payment,
-                      opacity: dark ? 0.09 : 0.055,
-                    ),
-                  ),
-                ],
-              ),
+    // A flat canvas: the brand uses no gradients or ambient glows.
+    return ColoredBox(
+      color: context.palette.canvas,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: wide ? AppSpace.s10 : AppSpace.s4,
+              vertical: wide ? AppSpace.s10 : AppSpace.s6,
             ),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wide ? 36 : 16,
-                  vertical: wide ? 36 : 24,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 450),
-                  child: child,
-                ),
-              ),
+            child: ConstrainedBox(
+              // `auth-card`: the sign-in card is at most 420px wide.
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: child,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AmbientOrb extends StatelessWidget {
-  const _AmbientOrb({
-    required this.size,
-    required this.color,
-    required this.opacity,
-  });
-
-  final double size;
-  final Color color;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: opacity),
-              color.withValues(alpha: 0),
-            ],
           ),
         ),
       ),
@@ -443,13 +353,19 @@ class _AmbientOrb extends StatelessWidget {
   }
 }
 
-/// Developer attribution. Tapping the name opens the user's mail client with a
-/// pre-addressed message; it never sends anything on its own.
+/// Company attribution: WholesaleMate is a product of Impact Sol. Tapping the
+/// name opens the user's mail client with a pre-addressed message; it never
+/// sends anything on its own.
 class DeveloperCredit extends StatelessWidget {
   const DeveloperCredit({this.light = false, super.key});
 
-  static const String developerName = 'AL SABAH ARNISH';
-  static const String developerEmail = 'arnish.cse.sdcs@gmail.com';
+  static const String developerName = 'Impact Sol';
+  static const String developerEmail = 'connect@impact-sol.com';
+
+  /// Impact Sol's own colours, used only for its name in this credit:
+  /// Forest on light grounds, Paper on dark ones.
+  static const Color impactSolForest = Color(0xFF194538);
+  static const Color impactSolPaper = Color(0xFFF7F6EF);
 
   final bool light;
 
@@ -467,14 +383,15 @@ class DeveloperCredit extends StatelessWidget {
       launched = false;
     }
     if (launched || !context.mounted) return;
+    final l10n = context.l10n;
     // No mail client configured: show the address so it can still be copied.
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: const Text('Email: $developerEmail'),
+        content: Text(l10n.authEmailLabel(developerEmail)),
         action: SnackBarAction(
-          label: 'Copy',
+          label: l10n.authCopy,
           onPressed: () => Clipboard.setData(
             const ClipboardData(text: developerEmail),
           ),
@@ -487,11 +404,13 @@ class DeveloperCredit extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final mutedColor = light ? palette.navMutedText : palette.subtle;
+    final onDark = light || Theme.of(context).brightness == Brightness.dark;
+    final nameColor = onDark ? impactSolPaper : impactSolForest;
 
     return Semantics(
       link: true,
       button: true,
-      label: 'Email $developerName at $developerEmail',
+      label: context.l10n.authEmailDeveloper(developerName, developerEmail),
       child: Tooltip(
         message: developerEmail,
         child: Material(
@@ -503,8 +422,8 @@ class DeveloperCredit extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 10,
+                  horizontal: AppSpace.s3,
+                  vertical: AppSpace.s3,
                 ),
                 child: ExcludeSemantics(
                   child: Wrap(
@@ -514,7 +433,7 @@ class DeveloperCredit extends StatelessWidget {
                     runSpacing: 2,
                     children: [
                       Text(
-                        'Designed & developed by',
+                        context.l10n.authProductOf,
                         style: TextStyle(color: mutedColor, fontSize: 12),
                       ),
                       Row(
@@ -523,17 +442,17 @@ class DeveloperCredit extends StatelessWidget {
                           Text(
                             developerName,
                             style: TextStyle(
-                              color: palette.brand,
+                              color: nameColor,
                               fontSize: 12,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: AppSpace.s1),
                           Icon(
                             Icons.mail_outline,
                             size: 14,
-                            color: palette.brand,
+                            color: nameColor,
                           ),
                         ],
                       ),
@@ -556,31 +475,32 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    // The error Notice: error-container ground, error icon and text.
+    final colors = context.colors;
     return Semantics(
       container: true,
       liveRegion: true,
-      label: 'Sign-in error: $message',
+      label: context.l10n.authSignInErrorSemantics(message),
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpace.s4),
           decoration: BoxDecoration(
-            color: palette.sellContainer,
+            color: colors.errorContainer,
             borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-            border: Border.all(color: palette.sell.withValues(alpha: 0.35)),
+            border: Border.all(color: colors.error.withValues(alpha: 0.35)),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 19, color: palette.sell),
-              const SizedBox(width: 10),
+              Icon(Icons.error_outline, size: 20, color: colors.error),
+              const SizedBox(width: AppSpace.s3),
               Expanded(
                 child: Text(
                   message,
                   style: TextStyle(
-                    color: palette.sell,
-                    fontSize: 13,
-                    height: 1.4,
+                    color: colors.error,
+                    fontSize: 14,
+                    height: 1.45,
                   ),
                 ),
               ),
@@ -592,83 +512,48 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
+/// The dark brand column beside the sign-in card on wide screens: flat
+/// `nav-surface` with the white lockup, the nav text colours and the dark
+/// theme's violet and payment tints, which keep 4.5:1 on it.
 class _MarketingPanel extends StatelessWidget {
   const _MarketingPanel();
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF141827), Color(0xFF2C2554)],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const IgnorePointer(
-            child: ExcludeSemantics(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -170,
-                    right: -130,
-                    child: _AmbientOrb(
-                      size: 410,
-                      color: Color(0xFF8E82FF),
-                      opacity: 0.22,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -210,
-                    left: -180,
-                    child: _AmbientOrb(
-                      size: 460,
-                      color: Color(0xFF3DD3A5),
-                      opacity: 0.1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final textScale = MediaQuery.textScalerOf(context).scale(1);
-                final compact = constraints.maxHeight < 720 || textScale > 1.2;
-                final inset = compact ? 32.0 : 52.0;
-                final availableHeight = constraints.maxHeight - (inset * 2);
+    return ColoredBox(
+      color: context.palette.navSurface,
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            final compact = constraints.maxHeight < 720 || textScale > 1.2;
+            final inset = compact ? AppSpace.s8 : 48.0;
+            final availableHeight = constraints.maxHeight - (inset * 2);
 
-                return SingleChildScrollView(
-                  padding: EdgeInsets.all(inset),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: availableHeight > 0 ? availableHeight : 0,
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(inset),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: availableHeight > 0 ? availableHeight : 0,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const BrandLockup(light: true),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: compact ? AppSpace.s8 : 48,
+                      ),
+                      child: const _MarketingMessage(),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const BrandLockup(light: true),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: compact ? 34 : 52,
-                          ),
-                          child: const _MarketingMessage(),
-                        ),
-                        const _SecurityNote(),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+                    const _SecurityNote(),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -679,72 +564,53 @@ class _MarketingMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-          child: const Text(
-            'WHOLESALE OPERATIONS, SIMPLIFIED',
-            style: TextStyle(
-              color: Color(0xFFC8C2FF),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1,
-            ),
-          ),
+        Text(
+          l10n.authMarketingTag,
+          style: context.eyebrowStyle.copyWith(color: AppPalette.dark.brand),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: AppSpace.s3),
         Semantics(
           header: true,
           child: Text(
-            'Your wholesale business,\nclearly managed.',
-            style: context.texts.displaySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.2,
-              height: 1.1,
-            ),
+            l10n.authMarketingHeadline,
+            style: context.texts.displaySmall?.copyWith(color: palette.navText),
           ),
         ),
-        const SizedBox(height: 18),
-        const Text(
-          'Track every retailer, credit sale, collection and outstanding '
-          'due from any device.',
-          style: TextStyle(
-            color: Color(0xFFB8BCD0),
-            fontSize: 15,
-            height: 1.6,
+        const SizedBox(height: AppSpace.s4),
+        Text(
+          l10n.authMarketingBody,
+          style: context.texts.bodyLarge?.copyWith(
+            color: palette.navMutedText,
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: AppSpace.s8),
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(AppSpace.s5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.055),
+            color: Colors.white.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(AppTheme.radius),
             border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
           ),
-          child: const Column(
+          child: Column(
             children: [
               _FeatureLine(
                 icon: Icons.people_outline,
-                text: 'Customer ledgers with a running balance',
+                text: l10n.authFeatureLedgers,
               ),
-              SizedBox(height: 14),
+              const SizedBox(height: AppSpace.s4),
               _FeatureLine(
                 icon: Icons.account_balance_wallet_outlined,
-                text: 'Due tracking with WhatsApp reminders',
+                text: l10n.authFeatureDues,
               ),
-              SizedBox(height: 14),
+              const SizedBox(height: AppSpace.s4),
               _FeatureLine(
                 icon: Icons.insights_outlined,
-                text: 'Daily sales and collection totals',
+                text: l10n.authFeatureTotals,
               ),
             ],
           ),
@@ -759,30 +625,33 @@ class _SecurityNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s4,
+        vertical: AppSpace.s3,
+      ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppTheme.radiusControl),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.verified_user_outlined,
-              color: Color(0xFF77D9B3),
-              size: 18,
-            ),
+          Icon(
+            Icons.verified_user_outlined,
+            color: AppPalette.dark.payment,
+            size: 20,
           ),
-          SizedBox(width: 10),
+          const SizedBox(width: AppSpace.s3),
           Flexible(
             child: Text(
-              'Secured by Firebase Authentication',
-              style: TextStyle(color: Color(0xFFAEB3C9), fontSize: 13),
+              context.l10n.authSecuredByFirebase,
+              style: context.texts.bodyMedium?.copyWith(
+                color: palette.navMutedText,
+              ),
             ),
           ),
         ],
@@ -802,19 +671,21 @@ class _FeatureLine extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 34,
-          height: 34,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           ),
-          child: Icon(icon, size: 17, color: const Color(0xFFB6AEFF)),
+          child: Icon(icon, size: 20, color: AppPalette.dark.brand),
         ),
-        const SizedBox(width: 13),
+        const SizedBox(width: AppSpace.s3),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(color: Color(0xFFD5D8E5), fontSize: 14),
+            style: context.texts.bodyMedium?.copyWith(
+              color: context.palette.navText,
+            ),
           ),
         ),
       ],
@@ -829,48 +700,120 @@ class BrandLockup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    // Tile 44px; name in Inter ExtraBold at 2.9x below the tile's height
+    // (cap height), tracking -0.02em, a gap of 26% of the tile.
     return Semantics(
       label: 'WholesaleMate',
       child: ExcludeSemantics(
         child: Wrap(
           alignment: light ? WrapAlignment.start : WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
+          spacing: 11.5,
+          runSpacing: AppSpace.s2,
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: palette.brandSolid,
-                borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.brandSolid.withValues(alpha: 0.28),
-                    blurRadius: 18,
-                    offset: const Offset(0, 7),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.storefront_outlined,
-                color: Colors.white,
-                size: 23,
-              ),
-            ),
+            const BrandTile(size: 44, glow: true),
             Text(
               'WholesaleMate',
               style: TextStyle(
-                color: light ? Colors.white : null,
+                color: light ? Colors.white : context.colors.onSurface,
                 fontSize: 21,
+                height: 1.2,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
+                letterSpacing: -0.42,
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Asks for the account email. Owns its text field controller, so the
+/// controller is disposed only after the closing animation has finished.
+class _PasswordResetDialog extends StatefulWidget {
+  const _PasswordResetDialog({required this.initialEmail});
+
+  final String initialEmail;
+
+  @override
+  State<_PasswordResetDialog> createState() => _PasswordResetDialogState();
+}
+
+class _PasswordResetDialogState extends State<_PasswordResetDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialEmail);
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(l10n.authResetTitle),
+      content: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.authResetBody,
+                style: context.texts.bodySmall?.copyWith(
+                  color: context.palette.subtle,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _controller,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                enableSuggestions: false,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: l10n.authAccountEmail,
+                  prefixIcon: const Icon(Icons.mail_outline, size: 19),
+                ),
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  if (email.isEmpty) return l10n.authEnterAccountEmail;
+                  if (!email.contains('@')) return l10n.authEnterValidEmail;
+                  return null;
+                },
+                onFieldSubmitted: (_) {
+                  if (_formKey.currentState!.validate()) {
+                    Navigator.pop(context, _controller.text.trim());
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              Navigator.pop(context, _controller.text.trim());
+            }
+          },
+          child: Text(l10n.authSendResetEmail),
+        ),
+      ],
     );
   }
 }

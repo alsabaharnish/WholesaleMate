@@ -30,7 +30,9 @@ rules_version = '2';
 //   bkashNumber, whatsappNumber, notes, active, createdAt, updatedAt. Shared
 //   identity only — it holds no money. Owner and creation time are immutable.
 // storeCustomers/{storeId}_{customerId}: ownerId, storeId, customerId,
-//   openingBalance, notes, active, createdAt, updatedAt. The per-store account.
+//   openingBalance, notes, active, createdAt, updatedAt, and optionally
+//   creditLimit (0 = none) and promiseDate (timestamp or null). The per-store
+//   account.
 //   The document id is derived from its own storeId and customerId, so a
 //   customer cannot be linked to one store twice and membership is a single
 //   exists() check. Both ends of the link are immutable after creation.
@@ -130,6 +132,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/customers/$(customerId)).data.ownerId == ownerId;
     }
 
+    // Mirrors the app: an inactive customer keeps their history but cannot
+    // receive new entries until reactivated. Reuses the cached customer read.
+    // Customers saved before statuses existed have no `active` field; the app
+    // treats them as active (Customer.fromMap), so the rules must as well.
+    function customerIsActive(customerId) {
+      return get(/databases/$(database)/documents/customers/$(customerId)).data.get('active', true) == true;
+    }
+
     // `getAfter` sees the final state of an atomic batch. That lets a new
     // customer and its first store account be created together while still
     // rejecting a dangling account link.
@@ -148,6 +158,14 @@ service cloud.firestore {
 
     function matchingInvite() {
       return get(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data;
+    }
+
+    // Registration and the invite claim must land in one batch: the profile
+    // and business can only be created when the same request marks the
+    // invite as registered to this uid, so one invite yields one business.
+    function claimsMatchingInviteInBatch() {
+      return getAfter(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.status == 'registered'
+        && getAfter(/databases/$(database)/documents/wholesalerInvites/$(request.auth.token.email)).data.claimedBy == request.auth.uid;
     }
 
     // Domain validators are called on both create and update. They enforce a
@@ -340,7 +358,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'storeId', 'customerId', 'openingBalance', 'notes',
-          'active', 'createdAt', 'updatedAt'
+          'active', 'creditLimit', 'promiseDate', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
         && data.ownerId.size() >= 1
@@ -355,17 +373,31 @@ service cloud.firestore {
         && data.openingBalance is number
         && data.openingBalance >= 0
         && data.openingBalance <= 100000000
+        && data.openingBalance == math.round(data.openingBalance * 100) / 100.0
         && data.notes is string
         && data.notes.size() <= 2000
         && data.active is bool
+        // Account terms. Both are optional, so accounts saved before they
+        // existed stay editable. A limit of 0 means none is set.
+        && data.get('creditLimit', 0) is number
+        && data.get('creditLimit', 0) >= 0
+        && data.get('creditLimit', 0) <= 100000000
+        && data.get('creditLimit', 0)
+          == math.round(data.get('creditLimit', 0) * 100) / 100.0
+        && (data.get('promiseDate', null) == null
+          || data.promiseDate is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
+    // `active` may be absent only on a legacy customer, which counts as
+    // active. The profile edit deliberately leaves the flag alone, so it must
+    // not be required for such a customer to stay editable. New customers
+    // always carry it (see the create rule).
     function isValidCustomer(data) {
       return data.keys().hasAll([
           'ownerId', 'shopName', 'ownerName', 'location', 'phone', 'nid',
-          'bkashNumber', 'whatsappNumber', 'notes', 'active',
+          'bkashNumber', 'whatsappNumber', 'notes',
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
@@ -396,7 +428,7 @@ service cloud.firestore {
         && data.whatsappNumber.size() <= 32
         && data.notes is string
         && data.notes.size() <= 2000
-        && data.active is bool
+        && data.get('active', true) is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -426,8 +458,8 @@ service cloud.firestore {
         && data.amount is number
         && data.amount > 0
         && data.amount <= 100000000
+        && data.amount == math.round(data.amount * 100) / 100.0
         && data.date is timestamp
-        && data.date <= request.time
         && data.paymentMethod is string
         && data.paymentMethod.size() <= 50
         && ((data.type == 'sell' && data.paymentMethod == '')
@@ -464,32 +496,84 @@ service cloud.firestore {
           && request.resource.data.status == 'invited');
     }
 
+    // Anyone with a verified email may open a wholesaler account. The account
+    // starts active but holds no store: every ledger write needs a store the
+    // controller approved (ownsWritableStore), so approval of the first
+    // store request is what actually opens the books.
+    //
+    // Two ways in, decided by whether a waiting invitation exists for the
+    // verified email:
+    //   - invited: the profile and business copy the invitation, and the
+    //     same batch marks it registered, so one invite yields one business;
+    //   - self sign-up: the person supplies their own business details and
+    //     the business records them as its creator.
+    // A waiting invitation must be claimed rather than bypassed, so the
+    // controller's list never shows it waiting for an account that exists.
+    function selfBusinessAfter(uid) {
+      return getAfter(/databases/$(database)/documents/businesses/$(uid)).data;
+    }
+
+    function selfUserAfter(uid) {
+      return getAfter(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
     function validSelfUserRegistration(uid) {
       return isOwner(uid)
-        && hasMatchingInvite()
+        && hasVerifiedEmail()
         && isValidUser(request.resource.data)
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.displayName == matchingInvite().ownerName
         && request.resource.data.role == 'wholesaler'
-        && request.resource.data.active == false
-        && request.resource.data.status == 'pending'
         && request.resource.data.businessId == uid
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.displayName == selfBusinessAfter(uid).ownerName
+        && (
+          (hasMatchingInvite()
+            && claimsMatchingInviteInBatch()
+            && request.resource.data.displayName == matchingInvite().ownerName
+            // Pending is still accepted from app builds made before open
+            // sign-up; the controller then activates as before.
+            && request.resource.data.status in ['pending', 'active'])
+          || (!hasMatchingInvite()
+            && request.resource.data.status == 'active')
+        );
     }
 
     function validSelfBusinessRegistration(businessId) {
       return isOwner(businessId)
-        && hasMatchingInvite()
+        && hasVerifiedEmail()
         && isValidBusiness(request.resource.data)
-        && request.resource.data.businessName == matchingInvite().businessName
-        && request.resource.data.ownerName == matchingInvite().ownerName
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.phone == matchingInvite().phone
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdBy == matchingInvite().createdBy
+        && request.resource.data.status == selfUserAfter(businessId).status
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && (
+          (hasMatchingInvite()
+            && claimsMatchingInviteInBatch()
+            && request.resource.data.businessName == matchingInvite().businessName
+            && request.resource.data.ownerName == matchingInvite().ownerName
+            && request.resource.data.phone == matchingInvite().phone
+            && request.resource.data.createdBy == matchingInvite().createdBy)
+          || (!hasMatchingInvite()
+            && request.resource.data.status == 'active'
+            && request.resource.data.createdBy == request.auth.uid)
+        );
+    }
+
+    // One pending store request per wholesaler. storeRequestSlots/{uid}
+    // names the wholesaler's latest request; a new request must move the slot
+    // onto itself in the same batch, and the slot only moves once the request
+    // it names has been approved or rejected.
+    function isValidStoreRequestSlot(ownerId) {
+      return request.resource.data.keys().hasAll(['requestId', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['requestId', 'updatedAt'])
+        && request.resource.data.requestId is string
+        && request.resource.data.requestId.size() >= 1
+        && request.resource.data.requestId.size() <= 128
+        && request.resource.data.updatedAt == request.time
+        && !exists(/databases/$(database)/documents/storeRequests/$(request.resource.data.requestId))
+        && getAfter(/databases/$(database)/documents/storeRequests/$(request.resource.data.requestId)).data.ownerId == ownerId
+        && getAfter(/databases/$(database)/documents/storeRequests/$(request.resource.data.requestId)).data.status == 'pending';
     }
 
     match /users/{uid} {
@@ -562,6 +646,8 @@ service cloud.firestore {
           && request.resource.data.claimedBy == request.auth.uid
           && request.resource.data.registeredAt == request.time
           && request.resource.data.updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          && existsAfter(/databases/$(database)/documents/businesses/$(request.auth.uid))
         );
       allow delete: if isController();
     }
@@ -622,7 +708,10 @@ service cloud.firestore {
         && isValidStoreRequest(request.resource.data)
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        // The slot write in the same batch is what limits a wholesaler to
+        // one pending request; see isValidStoreRequestSlot.
+        && getAfter(/databases/$(database)/documents/storeRequestSlots/$(request.auth.uid)).data.requestId == requestId;
 
       // Only a controller reviews a request, and only once. A wholesaler
       // cannot approve their own application.
@@ -639,6 +728,16 @@ service cloud.firestore {
         && request.resource.data.reviewedAt == request.time
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /storeRequestSlots/{ownerId} {
+      allow read: if isController() || ownsBusiness(ownerId);
+      allow create: if ownsBusiness(ownerId)
+        && isValidStoreRequestSlot(ownerId);
+      allow update: if ownsBusiness(ownerId)
+        && isValidStoreRequestSlot(ownerId)
+        && get(/databases/$(database)/documents/storeRequests/$(resource.data.requestId)).data.status != 'pending';
       allow delete: if false;
     }
 
@@ -663,7 +762,8 @@ service cloud.firestore {
         && isValidStoreCustomer(request.resource.data, linkId)
         && ownsWritableStore(resource.data.storeId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'openingBalance', 'notes', 'active', 'updatedAt'
+          'openingBalance', 'notes', 'active', 'creditLimit', 'promiseDate',
+          'updatedAt'
         ])
         && uidNotModified(resource.data.ownerId, request.resource.data.ownerId)
         && request.resource.data.storeId == resource.data.storeId
@@ -678,10 +778,13 @@ service cloud.firestore {
       allow create: if ownsBusiness(request.resource.data.ownerId)
         && uidUnchanged(request.resource.data.ownerId)
         && isValidCustomer(request.resource.data)
+        && request.resource.data.active is bool
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if ownsBusiness(resource.data.ownerId)
         && isValidCustomer(request.resource.data)
+        // A stored status may change but never be removed again.
+        && (!('active' in resource.data) || 'active' in request.resource.data)
         && uidNotModified(
           resource.data.ownerId,
           request.resource.data.ownerId
@@ -707,6 +810,8 @@ service cloud.firestore {
           request.resource.data.customerId,
           request.resource.data.ownerId
         )
+        && customerIsActive(request.resource.data.customerId)
+        && request.resource.data.date <= request.time
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
@@ -714,6 +819,13 @@ service cloud.firestore {
       // move money from one store's books into another's.
       allow update: if ownsBusiness(resource.data.ownerId)
         && isValidTransaction(request.resource.data)
+        // A future date is refused only when it is being set. An entry that
+        // already carries one (saved from a phone whose clock ran ahead)
+        // must stay correctable without forcing a new date on it.
+        && (
+          request.resource.data.date == resource.data.date
+          || request.resource.data.date <= request.time
+        )
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'customerId', 'type', 'description', 'amount', 'date',
           'paymentMethod', 'updatedAt'
@@ -729,9 +841,12 @@ service cloud.firestore {
         // requires the destination customer to be an active store member.
         && (
           request.resource.data.customerId == resource.data.customerId
-          || isActiveStoreMember(
-            resource.data.storeId,
-            request.resource.data.customerId
+          || (
+            isActiveStoreMember(
+              resource.data.storeId,
+              request.resource.data.customerId
+            )
+            && customerIsActive(request.resource.data.customerId)
           )
         )
         && customerBelongsToOwner(

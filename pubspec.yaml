@@ -9,12 +9,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   cloud_firestore: ^6.7.1
   firebase_auth: ^6.5.2
   firebase_core: ^4.12.1
   cupertino_icons: ^1.0.8
   intl: ^0.20.2
   url_launcher: ^6.3.2
+  firebase_crashlytics: ^5.2.6
+  share_plus: ^13.3.1
+  pdf: ^3.13.1
+  local_auth: ^3.0.2
+  shared_preferences: ^2.5.6
+  local_auth_android: ^2.3.0
 
 dev_dependencies:
   flutter_test:
@@ -23,3 +31,23 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true
+  # Inter, the brand typeface (SIL Open Font License, assets/fonts/OFL.txt).
+  # Latin subset; Bangla and the taka sign fall back to Noto Sans Bengali.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Inter-Black.ttf
+          weight: 900
+  assets:
+    - assets/fonts/OFL.txt

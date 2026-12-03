@@ -1,8 +1,104 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 
+import 'l10n/l10n.dart';
 import 'theme.dart';
+
+/// The WholesaleMate mark: a bound ledger with its spine on the left and three
+/// lines of entries, the last one shorter.
+///
+/// The geometry is the Android launcher icon's
+/// (`android/app/src/main/res/drawable/ic_launcher_foreground.xml`), so the
+/// mark inside the app is the one on the home screen and in the store.
+class LedgerGlyph extends StatelessWidget {
+  const LedgerGlyph({
+    required this.height,
+    this.color = Colors.white,
+    super.key,
+  });
+
+  /// Height of the book. Its width follows the drawing's 44:48 proportion.
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(height * 44 / 48, height),
+      painter: _LedgerGlyphPainter(color),
+    );
+  }
+}
+
+class _LedgerGlyphPainter extends CustomPainter {
+  const _LedgerGlyphPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // One unit of the launcher drawing, whose book is 44 wide and 48 tall.
+    final u = size.height / 48;
+    Rect bar(double left, double top, double width, double height) =>
+        Rect.fromLTWH(left * u, top * u, width * u, height * u);
+    // Even-odd fill cuts the spine and the three entry lines out of the book.
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(
+        RRect.fromRectAndRadius(bar(0, 0, 44, 48), Radius.circular(5 * u)),
+      )
+      ..addRect(bar(7, 0, 4, 48))
+      ..addRect(bar(17, 11, 19, 4))
+      ..addRect(bar(17, 21, 19, 4))
+      ..addRect(bar(17, 31, 13, 4));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LedgerGlyphPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// The logo tile: the white ledger on flat Ledger Violet, with corners at 29%
+/// of its side. [glow] adds the soft violet shadow used only for the large
+/// tile on the sign-in and splash screens.
+class BrandTile extends StatelessWidget {
+  const BrandTile({this.size = 38, this.glow = false, super.key});
+
+  final double size;
+  final bool glow;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.brandSolid,
+        borderRadius: BorderRadius.circular(size * AppTheme.radiusTileRatio),
+        boxShadow: glow
+            ? [
+                BoxShadow(
+                  color: palette.brandSolid.withValues(alpha: 0.24),
+                  blurRadius: size * 0.43,
+                  offset: Offset(0, size * 0.18),
+                ),
+              ]
+            : null,
+      ),
+      child: LedgerGlyph(height: size * 0.6),
+    );
+  }
+}
 
 /// [pending] means the change is safely on the device but the server has not
 /// confirmed it yet, so it must not be reported as a completed save.
@@ -18,6 +114,11 @@ void showAppMessage(
   VoidCallback? onAction,
   Duration? duration,
 }) {
+  // Callers often report the outcome of an await; by then the page that
+  // started the work may be gone, and looking up its messenger would throw.
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
   final palette = context.palette;
   final (Color background, IconData icon) = switch (tone) {
     MessageTone.success => (palette.payment, Icons.check_circle_outline),
@@ -26,7 +127,7 @@ void showAppMessage(
     MessageTone.neutral => (palette.navSurface, Icons.info_outline),
   };
   final foreground = onAccent(background);
-  ScaffoldMessenger.of(context)
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
@@ -85,25 +186,17 @@ class PageHeader extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // A flat Ledger Violet accent rule; the brand uses no gradients
+            // or glows outside the large logo tile.
             Container(
               width: 4,
-              height: 42,
+              height: 40,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [palette.brand, palette.brandSolid],
-                ),
-                borderRadius: BorderRadius.circular(99),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.brand.withValues(alpha: 0.24),
-                    blurRadius: 10,
-                  ),
-                ],
+                color: palette.brandSolid,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(width: 13),
+            const SizedBox(width: AppSpace.s3),
             Flexible(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,9 +208,9 @@ class PageHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: compact
                         ? context.texts.headlineSmall
-                        : context.texts.headlineMedium?.copyWith(fontSize: 27),
+                        : context.texts.headlineMedium,
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: AppSpace.s1),
                   Text(
                     subtitle,
                     maxLines: 2,
@@ -134,8 +227,8 @@ class PageHeader extends StatelessWidget {
 
         if (actions.isEmpty) return heading;
         final actionRow = Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: AppSpace.s3,
+          runSpacing: AppSpace.s3,
           children: actions,
         );
         if (compact) {
@@ -183,11 +276,11 @@ class SectionHeader extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(
               color: palette.brand.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             ),
-            child: Icon(icon, size: 18, color: palette.brand),
+            child: Icon(icon, size: 20, color: palette.brand),
           ),
-          const SizedBox(width: 11),
+          const SizedBox(width: AppSpace.s3),
         ],
         Expanded(
           child: Column(
@@ -195,7 +288,7 @@ class SectionHeader extends StatelessWidget {
             children: [
               Text(title, style: context.texts.titleMedium),
               if (subtitle != null) ...[
-                const SizedBox(height: 1),
+                const SizedBox(height: 2),
                 Text(
                   subtitle!,
                   style: context.texts.bodySmall?.copyWith(
@@ -206,7 +299,10 @@ class SectionHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        if (trailing != null) ...[
+          const SizedBox(width: 12),
+          Flexible(child: trailing!),
+        ],
       ],
     );
   }
@@ -278,6 +374,14 @@ class _AppSearchFieldState extends State<AppSearchField> {
     });
   }
 
+  /// Pressing the keyboard's search key should show results at once rather
+  /// than waiting out the debounce.
+  void _submit(String value) {
+    _timer?.cancel();
+    _lastValue = value;
+    widget.onChanged(value);
+  }
+
   void _clear() {
     _timer?.cancel();
     // Suppress the controller listener's debounced callback; a clear action is
@@ -300,13 +404,15 @@ class _AppSearchFieldState extends State<AppSearchField> {
     return TextField(
       controller: _controller,
       textInputAction: TextInputAction.search,
+      onSubmitted: _submit,
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       decoration: InputDecoration(
         hintText: widget.hintText,
         prefixIcon: const Icon(Icons.search, size: 20),
         suffixIcon: _hasText
             ? IconButton(
                 onPressed: _clear,
-                tooltip: 'Clear search',
+                tooltip: context.l10n.widgetClearSearch,
                 icon: const Icon(Icons.close, size: 18),
               )
             : null,
@@ -343,30 +449,21 @@ class EmptyState extends StatelessWidget {
               height: 76,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    palette.brand.withValues(alpha: 0.14),
-                    palette.brand.withValues(alpha: 0.04),
-                  ],
-                ),
+                color: context.colors.primaryContainer,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: palette.brand.withValues(alpha: 0.16),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: palette.brand.withValues(alpha: 0.09),
-                    blurRadius: 24,
-                  ),
-                ],
               ),
               child: Icon(icon, size: 32, color: palette.brand),
             ),
-            const SizedBox(height: 20),
-            Text(title, style: context.texts.titleLarge),
-            const SizedBox(height: 7),
+            const SizedBox(height: AppSpace.s5),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: context.texts.titleLarge,
+              ),
+            ),
+            const SizedBox(height: AppSpace.s2),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
               child: Text(
@@ -395,24 +492,33 @@ class ErrorStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final text = error.toString();
-    final isPermission = text.toLowerCase().contains('permission');
-    final isOffline = text.toLowerCase().contains('unavailable') ||
-        text.toLowerCase().contains('network');
+    // Prefer the structured Firebase code; fall back to the message text for
+    // plain exceptions and strings.
+    final code = error is FirebaseException
+        ? (error as FirebaseException).code.toLowerCase()
+        : '';
+    final text = '$code ${error.toString().toLowerCase()}';
+    final isPermission = code == 'permission-denied' ||
+        code == 'unauthenticated' ||
+        text.contains('permission');
+    final isOffline = !isPermission &&
+        (code == 'unavailable' ||
+            code == 'deadline-exceeded' ||
+            code == 'network-request-failed' ||
+            text.contains('unavailable') ||
+            text.contains('network'));
 
+    final l10n = context.l10n;
     final title = isPermission
-        ? 'You do not have access to this data'
+        ? l10n.widgetErrorNoAccessTitle
         : isOffline
-            ? 'No connection to Firebase'
-            : 'Could not load business data';
+            ? l10n.widgetErrorOfflineTitle
+            : l10n.widgetErrorLoadTitle;
     final message = isPermission
-        ? 'Your account cannot open this information right now. Sign in again '
-            'or ask your controller to check the account access.'
+        ? l10n.widgetErrorNoAccessMessage
         : isOffline
-            ? 'Check the internet connection. The ledger reloads automatically '
-                'once the connection returns.'
-            : 'The business data could not be loaded. Please try again. If the '
-                'problem continues, contact support.';
+            ? l10n.widgetErrorOfflineMessage
+            : l10n.widgetErrorLoadMessage;
 
     return Center(
       child: SingleChildScrollView(
@@ -423,7 +529,7 @@ class ErrorStateView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(AppSpace.s5),
                 decoration: BoxDecoration(
                   color: context.colors.errorContainer,
                   shape: BoxShape.circle,
@@ -434,7 +540,7 @@ class ErrorStateView extends StatelessWidget {
                   color: context.colors.error,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpace.s4),
               Text(
                 title,
                 textAlign: TextAlign.center,
@@ -452,7 +558,7 @@ class ErrorStateView extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try again'),
+                  label: Text(l10n.commonTryAgain),
                 ),
               ],
             ],
@@ -487,7 +593,7 @@ class LoadingListSkeleton extends StatelessWidget {
 
     return IgnorePointer(
       child: Semantics(
-        label: 'Loading',
+        label: context.l10n.widgetLoading,
         child: ListView(
           padding: const EdgeInsets.symmetric(vertical: 4),
           children: [
@@ -505,7 +611,7 @@ class LoadingListSkeleton extends StatelessWidget {
               Row(
                 children: [
                   block(44, width: 44, radius: 22),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpace.s3),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -516,11 +622,11 @@ class LoadingListSkeleton extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpace.s3),
                   block(12, width: 64),
                 ],
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: AppSpace.s6),
             ],
           ],
         ),
@@ -563,98 +669,102 @@ class _StatCardState extends State<StatCard> {
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedScale(
         scale: _hovered && widget.onTap != null ? 1.012 : 1,
-        duration: AppTheme.motionFast,
+        duration: context.motionFast,
         curve: Curves.easeOutCubic,
         child: Card(
           elevation: _hovered && widget.onTap != null ? 3 : null,
-          child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  widget.color.withValues(alpha: 0.065),
-                  Colors.transparent,
-                  Colors.transparent,
-                ],
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+              padding: EdgeInsets.all(
+                context.isCompact ? AppSpace.s4 : AppSpace.s5,
               ),
-            ),
-            child: InkWell(
-              onTap: widget.onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(9),
-                          decoration: BoxDecoration(
-                            color: widget.color.withValues(alpha: 0.13),
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: widget.color.withValues(alpha: 0.08),
-                            ),
-                          ),
-                          child: Icon(
-                            widget.icon,
-                            size: 19,
-                            color: widget.color,
-                          ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      // The badge repeats the label's meaning in its colour: brand for
+                      // dues, sell for sales, payment for payments.
+                      final badge = Container(
+                        padding: const EdgeInsets.all(AppSpace.s2),
+                        decoration: BoxDecoration(
+                          color: widget.color.withValues(alpha: 0.12),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusSmall),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            widget.label,
-                            style: context.texts.bodySmall?.copyWith(
-                              color: palette.subtle,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (widget.onTap != null)
-                          AnimatedSlide(
-                            offset:
-                                _hovered ? const Offset(0.12, 0) : Offset.zero,
-                            duration: AppTheme.motionFast,
-                            child: Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 17,
-                              color: palette.subtle,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 15),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        widget.value,
-                        style: context.texts.headlineSmall?.copyWith(
-                          fontSize: 25,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    if (widget.helper != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        widget.helper!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        child: Icon(widget.icon, size: 20, color: widget.color),
+                      );
+                      final label = Text(
+                        widget.label,
                         style: context.texts.bodySmall?.copyWith(
                           color: palette.subtle,
-                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
                         ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      );
+                      final arrow = widget.onTap == null
+                          ? null
+                          : AnimatedSlide(
+                              offset: _hovered
+                                  ? const Offset(0.12, 0)
+                                  : Offset.zero,
+                              duration: context.motionFast,
+                              child: Icon(
+                                Icons.arrow_forward,
+                                size: 18,
+                                color: palette.subtle,
+                              ),
+                            );
+                      // On a narrow card the label gets the full width under the badge,
+                      // so words never break part-way.
+                      if (constraints.maxWidth < 150) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              badge,
+                              const Spacer(),
+                              if (arrow != null) arrow
+                            ]),
+                            const SizedBox(height: AppSpace.s3),
+                            label,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          badge,
+                          const SizedBox(width: AppSpace.s3),
+                          Expanded(child: label),
+                          if (arrow != null) arrow,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpace.s4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      widget.value,
+                      style: context.texts.headlineSmall,
+                    ),
+                  ),
+                  if (widget.helper != null) ...[
+                    const SizedBox(height: AppSpace.s1),
+                    Text(
+                      widget.helper!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.texts.bodySmall?.copyWith(
+                        color: palette.subtle,
                       ),
-                    ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ),
@@ -681,27 +791,39 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // StatusTag: 28px tall, chip corners, 12px bold, sentence case. The
+    // label always names the state; the tint only repeats it.
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      constraints: const BoxConstraints(minHeight: 28),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s3,
+        vertical: AppSpace.s1,
+      ),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppTheme.radiusChip),
         border: Border.all(color: color.withValues(alpha: 0.12)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 5),
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: AppSpace.s1),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
+          // Flexible so a long Bangla label or large text ellipsises inside
+          // a narrow row instead of overflowing it.
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                height: 1.33,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -726,6 +848,7 @@ class AdaptiveCardGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
@@ -746,12 +869,14 @@ class AdaptiveCardGrid extends StatelessWidget {
 }
 
 /// Asks for confirmation before an action the user cannot undo from the UI.
+///
+/// [cancelLabel] defaults to the translated "Cancel".
 Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String message,
   required String confirmLabel,
-  String cancelLabel = 'Cancel',
+  String? cancelLabel,
   bool destructive = false,
 }) async {
   final result = await showDialog<bool>(
@@ -767,7 +892,7 @@ Future<bool> confirmAction(
           shape: BoxShape.circle,
         ),
         child: Icon(
-          destructive ? Icons.warning_amber_rounded : Icons.help_outline,
+          destructive ? Icons.warning_amber_outlined : Icons.help_outline,
           color: destructive
               ? dialogContext.colors.error
               : dialogContext.colors.primary,
@@ -785,7 +910,7 @@ Future<bool> confirmAction(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
-          child: Text(cancelLabel),
+          child: Text(cancelLabel ?? dialogContext.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, true),

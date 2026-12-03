@@ -1,0 +1,125 @@
+/* WholesaleMate web pages: the brand book's tokens (docs/brand/tokens.json). */
+@font-face {
+  font-family: "Inter var";
+  src: url("fonts/inter-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --canvas: #f5f6fa;
+  --surface: #ffffff;
+  --ink: #1c1b1f;
+  --subtle: #5c6178;
+  --hairline: #e3e5ef;
+  --brand: #5648d8;
+  --brand-solid: #6559e8;
+  --on-brand: #ffffff;
+  --brand-container: #e7e4ff;
+  --on-brand-container: #221b6b;
+  --impact-forest: #194538;
+  --radius-control: 14px;
+  --radius-lg: 24px;
+  --shadow-card: 0 1px 3px rgba(17, 24, 39, 0.12);
+  font-family: "Inter var", Inter, "Noto Sans Bengali", Roboto, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0e1119;
+    --surface: #171b26;
+    --ink: #e5e1e6;
+    --subtle: #a6abc2;
+    --hairline: #2a2e3f;
+    --brand: #9e93ff;
+    --brand-solid: #9e93ff;
+    --on-brand: #14103a;
+    --brand-container: #30287c;
+    --on-brand-container: #e4e0ff;
+    --impact-forest: #f7f6ef;
+    --shadow-card: none;
+  }
+}
+
+body { margin: 0; background: var(--canvas); }
+
+main {
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 40px auto;
+  padding: 40px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+/* Lines of about 70 characters. */
+main > :not(nav):not(header) { max-width: 68ch; }
+
+header { margin-bottom: 32px; }
+.lockup { display: block; height: 40px; width: auto; }
+.lockup-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .lockup-light { display: none; }
+  .lockup-dark { display: block; }
+}
+
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 24px; }
+a { color: var(--brand); overflow-wrap: anywhere; text-underline-offset: 0.15em; }
+a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+
+h1, h2 { font-weight: 800; font-feature-settings: "tnum"; color: var(--ink); }
+h1 { font-size: clamp(2rem, 7vw, 2.25rem); line-height: 1.08; letter-spacing: -0.033em; margin: 0 0 8px; }
+h2 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -0.016em; margin: 32px 0 8px; }
+p, li { margin: 12px 0; }
+li { margin: 8px 0; }
+
+.muted { color: var(--subtle); }
+
+/* Primary button. */
+.action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 12px 20px;
+  border-radius: var(--radius-control);
+  background: var(--brand-solid);
+  color: var(--on-brand);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+}
+.action:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* Info notice. */
+.notice {
+  background: var(--brand-container);
+  color: var(--on-brand-container);
+  border-radius: var(--radius-control);
+  padding: 20px;
+}
+.notice a:not(.action) { color: var(--on-brand-container); }
+
+/* Endorsement: "A product of" in subtle, Impact Sol in its own Forest. */
+footer.endorsement {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--subtle);
+}
+footer.endorsement strong { color: var(--impact-forest); font-weight: 700; }
+footer.endorsement a { color: inherit; }
+
+@media (max-width: 600px) {
+  main { margin: 0; border: 0; border-radius: 0; padding: 24px; box-shadow: none; }
+}

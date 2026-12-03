@@ -1,0 +1,2506 @@
+{
+  "@@locale": "en",
+  "appName": "WholesaleMate",
+  "@appName": {
+    "description": "Brand name. Never translate."
+  },
+  "appearanceDark": "Dark",
+  "appearanceLight": "Light",
+  "appearanceSystem": "Same as phone",
+  "appearanceTitle": "Appearance",
+  "auditAuthActionFailed": "That did not work. Check your connection and try again.",
+  "auditAuthAlreadyChanged": "{name} was already changed, perhaps on another phone. The list shows its current status.",
+  "@auditAuthAlreadyChanged": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "auditAuthChangeQueued": "No reply from the server yet. The change is saved on this phone and finishes when the connection returns. Check the list before trying again.",
+  "auditAuthClearFilters": "Clear search and filters",
+  "auditAuthLateRefused": "The server refused a change made earlier. Check the list and try again.",
+  "auditAuthReactivateStoreNamed": "Reactivate {store}",
+  "@auditAuthReactivateStoreNamed": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "auditAuthRequestsUnavailable": "Store requests could not be loaded, so some may be waiting.",
+  "auditAuthSaving": "Saving…",
+  "auditAuthSending": "Sending…",
+  "auditAuthSendingReset": "Sending reset email…",
+  "auditAuthStillConnecting": "Still connecting… Check your internet connection. Your account opens as soon as it loads, or you can sign out and try later.",
+  "auditAuthSuspendStoreNamed": "Suspend {store}",
+  "@auditAuthSuspendStoreNamed": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "audithomeSearchEntriesHint": "Search shop, description, method or amount",
+  "audithomeStoreSwitcherTooltip": "Switch store (showing {store})",
+  "@audithomeStoreSwitcherTooltip": {
+    "description": "Tooltip on the icon-only store switcher in the navigation rail.",
+    "placeholders": {
+      "store": {
+        "type": "String",
+        "description": "Store name, or 'All stores'."
+      }
+    }
+  },
+  "authAccountCreatedVerify": "Account created. Verify the email we sent, then return here to continue.",
+  "authAccountEmail": "Account email",
+  "authAccountNotice": "Account notice",
+  "authActivationNote": "After you verify your email, add your business. Customers, sales and dues open once Impact Sol approves your first store request.",
+  "authAlreadyVerified": "This email address is already verified, so no new email was sent. Tap “{action}” to continue.",
+  "@authAlreadyVerified": {
+    "description": "Shown after Resend when the address turned out to be verified already. {action} is the label of the button that continues.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "authApprovalInProgress": "Approval in progress",
+  "authApprovalRefreshes": "Approval status refreshes automatically. You can safely leave this screen open.",
+  "authBusinessDetailsBody": "Impact Sol sees these details with your account. Next, request your first store; customers and sales open once it is approved.",
+  "authBusinessDetailsEyebrow": "Email verified",
+  "authBusinessDetailsTitle": "Tell us about your business",
+  "authBusinessName": "Business name",
+  "authBusinessPhone": "Mobile number",
+  "authCheckingVerification": "Checking verification…",
+  "authCompleteInvitation": "Create account",
+  "authConfirmPassword": "Confirm password",
+  "authCopy": "Copy",
+  "authCreateAccount": "Create account",
+  "authCreateLoginBody": "Sign up with your email and a password of your own. If a controller invited you, use the invited email.",
+  "authCreateLoginTitle": "Create your wholesaler account",
+  "authCreatePassword": "Create password",
+  "authCreateWorkspace": "Create my workspace",
+  "authCreatingAccount": "Creating account…",
+  "authCreatingAccountSemantics": "Creating account. Please wait.",
+  "authCreatingWorkspace": "Creating your workspace…",
+  "authEmailDeveloper": "Email {name} at {email}",
+  "@authEmailDeveloper": {
+    "description": "Screen reader label for the developer credit link.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authEmailLabel": "Email: {email}",
+  "@authEmailLabel": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authEnterAccountEmail": "Enter the account email.",
+  "authEnterBusinessName": "Enter your business name.",
+  "authEnterInvitedEmail": "Enter your email.",
+  "authEnterPassword": "Enter your password.",
+  "authEnterUsername": "Enter your username or email.",
+  "authEnterValidEmail": "Enter a valid email.",
+  "authEnterValidEmailAddress": "Enter a valid email address.",
+  "authEnterYourName": "Enter your name.",
+  "authFeatureDues": "Due tracking with WhatsApp reminders",
+  "authFeatureLedgers": "Customer ledgers with a running balance",
+  "authFeatureTotals": "Daily sales and collection totals",
+  "authForgotPassword": "Forgot password?",
+  "authHideConfirmation": "Hide confirmation password",
+  "authHidePassword": "Hide password",
+  "authIncompleteMessage": "Your account is active, but its business workspace is not connected yet. Ask your controller to finish the setup.",
+  "authIncompleteTitle": "Business profile is incomplete",
+  "authInvitationOnly": "Free to sign up",
+  "authInvitedByController": "New to WholesaleMate?",
+  "authInvitedEmail": "Email",
+  "authMarketingBody": "Track every retailer, credit sale, collection and outstanding due from any device.",
+  "authMarketingHeadline": "Your wholesale business,\nclearly managed.",
+  "authMarketingTag": "Wholesale operations, simplified",
+  "authPassword": "Password",
+  "authPasswordStrength": "Password strength: {label}",
+  "@authPasswordStrength": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "authPasswordTooShort": "Use at least 8 characters.",
+  "authPasswordsDoNotMatch": "Passwords do not match.",
+  "authPendingMessage": "Your registration is complete. Your controller needs to activate the account before you can open the ledger.",
+  "authPendingTitle": "Waiting for controller approval",
+  "authPreparingWorkspace": "Preparing your workspace",
+  "authProductOf": "A product of",
+  "@authProductOf": {
+    "description": "Shown before the company name Impact Sol."
+  },
+  "authProfileErrorMessage": "We could not securely load your WholesaleMate access profile. Check your connection, then sign out and try again.",
+  "authProfileErrorTitle": "Account access could not be verified",
+  "authRegistrationErrorSemantics": "Registration error: {message}",
+  "@authRegistrationErrorSemantics": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "authRegistrationFailed": "Could not complete registration. Check your connection and try again.",
+  "authResendVerification": "Resend verification email",
+  "authResetBody": "Firebase sends a secure reset link to the account email. The link expires after a short time.",
+  "authResetFailed": "Could not send the reset email. Please try again.",
+  "authResetSent": "If {email} has an account, a reset link will arrive shortly. Check the inbox and spam folder.",
+  "@authResetSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authResetTitle": "Reset your password",
+  "authReturnToSignIn": "Return to sign in",
+  "authSecureWorkspace": "Secure workspace",
+  "authSecuredByFirebase": "Secured by Firebase Authentication",
+  "authSendResetEmail": "Send reset email",
+  "authSendingVerification": "Sending verification…",
+  "authSessionErrorMessage": "WholesaleMate could not securely check your sign-in status. Sign out, then try signing in again.",
+  "authSessionErrorTitle": "We could not verify your session",
+  "authShowConfirmation": "Show confirmation password",
+  "authShowPassword": "Show password",
+  "authSignIn": "Sign in",
+  "authSignInErrorSemantics": "Sign-in error: {message}",
+  "@authSignInErrorSemantics": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "authSignInFailed": "Could not sign in. Please try again.",
+  "authSignInSubtitle": "Use your controller or wholesaler credentials.",
+  "authSignOutConnectionFailed": "We could not sign you out. Check your connection and try again.",
+  "authSignOutFailed": "Could not sign out. Please try again.",
+  "authSignedInAs": "Signed in as {email}",
+  "@authSignedInAs": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authSigningInSemantics": "Signing in. Please wait.",
+  "authSigningOut": "Signing out…",
+  "authSplashSemantics": "WholesaleMate. Preparing your workspace.",
+  "@authSplashSemantics": {
+    "description": "Screen reader label for the loading screen."
+  },
+  "authStarting": "Starting…",
+  "authStartupFailedBody": "Check your internet connection and try again. If the problem continues, contact support.",
+  "authStartupFailedTitle": "WholesaleMate could not start",
+  "authStrengthGood": "Good",
+  "authStrengthStrong": "Strong",
+  "authStrengthWeak": "Weak",
+  "authSuspendedMessage": "Your controller has paused access to this account. Contact them to review the account and restore access.",
+  "authSuspendedTitle": "Account suspended",
+  "authTitleAndMessage": "{title}. {message}",
+  "@authTitleAndMessage": {
+    "description": "Screen reader label joining an account notice title and its message.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "authUseDifferentAccount": "Use a different account",
+  "authUsernameOrEmail": "Username or email",
+  "authVerificationResendFailed": "Could not resend the verification email. Please try again.",
+  "authVerificationResent": "A new verification email was sent.",
+  "authVerifiedCompleting": "Email verified. Setting up your account…",
+  "authVerifiedFinishRegistration": "I verified — continue",
+  "authVerifiedMyEmail": "I verified my email",
+  "authVerifiedRefreshing": "Email verified. Refreshing your access…",
+  "authVerifyBody": "Open the verification link Firebase sent to {email}. Then return here to continue.",
+  "@authVerifyBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authVerifyBodyNoEmail": "Open the verification link Firebase sent to your email address. Then return here to securely finish the invitation.",
+  "@authVerifyBodyNoEmail": {
+    "description": "Shown when the account email is unknown."
+  },
+  "authVerifyCheckFailed": "Could not check verification. Check your connection and try again.",
+  "authVerifyTitle": "Verify your email",
+  "authYourName": "Your name",
+  "calcAdd": "Add",
+  "calcBackspace": "Backspace",
+  "calcClear": "Clear",
+  "calcClearCalculation": "Clear calculation",
+  "calcCopyResult": "Copy result",
+  "calcCurrentAmount": "Current amount",
+  "calcDecimalPoint": "Decimal point",
+  "calcDivide": "Divide",
+  "calcDivideByZero": "Cannot divide by zero",
+  "calcEquals": "Calculate result",
+  "calcError": "Calculation error",
+  "calcHistoryEmptyMessage": "Completed calculations stay here during this session.",
+  "calcHistoryEmptyTitle": "No calculations yet",
+  "calcHistorySavedCount": "{count} saved this session",
+  "@calcHistorySavedCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "calcHistorySessionOnly": "Saved only for this session",
+  "calcHistoryTitle": "Recent calculations",
+  "calcMultiply": "Multiply",
+  "calcPercent": "Percent",
+  "calcResultCopied": "Copied {amount}. Paste it into an amount box.",
+  "@calcResultCopied": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "calcSubtitle": "Quick totals without leaving your ledger",
+  "calcSubtract": "Subtract",
+  "calcTapToReuse": "Tap a result to use it again",
+  "calcTitle": "Accounting calculator",
+  "calcToggleSign": "Toggle positive or negative",
+  "calcTooLarge": "Result is too large",
+  "calcUseHistory": "Use {expression}, result {result}",
+  "@calcUseHistory": {
+    "placeholders": {
+      "expression": {
+        "type": "String"
+      },
+      "result": {
+        "type": "String"
+      }
+    }
+  },
+  "commonAdvance": "Advance",
+  "commonCancel": "Cancel",
+  "commonClose": "Close",
+  "commonCollected": "Collected",
+  "commonDue": "Due",
+  "commonEdit": "Edit",
+  "commonOff": "Off",
+  "commonOn": "On",
+  "commonPayment": "Payment",
+  "commonPayments": "Payments",
+  "commonSale": "Sale",
+  "commonSales": "Sales",
+  "commonSettled": "Settled",
+  "commonSignOut": "Sign out",
+  "commonToday": "Today",
+  "commonTryAgain": "Try again",
+  "commonYesterday": "Yesterday",
+  "controllerAccountCountPill": "{count, plural, =1{1 ACCOUNT} other{{count} ACCOUNTS}}",
+  "@controllerAccountCountPill": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerAccountsMatch": "{shown} of {total, plural, =1{1 account matches} other{{total} accounts match}} this view.",
+  "@controllerAccountsMatch": {
+    "placeholders": {
+      "shown": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerAccountsSubtitle": "Search, review and manage every wholesaler account.",
+  "controllerActivate": "Activate",
+  "controllerActivateAccount": "Activate account",
+  "controllerActivateWholesalerMessage": "{name} will regain access to its dashboard and business data immediately.",
+  "@controllerActivateWholesalerMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerActivateWholesalerTitle": "Activate wholesaler?",
+  "controllerActiveAccounts": "Active accounts",
+  "controllerActiveOfTotal": "{active} of {total} active",
+  "@controllerActiveOfTotal": {
+    "placeholders": {
+      "active": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerAllReviewed": "All accounts reviewed",
+  "controllerAppLock": "App lock",
+  "controllerApproveStore": "Approve store",
+  "controllerApproveStoreMessage": "The store opens immediately and the wholesaler can start recording sales, payments and customers against its own ledger.",
+  "controllerApproveStoreTitle": "Approve {store}?",
+  "@controllerApproveStoreTitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerAwaitingApprovalPill": "{count} awaiting approval",
+  "@controllerAwaitingApprovalPill": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerBusinessName": "Business name",
+  "controllerCancelInvite": "Cancel invitation",
+  "controllerCancelInviteMessage": "{email} will no longer be able to register. You can create a new invitation for the same email later.",
+  "@controllerCancelInviteMessage": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerCancelInviteTitle": "Cancel invitation?",
+  "controllerCombinedDue": "Combined outstanding due",
+  "controllerCombinedDueTap": "Tap to calculate across every store",
+  "controllerCreateInvite": "Create invitation",
+  "controllerCustomersAcrossStores": "{customers, plural, =1{1 active retail customer} other{{customers} active retail customers}} across {stores, plural, =1{1 store} other{{stores} stores}}",
+  "@controllerCustomersAcrossStores": {
+    "placeholders": {
+      "customers": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "stores": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerEditDialogTitle": "Edit wholesaler profile",
+  "controllerEditProfile": "Edit profile",
+  "controllerEmail": "Email",
+  "controllerEmailLockedHelper": "The authentication email cannot be changed on the free plan.",
+  "controllerFieldRequired": "{field} is required.",
+  "@controllerFieldRequired": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerFieldTooLong": "{field} must be {max} characters or fewer.",
+  "@controllerFieldTooLong": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerFiguresFailed": "Couldn't load the figures.",
+  "controllerFiguresLoad": "Show customers, sales and dues",
+  "controllerFiguresLoading": "Calculating…",
+  "controllerFiguresRefresh": "Refresh figures",
+  "controllerFilterAll": "All",
+  "controllerHeroSubtitle": "Approve access, monitor live ledger health and manage every wholesaler from one workspace.",
+  "controllerHeroTitle": "System controller",
+  "controllerInactiveCount": "{count} inactive",
+  "@controllerInactiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerInvalidEmail": "Enter a valid email address.",
+  "controllerInviteCancelled": "Invitation cancelled.",
+  "controllerInviteCreated": "Invitation created for {email}. Ask them to open the app and select \"Complete wholesaler invitation\", then verify that email.",
+  "@controllerInviteCreated": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerInviteDialogTitle": "Invite a wholesaler",
+  "controllerInviteTip": "No temporary password needed. The wholesaler sets their own password with this email, then waits for your approval.",
+  "controllerInviteWholesaler": "Invite wholesaler",
+  "controllerInvitedOn": "Invited {date} • waiting for registration",
+  "@controllerInvitedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerJoinedOn": "Joined {date}",
+  "@controllerJoinedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerKeepInvite": "Keep invitation",
+  "controllerKeepPending": "Keep pending",
+  "controllerLoginEmail": "Sign-in email",
+  "controllerLoginEmailHelper": "The wholesaler must register with this exact address.",
+  "controllerManageBusiness": "Manage {name}",
+  "@controllerManageBusiness": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerMetricDue": "Outstanding due",
+  "controllerMetricRetailCustomers": "Retail customers",
+  "controllerMetricSales": "Sales recorded",
+  "controllerMetricStores": "Stores",
+  "controllerMetricTransactions": "Transactions",
+  "controllerNoAccountsMessage": "Invite a wholesaler by email. They create their own password, verify the inbox, then you activate the account here.",
+  "controllerNoAccountsTitle": "No wholesaler accounts yet",
+  "controllerNoMatchesMessage": "Try a different search term or status filter.",
+  "controllerNoMatchesTitle": "No matching accounts",
+  "controllerNoStoreYet": "No store yet.",
+  "controllerNotRegisteredYet": "Not registered yet",
+  "controllerNowActive": "{name} is now active.",
+  "@controllerNowActive": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerNowSuspended": "{name} is now suspended.",
+  "@controllerNowSuspended": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerOwnerName": "Owner name",
+  "controllerPersonInCharge": "Person in charge: {name}",
+  "@controllerPersonInCharge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerPhoneLength": "Use a phone number between 7 and 32 characters.",
+  "controllerPhoneNumber": "Phone number",
+  "controllerProfileUpdated": "{name} updated.",
+  "@controllerProfileUpdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerReactivate": "Reactivate",
+  "controllerReactivateStoreMessage": "{store} can record sales and payments again.",
+  "@controllerReactivateStoreMessage": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerReactivateStoreTitle": "Reactivate store?",
+  "controllerReasonHint": "Duplicate of an existing store",
+  "controllerReasonLabel": "Reason (optional)",
+  "controllerRegisteredWholesalers": "Registered wholesalers",
+  "controllerReject": "Reject",
+  "controllerRejectMessage": "The wholesaler keeps their existing stores. They can correct the details and apply again.",
+  "controllerRejectRequest": "Reject request",
+  "controllerRejectTitle": "Reject {store}?",
+  "@controllerRejectTitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerRequestedBy": "Requested by {name}",
+  "@controllerRequestedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerResetConfirm": "Send reset email",
+  "controllerResetMessage": "Firebase sends a secure reset link to {email}. You will not see or choose the new password.",
+  "@controllerResetMessage": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerResetSent": "Password reset email sent to {email}.",
+  "@controllerResetSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerResetTitle": "Send password reset email?",
+  "controllerSaveChanges": "Save changes",
+  "controllerSearchLong": "Search business, owner, email or phone",
+  "controllerSearchShort": "Search wholesalers",
+  "controllerSendFirstInvite": "Send the first invitation",
+  "controllerSendPasswordReset": "Send password reset",
+  "controllerSignOutFailed": "Could not sign out. Check your connection and try again.",
+  "controllerSignOutMessage": "You will need your controller credentials to sign back in.",
+  "controllerSignOutTitle": "Sign out of the control centre?",
+  "controllerStatusActive": "Active",
+  "controllerStatusPending": "Pending",
+  "controllerStatusSuspended": "Suspended",
+  "controllerStoreOpened": "{store} is now open.",
+  "@controllerStoreOpened": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerStoreRejected": "{store} was rejected.",
+  "@controllerStoreRejected": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerStoreRequestsSubtitle": "Wholesalers waiting to open another store.",
+  "controllerStoreRequestsTitle": "Store approval requests",
+  "controllerStoresHeading": "Stores",
+  "controllerSuspend": "Suspend",
+  "controllerSuspendAccount": "Suspend account",
+  "controllerSuspendStore": "Suspend store",
+  "controllerSuspendStoreMessage": "{store} becomes read only. Its ledger and dues stay visible to the wholesaler, but nothing new can be recorded. Their other stores are unaffected.",
+  "@controllerSuspendStoreMessage": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerSuspendStoreTitle": "Suspend store?",
+  "controllerSuspendWholesalerMessage": "{name} loses access to all business data until you reactivate the account. Nothing is deleted.",
+  "@controllerSuspendWholesalerMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerSuspendWholesalerTitle": "Suspend wholesaler?",
+  "controllerTitle": "Control centre",
+  "controllerUnknownWholesaler": "Unknown wholesaler",
+  "controllerWaitingActivation": "{name} is waiting for activation.",
+  "@controllerWaitingActivation": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "controllerWaitingApproval": "{count} waiting for approval",
+  "@controllerWaitingApproval": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "controllerWaitingInvitations": "Waiting invitations",
+  "controllerWaitingInvitationsSubtitle": "Registration links that have not been completed yet.",
+  "controllerWaitingRegistration": "Waiting for registration",
+  "controllerWholesalerAccounts": "Wholesaler accounts",
+  "controllerWorkspacePill": "Controller workspace",
+  "dialogAddCustomer": "Add customer",
+  "dialogAddCustomerSubtitle": "Only the starred fields are required.",
+  "dialogAddPayment": "Add payment",
+  "dialogAddSale": "Add sale",
+  "dialogAdvanceAmount": "Advance {amount}",
+  "@dialogAdvanceAmount": {
+    "description": "amount is already formatted money.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogAdvancePaid": "Advance paid",
+  "dialogAmount": "Amount",
+  "dialogAmountAboveZero": "Enter an amount greater than zero.",
+  "dialogAmountTooLarge": "That amount looks too large.",
+  "dialogBangladeshMobileLength": "A Bangladeshi mobile number has 11 digits, like 01712345678.",
+  "dialogBkashNumber": "bKash number",
+  "dialogBusinessLocation": "Business location",
+  "dialogCall": "Call",
+  "dialogCallCustomer": "Call customer",
+  "dialogChangeEntryDate": "Change entry date",
+  "dialogChooseStore": "Choose at least one store.",
+  "dialogChooseStoreForCustomer": "Choose at least one store for this customer.",
+  "dialogCloseDialog": "Close dialog",
+  "dialogCurrentDue": "Current due {amount}",
+  "@dialogCurrentDue": {
+    "description": "amount is already formatted money, e.g. ৳1,200.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogCustomerActions": "Customer actions",
+  "dialogCustomerDetailsSection": "Store details",
+  "@dialogCustomerDetailsSection": {
+    "description": "Section title in the customer form: the customer's own shop."
+  },
+  "dialogCustomerDetailsSubtitle": "Customer identity, location and primary contact.",
+  "dialogCustomerOrShop": "Customer / shop",
+  "dialogDescription": "Description",
+  "dialogDescriptionAndDate": "Description and date",
+  "dialogDescriptionAndDateSubtitle": "Add a clear reference and confirm when it happened.",
+  "dialogDifferentBkashNumber": "Different bKash number",
+  "dialogDifferentWhatsappNumber": "Different WhatsApp number",
+  "dialogDiscardChanges": "Discard",
+  "dialogDiscardChangesMessage": "What you typed in this form will be lost.",
+  "dialogDiscardChangesTitle": "Discard changes?",
+  "dialogDueAmount": "Due {amount}",
+  "@dialogDueAmount": {
+    "description": "amount is already formatted money.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogEditCustomer": "Edit customer",
+  "dialogEditCustomerSubtitle": "Update the customer profile. The ledger history stays intact.",
+  "dialogEditEntry": "Edit entry",
+  "dialogEditEntrySubtitle": "Correct this entry in {store}. Totals and balances update automatically.",
+  "@dialogEditEntrySubtitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogEditPayment": "Edit payment",
+  "dialogEditSale": "Edit sale",
+  "dialogEntryActions": "Entry actions",
+  "dialogEntryDate": "Entry date",
+  "dialogEntryDateSemantics": "Entry date, {date}, {day}. Change date.",
+  "@dialogEntryDateSemantics": {
+    "description": "Screen reader label for the date button.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogEntryDetails": "Entry details",
+  "dialogEntryDetailsSubtitle": "Choose the entry type, customer and amount.",
+  "dialogEntryType": "Entry type",
+  "dialogFieldRequired": "{field} is required.",
+  "@dialogFieldRequired": {
+    "description": "Validation error; field is a translated field name.",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogFieldTooLong": "{field} must be under {max} characters.",
+  "@dialogFieldTooLong": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "dialogFixHighlightedFields": "Please fix the highlighted fields.",
+  "dialogFullySettled": "Fully settled",
+  "dialogInactiveCustomer": "{name} (Inactive)",
+  "@dialogInactiveCustomer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogInvalidAmount": "Enter a valid amount.",
+  "dialogInvalidMobileNumber": "Enter a valid mobile number.",
+  "dialogKeepEditing": "Keep editing",
+  "dialogLedgerReadOnly": "New entries are not available for this ledger right now.",
+  "dialogLegacyPaymentMethodHelper": "This saved method will be kept unless you choose another.",
+  "dialogMobile": "Mobile",
+  "dialogMobileNumber": "Mobile number",
+  "dialogMobileNumberHint": "Enter a mobile number like 01712345678.",
+  "dialogNidOptional": "NID or other ID (optional)",
+  "dialogNoTransactionsMessage": "Sales and payments recorded for this customer appear here with a running due.",
+  "dialogNoTransactionsTitle": "No transactions yet",
+  "dialogNotesOptional": "Additional notes (optional)",
+  "dialogNumberTooLong": "This number is too long.",
+  "dialogOpeningDue": "Opening due",
+  "dialogOpeningDueAt": "Opening due at {store}",
+  "@dialogOpeningDueAt": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOpeningDueEditHelper": "Changing this shifts the balance at {store} only.",
+  "@dialogOpeningDueEditHelper": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOpeningDueNewHelper": "Balance carried over from before WholesaleMate. Applies to {store} only.",
+  "@dialogOpeningDueNewHelper": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOpeningDueSuspendedHelper": "{store} is suspended, so this balance is read-only.",
+  "@dialogOpeningDueSuspendedHelper": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogOtherInformation": "Other information",
+  "dialogOtherInformationSubtitle": "Starting balance and optional reference details.",
+  "dialogOutstandingDue": "Outstanding due",
+  "dialogOwnerName": "Owner name",
+  "dialogPayFullDue": "Pay full due",
+  "dialogPaymentContacts": "Payment contacts",
+  "dialogPaymentContactsSubtitle": "Optional numbers used for payment and reminders.",
+  "dialogPaymentMethod": "Payment method",
+  "dialogPaymentMethodBankTransfer": "Bank transfer",
+  "@dialogPaymentMethodBankTransfer": {
+    "description": "Display label only; the stored value stays 'Bank transfer'."
+  },
+  "dialogPaymentMethodCash": "Cash",
+  "@dialogPaymentMethodCash": {
+    "description": "Display label only; the stored value stays 'Cash'."
+  },
+  "dialogPaymentMethodCheque": "Cheque",
+  "@dialogPaymentMethodCheque": {
+    "description": "Display label only; the stored value stays 'Cheque'."
+  },
+  "dialogPaymentMethodOther": "Other",
+  "@dialogPaymentMethodOther": {
+    "description": "Display label only; the stored value stays 'Other'."
+  },
+  "dialogPaymentReceived": "Payment received",
+  "@dialogPaymentReceived": {
+    "description": "Default description prefilled for a new payment; the user can edit it and it is saved as typed."
+  },
+  "dialogPersonInCharge": "Person in charge",
+  "dialogPhoneTooManyDigits": "Too many digits. Check the number and try again.",
+  "dialogPickStoreMessage": "This customer buys from {count} of your stores. Each store keeps its own ledger.",
+  "@dialogPickStoreMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "dialogProductDescription": "Product description",
+  "dialogProductDescriptionHint": "Example: RFL mug × 20",
+  "dialogQuickAdd": "Quick add",
+  "dialogRecordPayment": "Record payment",
+  "dialogRecordPaymentSubtitle": "Reduces the balance at {store}.",
+  "@dialogRecordPaymentSubtitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogRecordPaymentTitle": "Record a payment",
+  "dialogRecordSale": "Record sale",
+  "dialogRecordSaleSubtitle": "Adds the amount to the balance at {store}.",
+  "@dialogRecordSaleSubtitle": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogRecordSaleTitle": "Record a sale",
+  "dialogSaleDefaultDescription": "Goods sold",
+  "@dialogSaleDefaultDescription": {
+    "description": "Saved as a sale's description when the field is left blank."
+  },
+  "dialogSameAsPrimaryNumber": "Same as the primary mobile number",
+  "dialogSaveChanges": "Save changes",
+  "dialogSelectCustomer": "Select a customer.",
+  "dialogSelectShop": "Select a customer",
+  "dialogSendReminder": "Send reminder",
+  "dialogSendRequest": "Send request",
+  "dialogShareStatement": "Share statement",
+  "dialogShopName": "Shop name",
+  "dialogStoreAlreadyCustomer": "Already a customer here",
+  "dialogStoreLocation": "Store location",
+  "dialogStoreMobileNumber": "Store mobile number",
+  "dialogStoreName": "Store name",
+  "@dialogStoreName": {
+    "description": "Field name; also used inside validation messages."
+  },
+  "dialogStoreNameHint": "Khan Glass",
+  "@dialogStoreNameHint": {
+    "description": "Example store name shown as a placeholder in the store request form."
+  },
+  "dialogStoreNotLinked": "Not linked yet",
+  "dialogStoreRemovedEarlier": "Removed earlier — tick to restore",
+  "dialogStoreRequestDetails": "Store details",
+  "@dialogStoreRequestDetails": {
+    "description": "Section title in the new-store request form."
+  },
+  "dialogStoreRequestDetailsSubtitle": "What the controller needs to approve the store.",
+  "dialogStoreRequestNotes": "Anything the controller should know (optional)",
+  "dialogStoreRequestSubtitle": "Your controller reviews this before the store opens.",
+  "dialogStoreRequestTitle": "Request a new store",
+  "dialogStoreRequestUmbrella": "This store will sit under {business} and keep its own customers, ledger and dues.",
+  "@dialogStoreRequestUmbrella": {
+    "description": "business is the wholesaler's own business name.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogStoreSuspendedPaused": "Suspended — assignments are paused",
+  "dialogStoreSuspendedReadOnly": "Suspended • read only",
+  "dialogStoresSection": "Stores",
+  "dialogStoresSectionSubtitle": "Which of your stores does this customer buy from? Each store keeps its own ledger, dues and history.",
+  "dialogTextTooLong": "This must be under {max} characters.",
+  "@dialogTextTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "dialogTooManyDecimals": "Use no more than 2 decimal places.",
+  "dialogTotalReceived": "Total received",
+  "dialogTotalSales": "Total sales",
+  "dialogTransactionHistory": "Transaction history",
+  "dialogWhatsappNumber": "WhatsApp number",
+  "fmtCrore": "{amount} crore",
+  "@fmtCrore": {
+    "description": "Compact amount in crore (10,000,000). Only used in Bangla.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtDueReminder": "Assalamualaikum {ownerName} bhai,\n\nApnar kache amar {amount} taka pawna ache. Doya kore payment korar bebostha korben.\n\n{closing}",
+  "@fmtDueReminder": {
+    "description": "WhatsApp message to a customer who owes money. The English text is romanised Bangla on purpose. {closing} is fmtReminderThanks or fmtReminderThanksSigned.",
+    "placeholders": {
+      "ownerName": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String",
+        "example": "৳10,940"
+      },
+      "closing": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtLakh": "{amount} lakh",
+  "@fmtLakh": {
+    "description": "Compact amount in lakh (100,000). Only used in Bangla.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceipt": "Assalamualaikum {ownerName} bhai,\n\n{body}\n{balance}\n\n{closing}",
+  "@fmtReceipt": {
+    "description": "Message confirming a recorded sale or payment. The English text is romanised Bangla on purpose, like fmtDueReminder.",
+    "placeholders": {
+      "ownerName": {
+        "type": "String"
+      },
+      "body": {
+        "type": "String"
+      },
+      "balance": {
+        "type": "String"
+      },
+      "closing": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptBalanceAdvance": "Ekhon apnar ogrim joma {amount}.",
+  "@fmtReceiptBalanceAdvance": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptBalanceDue": "Ekhon apnar baki {amount}.",
+  "@fmtReceiptBalanceDue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptBalanceSettled": "Apnar hisab porishodh, kono baki nei.",
+  "fmtReceiptPayment": "{date} tarikhe apnar kach theke {amount} joma peyechi.",
+  "@fmtReceiptPayment": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptPaymentBy": "{date} tarikhe apnar kach theke {amount} joma peyechi ({method}).",
+  "@fmtReceiptPaymentBy": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "method": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReceiptSale": "{date} tarikhe apnar hisabe {amount} bikri lekha hoyeche.",
+  "@fmtReceiptSale": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "fmtReminderThanks": "Dhonnobad.",
+  "fmtReminderThanksSigned": "Dhonnobad,\n\n{signature}",
+  "@fmtReminderThanksSigned": {
+    "placeholders": {
+      "signature": {
+        "type": "String"
+      }
+    }
+  },
+  "homeAccountMenu": "Account menu",
+  "homeAccountingCalculator": "Accounting calculator",
+  "homeAccountsNeedCollection": "{count, plural, =1{1 active account needs collection} other{{count} active accounts need collection}}",
+  "@homeAccountsNeedCollection": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeAccountsNeedingAttention": "Accounts needing attention",
+  "homeAccountsWithOpenBalance": "{count, plural, =1{1 account has an open balance} other{{count} accounts have an open balance}}",
+  "@homeAccountsWithOpenBalance": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeAcrossStores": "Across {count} stores",
+  "@homeAcrossStores": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeActiveCount": "{count} active",
+  "@homeActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeActiveCustomerBalances": "Active customer balances",
+  "homeActiveInactiveCount": "{active} active • {inactive} inactive",
+  "@homeActiveInactiveCount": {
+    "placeholders": {
+      "active": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "inactive": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeAdd": "Add",
+  "homeAddCustomer": "Add customer",
+  "homeAddCustomerFirst": "Add a customer before recording a transaction.",
+  "homeAddFirstCustomer": "Add your first customer",
+  "homeAddsToBalance": "Adds to the customer balance",
+  "homeAll": "All",
+  "homeAllBalancesSettled": "All active customer balances are settled",
+  "homeAllStores": "All stores",
+  "homeAllStoresSuspendedMessage": "Contact your controller to reactivate a store. You can still open a suspended store from the switcher to review its ledger and dues.",
+  "homeAllStoresSuspendedTitle": "All stores are suspended",
+  "homeAllStoresSuspendedWrite": "Every one of your stores is suspended. Contact your controller to reactivate one before recording anything.",
+  "homeAllSuspendedSubtitle": "Every store is currently suspended",
+  "homeAnyDate": "Any date",
+  "homeAppLock": "App lock",
+  "homeApplyAgain": "Apply again",
+  "homeBalanceLabel": "{label} balance",
+  "@homeBalanceLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "description": "commonDue, commonAdvance or commonSettled."
+      }
+    }
+  },
+  "homeBusinessOverview": "Business overview",
+  "homeBusinessReceivables": "{business} outstanding due",
+  "@homeBusinessReceivables": {
+    "placeholders": {
+      "business": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCallOwner": "Call {name}",
+  "@homeCallOwner": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeChangePassword": "Change password",
+  "homeChangePasswordMessage": "We will email a secure link to {email}. Open it to choose a new password.",
+  "@homeChangePasswordMessage": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "homeChooseAllHint": "Choose All to return to your complete customer list.",
+  "homeChooseStoreFirst": "Choose which store this belongs to first.",
+  "homeChooseStoreForEntry": "Each store keeps its own ledger. Choose the store this entry belongs to.",
+  "homeChooseWhatToRecord": "Choose what you want to record.",
+  "homeClearFilters": "Clear filters",
+  "homeCollect": "Collect",
+  "homeCollectStoreSuspended": "This store is suspended, so payments cannot be recorded",
+  "homeCombined": "Combined",
+  "homeCombinedDue": "Combined due",
+  "homeCombinedView": "Combined view of {count} active stores",
+  "@homeCombinedView": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeControllerReviewsFirst": "Your controller reviews it first",
+  "homeCouldNotOpenWhatsApp": "Could not open WhatsApp.",
+  "homeCouldNotRecordTransaction": "Could not record the transaction.",
+  "homeCouldNotSaveCustomer": "Could not save the customer.",
+  "homeCouldNotSendStoreRequest": "Could not send the store request.",
+  "homeCouldNotStartCall": "Could not start the call.",
+  "homeCouldNotUndoStatus": "Could not undo the customer status change.",
+  "homeCouldNotUpdateCustomerStatus": "Could not update the customer status.",
+  "homeCouldNotUpdateEntry": "Could not update the entry.",
+  "homeCurrentStore": "Current store",
+  "homeCustomRange": "Custom range…",
+  "homeCustomerActions": "Customer actions",
+  "homeCustomerActiveAgain": "{shop} is active again.",
+  "@homeCustomerActiveAgain": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerAddedToStore": "{shop} added to {store}.",
+  "@homeCustomerAddedToStore": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerAddedToStores": "{shop} added to {count} stores.",
+  "@homeCustomerAddedToStores": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeCustomerCount": "{count, plural, =1{1 customer} other{{count} customers}}",
+  "@homeCustomerCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeCustomerMarkedInactive": "{shop} marked inactive.",
+  "@homeCustomerMarkedInactive": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerSavedOffline": "{shop} is saved on this device and will sync when the connection is back.",
+  "@homeCustomerSavedOffline": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerStatusChangedOffline": "{shop} is changed on this device only and will sync when the connection is back.",
+  "@homeCustomerStatusChangedOffline": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerStatusRestored": "{shop} status restored.",
+  "@homeCustomerStatusRestored": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerStatusRestoredOffline": "{shop} status is restored on this device only and will sync when the connection is back.",
+  "@homeCustomerStatusRestoredOffline": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerUpdated": "{shop} updated.",
+  "@homeCustomerUpdated": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerUpdatedOffline": "{shop} is updated on this device only and will sync when the connection is back.",
+  "@homeCustomerUpdatedOffline": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeCustomerUpdatedRemoved": "{shop} updated and removed from {count, plural, =1{1 store} other{{count} stores}}. Their history there is kept.",
+  "@homeCustomerUpdatedRemoved": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeCustomersEmptySubtitle": "Add the retailers you supply on credit",
+  "homeCustomersWithOpenBalance": "{count} with an open balance",
+  "@homeCustomersWithOpenBalance": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeDashboardSubtitle": "{scope} • live ledger totals",
+  "@homeDashboardSubtitle": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDashboardSubtitleWithShop": "{shop} • {scope} • live ledger totals",
+  "@homeDashboardSubtitleWithShop": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDeleteAccount": "Delete account",
+  "homeDeletedCustomer": "Deleted customer",
+  "homeDueManagement": "Due management",
+  "homeDuePausedAtStores": "{shop}'s due is at {stores}, which is not taking new entries for them. Re-add them to that store, or wait for it to be reactivated, to record the payment.",
+  "@homeDuePausedAtStores": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "stores": {
+        "type": "String",
+        "description": "Comma-separated store names."
+      }
+    }
+  },
+  "homeDueSharePercent": "{percent}% of total due",
+  "@homeDueSharePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDueShareSemantics": "{percent} percent of total outstanding due",
+  "@homeDueShareSemantics": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDueShownSummary": "{amount} shown • {count} accounts with a balance",
+  "@homeDueShownSummary": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      },
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeDuesEmptyAllSettled": "Every customer has settled up. Balances appear here automatically when a credit sale is recorded.",
+  "homeDuesEmptyInactiveHint": "Active customers are settled. Use Include inactive above to review archived balances.",
+  "homeDuesEmptyNoCustomers": "Add customers and record sales to start tracking dues.",
+  "homeDuesSubtitle": "Active customer balances and reminders",
+  "homeDuesSubtitleAll": "Active and inactive customer balances",
+  "homeEditCustomer": "Edit customer",
+  "homeEntryCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+  "@homeEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeEntrySavedOffline": "Entry saved on this device only. It will sync to the server when the connection is back.",
+  "homeEntryStoreUnavailable": "The store this entry belongs to is no longer available.",
+  "homeEntryUpdated": "Entry updated. All balances have been recalculated.",
+  "homeEntryUpdatedOffline": "Entry updated on this device only. It will sync to the server when the connection is back.",
+  "homeEveryoneSettled": "Every customer is settled up.",
+  "homeExportCustomersCsv": "Export customers as CSV",
+  "homeExportEntriesCsv": "Export entries as CSV",
+  "homeFallbackStoreName": "the store",
+  "@homeFallbackStoreName": {
+    "description": "Stands in for a store name that is no longer known, inside homeCustomerAddedToStore."
+  },
+  "homeFilterActive": "Active ({count})",
+  "@homeFilterActive": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeFilterAll": "All ({count})",
+  "@homeFilterAll": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeFilterInactive": "Inactive ({count})",
+  "@homeFilterInactive": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeFiltered": "FILTERED",
+  "homeGreetingAfternoon": "Good afternoon, {name}",
+  "@homeGreetingAfternoon": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingEvening": "Good evening, {name}",
+  "@homeGreetingEvening": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeGreetingMorning": "Good morning, {name}",
+  "@homeGreetingMorning": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeHeldAdvance": "{amount} advance",
+  "@homeHeldAdvance": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homeHeldBoth": "{due} and {advance}",
+  "@homeHeldBoth": {
+    "placeholders": {
+      "due": {
+        "type": "String"
+      },
+      "advance": {
+        "type": "String"
+      }
+    }
+  },
+  "homeHeldDue": "{amount} due",
+  "@homeHeldDue": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homeHighestDues": "Highest dues",
+  "homeInactive": "Inactive",
+  "homeIncludeInactive": "Include inactive ({count})",
+  "@homeIncludeInactive": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "homeLastPaid": "Last paid {date}",
+  "@homeLastPaid": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLastPaidWithAge": "Last paid {date} · {days} days ago",
+  "@homeLastPaidWithAge": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLatestActivity": "Latest ledger activity",
+  "homeLedgerAction": "Ledger",
+  "homeLedgerCustomerInactive": "This customer is inactive. Reactivate them in Customers before adding an entry.",
+  "homeLedgerCustomerUnassigned": "{shop} is no longer assigned to {store}. Reactivate the store assignment before adding entries.",
+  "@homeLedgerCustomerUnassigned": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLedgerStoreSuspended": "{store} is suspended. Its history is available, but ledger changes are paused.",
+  "@homeLedgerStoreSuspended": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLiveSnapshot": "Live snapshot",
+  "homeMarkInactive": "Mark inactive",
+  "homeMarkInactiveMessage": "They will be removed from dashboard totals and activity in every store. You can reactivate them anytime from Customers.",
+  "homeMarkInactiveMessageWithBalance": "They will be removed from dashboard totals and activity in every store. Their {balances} and full history will be kept. You can reactivate them anytime from Customers.",
+  "@homeMarkInactiveMessageWithBalance": {
+    "placeholders": {
+      "balances": {
+        "type": "String",
+        "description": "homeHeldDue, homeHeldAdvance or homeHeldBoth."
+      }
+    }
+  },
+  "homeMarkInactiveTitle": "Mark {shop} inactive?",
+  "@homeMarkInactiveTitle": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeMoveEntryMessage": "Changing the customer or entry type recalculates both affected balances immediately.",
+  "homeMoveEntryTitle": "Move this ledger entry?",
+  "homeNeverPaidWithAge": "No payment yet · owing for {days} days",
+  "@homeNeverPaidWithAge": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNewEntry": "New entry",
+  "homeNewLedgerEntry": "New ledger entry",
+  "homeNoActiveCustomerInStore": "No active customer belongs to {store} yet.",
+  "@homeNoActiveCustomerInStore": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNoActiveOutstandingDues": "No active outstanding dues",
+  "homeNoActiveStores": "No active stores yet.",
+  "homeNoCustomersInView": "No customers in this view",
+  "homeNoCustomersMessage": "Add the retailers you supply. Their sales, payments and dues are tracked automatically.",
+  "homeNoCustomersYet": "No customers yet",
+  "homeNoDueToCollectHere": "{shop} has no outstanding due to collect here.",
+  "@homeNoDueToCollectHere": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNoInactiveCustomers": "No inactive customers",
+  "homeNoMatchingCustomers": "No matching customers",
+  "homeNoMatchingEntries": "No matching entries",
+  "homeNoMobileNumber": "No mobile number saved for this customer.",
+  "homeNoOutstandingDues": "No outstanding dues",
+  "homeNoStoreApproved": "No store has been approved for your account yet.",
+  "homeNoStoreMessage": "Customers, sales and dues all belong to a store. Request one and your controller will review it.",
+  "homeNoStoreSubtitle": "Your account is ready — it just needs a store",
+  "homeNoStoreYet": "No store yet",
+  "homeNoTransactionsMessage": "Record a credit sale or a collection and it appears here instantly.",
+  "homeNoTransactionsTitle": "No transactions yet",
+  "homeNoTransactionsYet": "No transactions yet.",
+  "homeOfflineChangeRejected": "A change saved while offline was rejected and has been rolled back. {reason}",
+  "@homeOfflineChangeRejected": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOutstandingDue": "Outstanding due",
+  "homeOutstandingReceivables": "Outstanding due",
+  "homePasswordLinkSent": "Password link sent to {email}. Check the inbox and spam folder.",
+  "@homePasswordLinkSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "homePaymentRecorded": "Payment of {amount} recorded.",
+  "@homePaymentRecorded": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homePlusAdvance": "+ {amount} advance",
+  "@homePlusAdvance": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homePrivacyPolicy": "Privacy policy",
+  "homeReactivate": "Reactivate",
+  "homeReactivateBeforeCollecting": "Reactivate this customer before collecting",
+  "homeReactivateBeforeEntry": "Reactivate {shop} before recording a new entry.",
+  "@homeReactivateBeforeEntry": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "homeReceived": "Received",
+  "homeReceivedAmount": "received {amount}",
+  "@homeReceivedAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homeRecentTransactions": "Recent transactions",
+  "homeRecordAPayment": "Record a payment",
+  "homeRecordFirstSale": "Record the first sale",
+  "homeRecordPayment": "Record payment",
+  "homeRecordSale": "Record sale",
+  "homeReducesBalance": "Reduces the customer balance",
+  "homeRejectionReason": "Reason: {reason}",
+  "@homeRejectionReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "homeReportsSubtitle": "{scope} · sales, collections and follow-ups",
+  "@homeReportsSubtitle": {
+    "placeholders": {
+      "scope": {
+        "type": "String",
+        "description": "A store name or homeAllStores."
+      }
+    }
+  },
+  "homeRequestNewStore": "Request a new store",
+  "homeRequestStore": "Request a store",
+  "homeSaleRecorded": "Sale of {amount} recorded.",
+  "@homeSaleRecorded": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homeSalesAmount": "sales {amount}",
+  "@homeSalesAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homeSaveChanges": "Save changes",
+  "homeSearchCustomers": "Search customers",
+  "homeSearchCustomersHint": "Search shop, owner, mobile or location",
+  "homeSearchDuesCompact": "Search shop, number or note",
+  "homeSearchDuesHint": "Search shop, owner, number, location or note",
+  "homeSearchEntries": "Search entries",
+  "homeSearchEntriesHint": "Search shop, description or method",
+  "homeSectionCalculator": "Calculator",
+  "homeSectionCustomers": "Customers",
+  "homeSectionDashboard": "Dashboard",
+  "homeSectionDues": "Dues",
+  "homeSectionEntries": "Entries",
+  "homeSectionReports": "Reports",
+  "homeSelectedStoreSuspended": "{store} is suspended. You can review its ledger and dues, but new entries and edits are paused until your controller reactivates it.",
+  "@homeSelectedStoreSuspended": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSendLink": "Send link",
+  "homeSendReceipt": "Send receipt",
+  "homeSendReminder": "Send reminder",
+  "homeServerRefusedQueuedChange": "The server refused the queued change.",
+  "homeSettings": "Settings",
+  "homeShowEntriesDated": "Show entries dated",
+  "homeSignOutFailed": "Could not sign out. Check your connection and try again.",
+  "homeSignOutMessage": "You will need your email and password to sign back in.",
+  "homeSignOutTitle": "Sign out of WholesaleMate?",
+  "homeSort": "Sort",
+  "homeSortHighestDue": "Highest due",
+  "homeSortLongestUnpaid": "Longest unpaid",
+  "homeSortRecent": "Recently added",
+  "homeSortShopName": "Shop name",
+  "homeStoreActive": "Active",
+  "homeStoreActiveAt": "Active • {location}",
+  "@homeStoreActiveAt": {
+    "placeholders": {
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreAwaitingApproval": "{store} is awaiting approval",
+  "@homeStoreAwaitingApproval": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreNotApproved": "{store} was not approved",
+  "@homeStoreNotApproved": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStorePerformance": "Store performance",
+  "homeStorePerformanceSubtitle": "Each store's own books, side by side",
+  "homeStoreRequestDeclined": "Your controller declined this request. You can correct the details and apply again.",
+  "homeStoreRequestReviewing": "Your controller is reviewing this request. The store opens as soon as it is approved.",
+  "homeStoreRequestSavedOffline": "Request saved on this device and will be sent when the connection is back.",
+  "homeStoreRequestSent": "Request sent. {store} opens once your controller approves it.",
+  "@homeStoreRequestSent": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreRequestStillPending": "Your request for {store} is still awaiting review.",
+  "@homeStoreRequestStillPending": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreSuspendedCannotEdit": "{store} is suspended, so its entries cannot be edited right now.",
+  "@homeStoreSuspendedCannotEdit": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreSuspendedEntriesPaused": "{store} is suspended, so new entries are paused.",
+  "@homeStoreSuspendedEntriesPaused": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreSuspendedNoNewEntries": "{store} is suspended. You can review its ledger, but new entries are not accepted until the controller reactivates it.",
+  "@homeStoreSuspendedNoNewEntries": {
+    "placeholders": {
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "homeStoreSuspendedReadOnly": "Suspended • read only",
+  "homeStoreWaitingApproval": "Waiting for approval",
+  "homeStores": "Stores",
+  "homeSuspendedTag": "suspended",
+  "homeSyncingLedger": "Syncing your live business ledger",
+  "homeTodayAmount": "Today {amount}",
+  "@homeTodayAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "description": "Formatted money."
+      }
+    }
+  },
+  "homeTodayReceived": "Today received",
+  "homeTodaySales": "Today sales",
+  "homeTotalCustomers": "Total customers",
+  "homeTotalOutstandingDue": "Total outstanding due",
+  "homeTotalReceived": "Total received",
+  "homeTotalSales": "Total sales",
+  "homeTransactionsSubtitle": "Unified sales and collection history",
+  "homeTransactionsTitle": "Transactions",
+  "homeTryAnotherSearch": "Try another search term or filter.",
+  "homeTryDifferentCustomerSearch": "Try a different shop name, owner or number.",
+  "homeTryDifferentShopOrOwner": "Try a different shop or owner name.",
+  "homeUndo": "Undo",
+  "homeUnknownStore": "Unknown store",
+  "homeViewAll": "View all",
+  "homeWaitingControllerApproval": "Waiting for controller approval",
+  "homeWholesaler": "Wholesaler",
+  "homeWorkspaceAwaitingMessage": "Your controller is reviewing this request. The workspace opens as soon as the store is approved.",
+  "homeWorkspaceHeading": "Workspace",
+  "homeWorkspaceRefreshFailed": "Your workspace could not be refreshed",
+  "languageBangla": "বাংলা",
+  "languageEnglish": "English",
+  "languageHint": "Changes the language on this phone only. Amounts, names and records are not changed.",
+  "languageSystem": "Phone's language",
+  "languageTitle": "Language",
+  "lockBody": "Unlock with your fingerprint, face or screen lock to see your ledgers.",
+  "lockNotChanged": "App lock was not changed.",
+  "lockPromptHint": "Confirm it is you to continue",
+  "@lockPromptHint": {
+    "description": "Subtitle of Android's unlock prompt, under lockPromptTitle. At most 60 characters."
+  },
+  "lockPromptTitle": "Verify it’s you",
+  "lockReasonTurnOff": "Confirm to turn off app lock",
+  "lockReasonTurnOn": "Confirm to turn on app lock",
+  "lockReasonUnlock": "Unlock WholesaleMate",
+  "@lockReasonUnlock": {
+    "description": "Shown in the phone's own unlock prompt."
+  },
+  "lockSettingNote": "This setting applies to this phone only. Your phone checks your fingerprint or face; WholesaleMate never receives it.",
+  "lockSettingOn": "Ask for your fingerprint, face or screen lock when WholesaleMate opens and after a minute away.",
+  "lockSettingTitle": "App lock",
+  "lockSettingUnavailable": "Set up a screen lock in your phone's settings to use app lock.",
+  "lockSignOutInstead": "Sign out instead",
+  "lockTitle": "WholesaleMate is locked",
+  "lockUnlock": "Unlock",
+  "lockUnlockFailedHint": "Not unlocked. Tap Unlock to try again — your phone's PIN, pattern or password works too. Still stuck? Sign out, then sign in with your WholesaleMate password.",
+  "lockWaiting": "Waiting for unlock…",
+  "msgCopied": "Message copied.",
+  "msgCopy": "Copy message",
+  "msgCouldNotOpenSms": "Could not open the messaging app.",
+  "msgNoNumber": "No number saved",
+  "msgReceiptTitle": "Receipt",
+  "msgReminderTitle": "Payment reminder",
+  "msgShare": "Share with another app",
+  "msgSms": "SMS",
+  "msgTo": "To {shopName}",
+  "@msgTo": {
+    "placeholders": {
+      "shopName": {
+        "type": "String"
+      }
+    }
+  },
+  "msgWhatsApp": "WhatsApp",
+  "privacyChangesBody": "If these practices change, this policy and its updated date will be revised in the app and on the WholesaleMate website.",
+  "privacyChangesTitle": "Changes to this policy",
+  "privacyChildrenBody": "WholesaleMate is a business bookkeeping tool for adult business operators. It is not directed to children, and accounts are only created through a business invitation.",
+  "privacyChildrenTitle": "Children",
+  "privacyContactBody": "For privacy questions, corrections, access or deletion requests, contact connect@impact-sol.com. WholesaleMate is a product of Impact Sol.",
+  "privacyContactTitle": "Privacy contact",
+  "privacyCopyFailed": "Could not copy. Select the request text below.",
+  "privacyCopyRequest": "Copy deletion request",
+  "privacyCrashBody": "When the Android app crashes or hits an unexpected error, Google Firebase Crashlytics receives a crash report so the problem can be found and fixed. A report contains the error description and stack trace, the app version, device model and operating system version, app session timing and other technical details at the time of the crash, and a random installation identifier used to count affected installations. WholesaleMate does not attach your account, customer or ledger records to crash reports, and they are not used for advertising. Crashlytics keeps crash reports and their identifiers for 90 days.",
+  "privacyCrashTitle": "Crash reports",
+  "privacyDataBody": "WholesaleMate stores your sign-in email, account identifier, business and store details, and the customer and ledger information you enter. Customer information can include names, phone numbers, addresses, optional national ID and payment contact numbers, notes, sales, payments and balances. Only enter information you are authorised to use; optional identity fields can be left blank.",
+  "privacyDataTitle": "Data used by WholesaleMate",
+  "@privacyDataTitle": {
+    "description": "Privacy policy section. English screens show PrivacyInfo.sections directly; keep these in step with it and web/privacy.html."
+  },
+  "privacyDeleteAccount": "Delete account",
+  "privacyDeleteHandling": "Requests are handled manually. Send the email from your account’s email address so support can verify ownership. You can also request deletion by email without signing in or installing the app. Never include a password or national ID document.",
+  "privacyDeleteIntro": "Request permanent deletion of your sign-in account and associated business, store, customer and ledger data. You will lose access to these records when deletion is completed. Save any records you need before submitting your request.",
+  "privacyDeleteRetention": "If particular records must be retained by law, support will explain which records, why, and for how long. Suspending an account is not deletion. Support will confirm when your request is completed.",
+  "privacyDeleteTitle": "Delete your WholesaleMate account",
+  "privacyEmailNotOpened": "Could not open an email app. Copy the request below and email it to {email}.",
+  "@privacyEmailNotOpened": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyEmailOpened": "Send the email in your email app to submit your request. Your account has not been deleted.",
+  "privacyEmailRequest": "Email deletion request",
+  "privacyLockBody": "If you turn on app lock, Android checks your fingerprint, face or screen lock before WholesaleMate opens. WholesaleMate only learns whether unlocking succeeded and never receives biometric data. The setting is stored on your device.",
+  "privacyLockTitle": "App lock",
+  "privacyMenuTooltip": "Privacy and account deletion",
+  "privacyOpeningEmail": "Opening email…",
+  "privacyPolicy": "Privacy policy",
+  "privacyPurposeBody": "This information supports sign-in, account approval, store management and bookkeeping. Your business can access its records. The WholesaleMate system controller can access business and customer records to administer the service. This app does not integrate advertising or sell customer information.",
+  "privacyPurposeTitle": "Purpose and access",
+  "privacyRequestCopied": "Request copied. Email it to {email} to submit it.",
+  "@privacyRequestCopied": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyRequestDeletion": "Request account deletion",
+  "privacyRequestText": "Request text",
+  "@privacyRequestText": {
+    "description": "Heading above the deletion request, which stays in English so support can process it."
+  },
+  "privacyRetentionBody": "Records are retained while your account is in use. Inactive customer records and suspended accounts keep their ledger history; making an account inactive does not delete its data. You can request deletion of your account and associated data below. Requests are handled manually after verifying account ownership. If a legal obligation requires retaining particular records, support will explain which records, the reason and the applicable period.",
+  "privacyRetentionTitle": "Retention and deletion",
+  "privacySharingBody": "If you open a WhatsApp reminder, the selected customer’s phone number and prepared reminder are passed to WhatsApp. You decide whether to send it. Opening support or deletion email passes your drafted message to your email app. Those services handle messages under their own privacy policies.",
+  "privacySharingTitle": "Messages you choose to share",
+  "privacyStorageBody": "Google Firebase Authentication manages sign-in and Cloud Firestore stores account and business records. Data is transmitted using encrypted connections. Firebase Authentication also processes IP addresses, app identifiers and SDK/device platform information to run the service and prevent abuse. Firestore may cache records on your device for offline use. Use a device screen lock and clear this app’s storage before giving your device to someone else.",
+  "privacyStorageTitle": "Storage and service providers",
+  "privacyUpdated": "Updated 23 November 2026",
+  "@privacyUpdated": {
+    "description": "Must match PrivacyInfo.updated and web/privacy.html. English screens show PrivacyInfo.updated directly."
+  },
+  "reportBarTooltip": "{label}\nSales {sales}\nCollected {collected}",
+  "@reportBarTooltip": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "sales": {
+        "type": "String"
+      },
+      "collected": {
+        "type": "String"
+      }
+    }
+  },
+  "reportByDay": "By day",
+  "reportByMonth": "By month",
+  "reportByStoreSubtitle": "Activity in this period, with each store's due today",
+  "reportByStoreTitle": "By store",
+  "reportCollectionRate": "Collection rate",
+  "reportColumnDueNow": "Due now",
+  "reportColumnPeriod": "Period",
+  "reportColumnStore": "Store",
+  "reportCreditSaleCount": "{count, plural, =1{1 credit sale} other{{countText} credit sales}}",
+  "@reportCreditSaleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "countText": {
+        "type": "String"
+      }
+    }
+  },
+  "reportDuesChange": "Dues change",
+  "reportEmptyMessage": "Choose a longer period, or record sales and collections to see them here.",
+  "reportEmptyTitle": "No entries in this period",
+  "reportFollowUpNone": "Every customer who owes money has paid within the last {days} days.",
+  "@reportFollowUpNone": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "reportFollowUpSubtitle": "Owes money and no payment for {days}+ days",
+  "@reportFollowUpSubtitle": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "reportFollowUpTitle": "Needs follow-up",
+  "reportLastPaidDaysAgo": "Last paid {days} days ago",
+  "@reportLastPaidDaysAgo": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "reportMethodNotSpecified": "Not specified",
+  "@reportMethodNotSpecified": {
+    "description": "Payment method row for payments recorded without a method."
+  },
+  "reportMethodsTitle": "Collections by method",
+  "reportNoChange": "No change",
+  "reportNoPaymentRecorded": "No payment recorded",
+  "reportNoSales": "No sales in this period",
+  "reportOfSalesCollected": "Of sales collected",
+  "reportOweLess": "Customers owe less",
+  "reportOweMore": "Customers owe more",
+  "reportPaymentCount": "{count, plural, =1{1 payment} other{{countText} payments}}",
+  "@reportPaymentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "countText": {
+        "type": "String"
+      }
+    }
+  },
+  "reportPeak": "Peak {amount}",
+  "@reportPeak": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "reportPeriodCustom": "Custom",
+  "reportPeriodCustomPick": "Custom…",
+  "@reportPeriodCustomPick": {
+    "description": "Chip that opens a date range picker."
+  },
+  "reportPeriodHelp": "Report period",
+  "reportPeriodLast7Days": "Last 7 days",
+  "reportPeriodLastMonth": "Last month",
+  "reportPeriodThisMonth": "This month",
+  "reportPeriodThisYear": "This year",
+  "reportRangeDays": "{count, plural, =1{1 day} other{{countText} days}}",
+  "@reportRangeDays": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "countText": {
+        "type": "String",
+        "description": "count with the app's digits"
+      }
+    }
+  },
+  "reportSaleCount": "{count, plural, =1{1 sale} other{{countText} sales}}",
+  "@reportSaleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "countText": {
+        "type": "String",
+        "description": "count with the app's digits"
+      }
+    }
+  },
+  "reportShowChart": "Show chart",
+  "reportShowList": "Show as list",
+  "reportTopBuyersSubtitle": "Largest credit sales in this period",
+  "reportTopBuyersTitle": "Top buyers",
+  "reportTrendTitle": "Sales and collections",
+  "statementAllEntries": "All entries",
+  "statementAllEntriesTo": "All entries to {date}",
+  "@statementAllEntriesTo": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "statementAmountAdvance": "{amount} advance",
+  "@statementAmountAdvance": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "statementAmountDue": "{amount} due",
+  "@statementAmountDue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "statementBalance": "Balance",
+  "statementBalanceBroughtForward": "Balance brought forward",
+  "statementBroughtForward": "Brought forward",
+  "statementClosingBalance": "Closing balance",
+  "statementColumnDate": "Date",
+  "statementColumnDetails": "Details",
+  "statementContinued": "{heading} (continued)",
+  "@statementContinued": {
+    "placeholders": {
+      "heading": {
+        "type": "String"
+      }
+    }
+  },
+  "statementExportFailed": "Could not export the file. Please try again.",
+  "statementExportSubject": "{kind, select, customers{WholesaleMate customers export} entries{WholesaleMate entries export} other{WholesaleMate {kind} export}}",
+  "@statementExportSubject": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "statementFooter": "Generated {date} with WholesaleMate. Please report any difference promptly.",
+  "@statementFooter": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "statementFor": "Statement for",
+  "statementHeading": "Account statement",
+  "@statementHeading": {
+    "description": "Printed heading on the statement page, upper case in English."
+  },
+  "statementNoEntries": "No entries in this period.",
+  "statementNoWhatsApp": "No WhatsApp number saved for this customer. Use Share text instead.",
+  "statementOpeningBalance": "Opening balance",
+  "statementPageOf": "Page {page} of {count}",
+  "@statementPageOf": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "statementPdfFailed": "Could not create the PDF. Please try again.",
+  "statementPdfTitle": "Statement — {shop}",
+  "@statementPdfTitle": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "statementPeriodHelp": "Statement period",
+  "statementPreparingPdf": "Preparing PDF…",
+  "statementSendWhatsApp": "Send on WhatsApp",
+  "statementShareFailed": "Could not open the share sheet.",
+  "statementSharePdf": "Share PDF",
+  "statementShareText": "Share text",
+  "statementTextBalance": "Balance: {balance}",
+  "@statementTextBalance": {
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "statementTextBroughtForward": "Brought forward: {balance}",
+  "@statementTextBroughtForward": {
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "statementTextGenerated": "Generated {date} with WholesaleMate",
+  "@statementTextGenerated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "statementTextLatest": "Latest {shown} of {total} entries:",
+  "@statementTextLatest": {
+    "placeholders": {
+      "shown": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "statementTextPayments": "Payments: {amount}",
+  "@statementTextPayments": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "statementTextSales": "Sales: {amount}",
+  "@statementTextSales": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "statementTitle": "Account statement",
+  "statementTitleFor": "Account statement — {shop}",
+  "@statementTitleFor": {
+    "description": "Share subject and the bold first line of the shared text.",
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      }
+    }
+  },
+  "statementWhatsAppFailed": "Could not open WhatsApp.",
+  "summaryHeading": "{business} · {scope}",
+  "@summaryHeading": {
+    "description": "First line of a shared summary: the business name and the store in view or 'All stores'.",
+    "placeholders": {
+      "business": {
+        "type": "String"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryLine": "{label}: {value}",
+  "@summaryLine": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryLineWithCount": "{label}: {value} ({count})",
+  "@summaryLineWithCount": {
+    "description": "count is a phrase such as '3 payments'.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryShare": "Share summary",
+  "@summaryShare": {
+    "description": "Button on the reports screen that shares the period's figures as text."
+  },
+  "svcAccountNotCreated": "Firebase did not create the account.",
+  "svcAccountStatusFailed": "Could not update account status.",
+  "svcApproveRequestFailed": "Could not approve the store request.",
+  "svcAuthEmailInUse": "An account already exists for this email. Use Sign in or Forgot password.",
+  "svcAuthIncorrectCredentials": "Incorrect username or password.",
+  "svcAuthInvalidEmail": "Enter a valid email address.",
+  "svcAuthNetwork": "Please check your internet connection.",
+  "svcAuthSessionExpired": "Your session has expired. Sign in again and try once more.",
+  "svcAuthTooManyRequests": "Too many requests. Please wait a few minutes and try again.",
+  "svcAuthUserDisabled": "This account has been disabled. Ask your controller for help.",
+  "svcAuthWeakPassword": "Use a stronger password.",
+  "svcBusinessNameLength": "Business name must be between 1 and 160 characters.",
+  "svcCancelInviteFailed": "Could not cancel the invitation.",
+  "svcChooseActiveOrSuspended": "Choose active or suspended.",
+  "svcControllerLoginRequired": "Sign in as a controller to continue.",
+  "svcCreateAccountFailed": "Could not create the account. Please try again.",
+  "svcCreateInviteFailed": "Could not create the wholesaler invitation.",
+  "svcEmailInvalid": "Enter a valid email address.",
+  "svcEmailNotVerified": "Email is not verified yet. Open the link we sent, then try again.",
+  "svcEmailTooLong": "The email address is too long.",
+  "svcEmailWithoutSlash": "Enter a valid email without a slash.",
+  "svcInvitationExists": "An invitation already exists for this email.",
+  "svcInvitationFailed": "Could not complete the invitation. Check your connection and try again.",
+  "svcInvitationNotAllowed": "This invitation cannot be completed. Ask your controller to check that the invitation is active and uses this email.",
+  "svcNoEmailForAccount": "Firebase did not return an email for this account.",
+  "svcOwnerNameLength": "Owner name must be between 1 and 120 characters.",
+  "svcPasswordResetFailed": "Could not send the password reset email.",
+  "svcPhoneLength": "Phone number must be between 7 and 32 characters.",
+  "svcReasonTooLong": "The reason is too long.",
+  "svcRejectRequestFailed": "Could not reject the store request.",
+  "svcRequestAlreadyReviewed": "This request has already been reviewed.",
+  "svcRequestNoWholesaler": "The request has no wholesaler attached.",
+  "svcResendVerificationFailed": "Could not resend the verification email. Please try again.",
+  "svcResetEmailFailed": "Could not send the reset email. Please try again.",
+  "svcSignInFailed": "Could not sign in. Please try again.",
+  "svcSignInToVerify": "Sign in again to verify your email.",
+  "svcSignUpFailed": "Could not create your workspace. Check your connection and try again.",
+  "svcSignUpNotAllowed": "This account could not be set up. If you were invited, ask your controller to check the invitation; otherwise sign out and try again.",
+  "svcStoreStatusFailed": "Could not update the store status.",
+  "svcTooManyVerificationEmails": "Too many verification emails were requested. Please wait and try again.",
+  "svcUpdateWholesalerFailed": "Could not update wholesaler.",
+  "svcVerificationCheckFailed": "Could not check email verification. Please try again.",
+  "svcVerificationEmailNotSent": "Your account was created, but the verification email could not be sent. Choose Resend verification email to try again.",
+  "svcWholesalerExists": "A wholesaler account already exists for this email.",
+  "svcWholesalerIdMissing": "The wholesaler id is missing.",
+  "svcWriteBusy": "{fallback} The service is busy right now. Please try again later.",
+  "@svcWriteBusy": {
+    "placeholders": {
+      "fallback": {
+        "type": "String"
+      }
+    }
+  },
+  "svcWriteNotAllowed": "{fallback} This change is not allowed right now. Check that the store and customer are active, or ask your controller.",
+  "@svcWriteNotAllowed": {
+    "placeholders": {
+      "fallback": {
+        "type": "String"
+      }
+    }
+  },
+  "svcWriteNotFound": "{fallback} The record no longer exists.",
+  "@svcWriteNotFound": {
+    "placeholders": {
+      "fallback": {
+        "type": "String"
+      }
+    }
+  },
+  "svcWriteOffline": "{fallback} Check your internet connection and try again.",
+  "@svcWriteOffline": {
+    "placeholders": {
+      "fallback": {
+        "type": "String"
+      }
+    }
+  },
+  "svcWriteRetry": "{fallback} Please try again.",
+  "@svcWriteRetry": {
+    "placeholders": {
+      "fallback": {
+        "type": "String"
+      }
+    }
+  },
+  "svcWriteSignInAgain": "{fallback} Sign in again, then retry.",
+  "@svcWriteSignInAgain": {
+    "placeholders": {
+      "fallback": {
+        "type": "String"
+      }
+    }
+  },
+  "termsCardTitle": "Limit and promised date",
+  "@termsCardTitle": {
+    "description": "Heading of the terms card on a customer's ledger."
+  },
+  "termsChange": "Change",
+  "termsCollectAction": "View dues",
+  "termsCollectMessage": "{count, plural, =1{1 customer promised to pay by today} other{{count} customers promised to pay by today}} · {amount}",
+  "@termsCollectMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "termsCollectTitle": "Promised payments to collect",
+  "@termsCollectTitle": {
+    "description": "Dashboard card listing customers whose promised payment day is today or has passed."
+  },
+  "termsCouldNotSave": "Could not save the limit and promised date.",
+  "termsFilterPromised": "Promised by today ({count})",
+  "@termsFilterPromised": {
+    "description": "Filter chip on the dues list.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "termsInDays": "In {count} days",
+  "@termsInDays": {
+    "description": "Shortcut that sets the promised date this many days from today.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "termsLimitHelper": "Leave empty for no limit. A sale that goes above it shows a warning; it is never blocked.",
+  "termsLimitLabel": "Credit limit (optional)",
+  "termsLimitSection": "Credit limit",
+  "termsLimitSectionSubtitle": "The most this customer may owe this store.",
+  "termsLimitValue": "Limit {amount}",
+  "@termsLimitValue": {
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "৳50,000"
+      }
+    }
+  },
+  "termsNoLimit": "No limit",
+  "termsOverLimitBy": "{amount} over the limit",
+  "@termsOverLimitBy": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "termsPromiseChoose": "Choose the promised date",
+  "termsPromiseClear": "Clear date",
+  "termsPromiseLabel": "Promised date",
+  "termsPromiseMissed": "{count, plural, =1{Promised date passed yesterday} other{Promised date passed {count} days ago}}",
+  "@termsPromiseMissed": {
+    "description": "The customer did not pay by the day they promised.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "termsPromiseNotSet": "No date set",
+  "termsPromiseSection": "Promised payment date",
+  "termsPromiseSectionSubtitle": "The day the customer said they will pay.",
+  "termsPromisedOn": "Promised to pay on {date}",
+  "@termsPromisedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "15 Dec 2026"
+      }
+    }
+  },
+  "termsPromisedToday": "Promised to pay today",
+  "termsPromisedTomorrow": "Promised to pay tomorrow",
+  "termsSaleOverLimit": "This sale takes the due to {due}, above the {limit} credit limit.",
+  "@termsSaleOverLimit": {
+    "description": "Warning in the sale form. The sale can still be saved.",
+    "placeholders": {
+      "due": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "termsSave": "Save",
+  "termsSaved": "Limit and promised date saved.",
+  "termsSavedOffline": "Saved on this device only. It will sync to the server when the connection is back.",
+  "termsSet": "Set",
+  "termsSortPromised": "Promised date",
+  "@termsSortPromised": {
+    "description": "Sort option on the dues list: earliest promised date first."
+  },
+  "termsSubtitle": "{shop} · {store}",
+  "@termsSubtitle": {
+    "placeholders": {
+      "shop": {
+        "type": "String"
+      },
+      "store": {
+        "type": "String"
+      }
+    }
+  },
+  "termsTitle": "Credit terms",
+  "@termsTitle": {
+    "description": "Title of the form that sets the terms agreed with a customer at one store."
+  },
+  "termsTomorrow": "Tomorrow",
+  "widgetClearSearch": "Clear search",
+  "widgetErrorLoadMessage": "The business data could not be loaded. Please try again. If the problem continues, contact support.",
+  "widgetErrorLoadTitle": "Could not load business data",
+  "widgetErrorNoAccessMessage": "Your account cannot open this information right now. Sign in again or ask your controller to check the account access.",
+  "widgetErrorNoAccessTitle": "You do not have access to this data",
+  "widgetErrorOfflineMessage": "Check the internet connection. The ledger reloads automatically once the connection returns.",
+  "widgetErrorOfflineTitle": "No connection to Firebase",
+  "widgetLoading": "Loading",
+  "@widgetLoading": {
+    "description": "Screen reader label for the loading skeleton."
+  }
+}
